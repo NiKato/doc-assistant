@@ -16,7 +16,7 @@ Why this product fits that, specifically:
 - "Not in the documents" is a normal outcome, not a failure. For policy questions, a wrong answer costs more than no answer.
 - The extraction schema that exists today (`policy`: title, owner, effective date, who it applies to, obligations with deadline and evidence quote, contact) *is* an obligations register. Batch extraction to CSV produces it for a whole policy folder, each obligation with its quote.
 
-Not the wedge (yet): contracts. A contract schema (parties, term, renewal, notice period, payment terms, liability cap) is the obvious second schema, but it isn't built or tested. Don't sell it before it has its own eval cases.
+Not the wedge (yet): contracts. A `contract` field template now exists (parties, dates, amount, payment terms, notice period, renewal, contact), with the same quote checks as every record, but it has only unit tests with scripted model output: no eval cases on real contracts and no measured result. Don't sell it before it has them.
 
 ## The core loop
 
@@ -43,9 +43,11 @@ Each step has a visible result for the user: the Documents tab (what it knows), 
 
 **Built and tested** (unit and API tests, plus live trials): web page, HTTP API, batch extraction to JSON/CSV, document list with removed hidden instructions, per-answer check details, audit log (full / hashed / off), daily report with alerts, eval baseline comparison, Docker install with pinned model versions.
 
+**Built, tested with scripted model output only** (unit and API tests; page checked in a browser without model calls): document versions with upload, replace, archive, restore and delete from the page (each followed by a re-index and an audit record); `contract`, `invoice` and custom field extraction with per-field checks (`ok` / `missing` / `empty` / `invalid`) and an `incomplete` status; audit log and quality-check runs in the page for admins. None of these has a measured quality result yet.
+
 **Configurable, not measured here:** cloud models (Anthropic for answers, Voyage for search). Switching is settings only, but no result on this page used them. A pilot measures them on the client's questions first.
 
-**Not built:** single sign-on (access is by personal API key), HTTPS (put a reverse proxy in front), OCR for scanned PDFs (they're reported as having no text), automatic backups, a contract schema, removing only the unverified sentence from an answer (today the whole answer is shown, with the unverified quote listed beside it).
+**Not built:** single sign-on (access is by personal API key), HTTPS (put a reverse proxy in front), OCR for scanned PDFs (they're reported as having no text), automatic backups, keeping earlier versions' files (only their hash and date are recorded), removing only the unverified sentence from an answer (today the whole answer is shown, with the unverified quote listed beside it).
 
 ## What a pilot proves
 

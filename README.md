@@ -2,10 +2,11 @@
 
 A small, framework-free TypeScript service that:
 
-1. **Ingests** local Markdown, text, JSON, CSV, PDF and Word (.docx) files into a chunked, embedded index.
-2. **Answers questions** with citations that are checked in code, and **abstains** or **asks for clarification** when the sources don't support an answer.
-3. **Extracts structured records** (a schema-validated policy record) using a validate-and-repair retry loop.
-4. **Measures itself** with an eval set (edge cases, unanswerable, ambiguous and prompt-injection questions) and per-request JSONL traces (latency, tokens, estimated cost, retrieval hits, failures).
+1. **Ingests** Markdown, text, JSON, CSV, PDF and Word (.docx) files into a chunked, embedded index, with a stable id and version per document. Documents can be added, replaced, archived, restored and deleted, and the index follows at once.
+2. **Answers questions** with quotes that are checked word for word in code, and **abstains** or **asks for clarification** when the sources don't support an answer. Hidden instructions in documents are removed before indexing, and document text is treated as data, never as instructions.
+3. **Extracts structured records**: the policy record, `contract` and `invoice` templates, or your own fields. Each value needs an exact quote from the document. Format and evidence problems go back to the model for a bounded retry; whatever is still wrong is marked per field, and required fields the document doesn't state are reported as missing, never guessed.
+4. **Measures itself** with eval sets (edge cases, unanswerable, ambiguous and prompt-injection questions), compared case by case with an accepted baseline, plus an audit log and per-request traces.
+5. **Runs as a product:** an HTTP API and a web page where staff ask and extract, and admins manage documents, read the audit log and run the eval suite.
 
 ## Quick start
 
@@ -20,6 +21,30 @@ npm test                    # unit tests, no network
 npm run eval -- --retrieval-only   # retrieval + gate metrics, no LLM calls
 npm run eval                       # full eval (calls the LLM; costs money)
 ```
+
+## Run the web page and API
+
+```bash
+# .env (or the environment): at least one key, 24+ characters. Generate with: openssl rand -hex 24
+API_KEYS=anna:<key>              # staff: ask, extract, list documents
+ADMIN_API_KEYS=ops:<key>         # also: upload/archive/delete documents, audit log, quality checks
+npm run sync                     # index DOCS_DIR once
+npm run serve                    # http://127.0.0.1:8080, sign in with a key
+```
+
+| Tab | Who | What |
+|---|---|---|
+| Ask a question | everyone | answer with quoted sources, "not in the documents", or a clarifying question; "How this was checked" shows the passages searched, their scores and which check decided |
+| Extract records | everyone | policy, contract, invoice, or custom fields (`name: type, required — description`); per-field value, quote and check result; JSON and CSV download |
+| Documents | everyone; admins can change | id, version, passages, removed hidden instructions; admins upload (same path = new version), archive, restore, delete |
+| Audit log | admin | who asked or extracted what, outcomes, quotes kept and rejected, document changes; filter by date, type, outcome |
+| Quality checks | admin | run a saved test set (fast search check, or full check with the model), see pass rate and cases that passed in the baseline and fail now |
+
+API routes are listed at the top of `server/app.ts` and in `docs/DEPLOYMENT.md`. Everything the page does goes through them.
+
+**Where documents live.** `DOCS_DIR` is the source of truth. Uploads write into it; archiving moves a file to `DOCS_DIR/.archive/`, which indexing skips; every change is followed by a sync and an audit record, so an archived or deleted document stops being used for answers immediately. Removing the last document leaves an empty index rather than a stale one. In the Docker install the documents folder is mounted read-only by default, so documents are managed in the shared folder and the page reports "read-only"; remove `:ro` from `deploy/compose.yaml` to manage them from the page instead. Earlier versions are recorded (hash and date), not kept as files.
+
+**Local or cloud model.** Settings only, nothing in the code changes: `LLM_PROVIDER=ollama` with `EMBEDDING_PROVIDER=ollama` keeps everything on your servers; `LLM_PROVIDER=anthropic` with `EMBEDDING_PROVIDER=voyage` uses cloud models. The page states which one is in use.
 
 ## Running free with a local model (Ollama)
 
@@ -44,17 +69,19 @@ npm run ingest && npm run eval
 src/
   config.ts             env → typed config (Zod); the only place env is read
   errors.ts             AppError with machine-readable codes
-  ingest/               loaders (md/txt/json/csv) → normalize → chunker → ingestDirectory
+  ingest/               loaders (md/txt/json/csv/pdf/docx) → sanitize → chunker → ingestDirectory (sync, versions)
+  library/              add / replace / archive / restore / delete files in the documents folder
   embeddings/           Embedder interface; Voyage (cloud), Ollama (local server, on-prem), local hashing (offline, no setup)
   store/vectorStore.ts  VectorStore interface; JSON-file brute-force implementation
   retrieval/            topK + score gate
   llm/                  StructuredLlm port + Anthropic and Ollama adapters
   qa/                   schema, prompt, citation verifier, answer pipeline
-  extraction/           spec registry (schema + semantic validator) and the repair loop
-  observability/        Trace (stages, usage, cost, hits) → JSONL sink
+  extraction/           spec registry, field-based specs (fields.ts, templates.ts), repair loop, CSV export
+  observability/        traces, audit log (questions, extractions, document changes), daily report
   service.ts            composition root: wires implementations together
   index.ts              public API
-cli/                    thin wrappers: ingest, ask, extract
+server/                 HTTP API (app.ts), config, eval runs from the API (evalJobs.ts), web page (ui/)
+cli/                    thin wrappers: ingest, sync, ask, extract, audit, report, models
 evals/                  dataset.jsonl, runner, metrics; results/ is git-ignored
 test/                   Vitest unit tests with a scripted fake LLM
 data/docs/              fictional "Halden Robotics" corpus (includes a planted prompt injection)
@@ -184,6 +211,6 @@ Two lessons from these runs:
 ## Extending
 
 - **New document type:** add a branch in `ingest/loaders.ts` that returns `NormalizedDocument`.
-- **New extraction:** add an `ExtractionSpec` (schema, instructions, `validate`) to `extractionSpecs`, plus eval cases.
+- **New record type:** usually just field definitions: add a template to `src/extraction/templates.ts` (or send `kind: "custom"` with `fields`), plus eval cases. For checks that fields can't express, write an `ExtractionSpec` (schema, instructions, `validate`) as `policySpec` does.
 - **Different vector store or embedder:** implement `VectorStore` or `Embedder`, and wire it in `service.ts`.
 - **Lower cost per question:** try `ANTHROPIC_EFFORT=low`, or a smaller model via `ANTHROPIC_MODEL`, and compare `npm run eval` results before switching. As traffic grows, prompt-cache the stable system prompt.

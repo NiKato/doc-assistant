@@ -6,7 +6,7 @@ import { LocalHashEmbedder } from "./embeddings/local";
 import { VoyageEmbedder } from "./embeddings/voyage";
 import { extract, type ExtractionResult } from "./extraction/extract";
 import { AppError, toAppError } from "./errors";
-import { type ExtractionKind, extractionSpecs } from "./extraction/schemas";
+import { type ExtractionKind, resolveSpec } from "./extraction/schemas";
 import { type IngestReport, ingestDirectory } from "./ingest/ingest";
 import { parseDocumentBytes } from "./ingest/loaders";
 import { type AuditContext, AuditLog, type AuditSink, DailyJsonlAuditSink } from "./observability/audit";
@@ -20,6 +20,8 @@ import type { QaResult } from "./qa/schema";
 import { Retriever } from "./retrieval/retriever";
 import { JsonVectorStore } from "./store/vectorStore";
 import { OllamaEmbedder } from "./embeddings/ollama";
+import { DocumentLibrary } from "./library/library";
+import type { DocumentAuditRecord } from "./observability/audit";
 
 export function createEmbedder(cfg: AppConfig["embeddings"]): Embedder {
   switch (cfg.provider) {
@@ -31,6 +33,10 @@ export function createEmbedder(cfg: AppConfig["embeddings"]): Embedder {
       return new LocalHashEmbedder();
   }
 }
+
+/** A built-in kind ("policy", "contract", "invoice") or a request's own fields. */
+export type ExtractionRequest = ExtractionKind | { custom: unknown };
+const kindLabel = (k: ExtractionRequest) => (typeof k === "string" ? k : "custom");
 
 export interface ServiceOverrides {
   embedder?: Embedder;
@@ -83,12 +89,60 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     return { chunks: store.size, createdAt: store.createdAt };
   };
 
-  const runExtraction = (kind: ExtractionKind, text: string) =>
-    extract(extractionSpecs[kind], text, getLlm(), newTrace("extract"), config.extraction.maxAttempts);
+  const library = new DocumentLibrary(config.docsDir);
+
+  /**
+   * One change to the documents folder, then a sync so answers follow it at once, then an audit record.
+   * If the sync fails the file change stays (the folder is the source of truth) and the error is returned.
+   */
+  const changeDocuments = async <T extends { source: string }>(
+    action: DocumentAuditRecord["action"] | ((r: T) => DocumentAuditRecord["action"]),
+    source: string,
+    ctx: AuditContext,
+    change: () => Promise<T>,
+    bytes?: Buffer,
+  ) => {
+    const started = performance.now();
+    let done: T | undefined;
+    try {
+      done = await change();
+      const sync = await runIndexing("sync", config.docsDir, true);
+      const failure = sync.failures.find((f) => f.source === done!.source);
+      await audit.document(ctx, {
+        action: typeof action === "function" ? action(done) : action,
+        source: done.source,
+        bytes,
+        indexVersion: sync.indexCreatedAt,
+        latencyMs: Math.round(performance.now() - started),
+        error: failure ? { code: "INGEST", message: failure.error } : undefined,
+      });
+      return { ...done, indexVersion: sync.indexCreatedAt, indexed: !failure, failure: failure?.error ?? null };
+    } catch (err) {
+      const e = toAppError(err);
+      await audit.document(ctx, {
+        action: typeof action === "function" ? (done ? action(done) : "add") : action,
+        source: done?.source ?? source,
+        bytes,
+        indexVersion: null,
+        latencyMs: Math.round(performance.now() - started),
+        error: { code: e.code, message: e.message },
+      });
+      throw e;
+    }
+  };
+
+  const runExtraction = (kind: ExtractionRequest, text: string) =>
+    extract(
+      typeof kind === "string" ? resolveSpec(kind) : resolveSpec("custom", kind.custom),
+      text,
+      getLlm(),
+      newTrace("extract"),
+      config.extraction.maxAttempts,
+    );
 
   // One index write at a time per process: two overlapping syncs would race on the same file.
   let indexing: Promise<unknown> = Promise.resolve();
-  const runIndexing = async (operation: "ingest" | "sync", dir: string): Promise<IndexingResult> => {
+  const runIndexing = async (operation: "ingest" | "sync", dir: string, allowEmpty = false): Promise<IndexingResult> => {
     const run = indexing.then(async () => {
       const trace = newTrace(operation);
       try {
@@ -98,7 +152,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
           previous = await JsonVectorStore.loadUnchecked(config.indexPath);
         }
         const report = await trace.stage("index", () =>
-          ingestDirectory(dir, embedder, config.chunking, { sanitize: config.sanitizeOnIngest, previous }),
+          ingestDirectory(dir, embedder, config.chunking, { sanitize: config.sanitizeOnIngest, previous, allowEmpty }),
         );
         trace.recordEmbedding(report.embeddingTokens);
         await trace.stage("save", () => report.store.save(config.indexPath));
@@ -166,14 +220,44 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
         chunks: store.size,
         files: store.files
           ? store.files.map((f) => ({
+              docId: f.docId ?? null,
+              version: f.version ?? null,
+              status: "active" as const,
               source: f.source,
               title: f.title,
               chunks: f.chunkIds.length,
               indexedAt: f.indexedAt,
+              sha256: f.sha256,
+              previousVersions: (f.history ?? []).map((h) => ({ version: h.version, indexedAt: h.indexedAt })),
               removedPassages: f.quarantined.map((q) => ({ section: q.section, pattern: q.pattern })),
             }))
           : null,
+        /** Kept on disk under .archive/ but not searchable. */
+        archived: (await library.listArchived()).map((a) => ({ ...a, status: "archived" as const })),
       };
+    },
+
+    /** Add a file, or replace the one at the same path (it becomes a new version). Admin action. */
+    uploadDocument(filename: string, bytes: Buffer, ctx: AuditContext = CLI) {
+      return changeDocuments((r) => (r.replaced ? "replace" : "add"), filename, ctx, () => library.put(filename, bytes), bytes);
+    },
+
+    /** Stop answering from a document but keep its file. */
+    archiveDocument(source: string, ctx: AuditContext = CLI) {
+      return changeDocuments("archive", source, ctx, async () => {
+        await getRetriever().catch(() => undefined);
+        const rec = currentStore?.files?.find((f) => f.source === source);
+        return library.archive(source, { docId: rec?.docId ?? null, version: rec?.version ?? null, title: rec?.title ?? null });
+      });
+    },
+
+    restoreDocument(source: string, ctx: AuditContext = CLI) {
+      return changeDocuments("restore", source, ctx, () => library.restore(source));
+    },
+
+    /** Delete the file for good (from the folder or the archive). */
+    deleteDocument(source: string, ctx: AuditContext = CLI) {
+      return changeDocuments("delete", source, ctx, () => library.remove(source));
     },
 
     async ask(question: string, ctx: AuditContext = CLI): Promise<QaResult> {
@@ -201,15 +285,24 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       return result;
     },
 
-    async extract(kind: ExtractionKind, text: string, ctx: AuditContext = CLI): Promise<ExtractionResult<unknown>> {
+    async extract(kind: ExtractionRequest, text: string, ctx: AuditContext = CLI): Promise<ExtractionResult<unknown>> {
       const started = performance.now();
-      const result = await runExtraction(kind, text);
-      await audit.extraction(ctx, result, { kind, model: modelId, latencyMs: Math.round(performance.now() - started), text });
+      let result: ExtractionResult<unknown>;
+      try {
+        result = await runExtraction(kind, text);
+      } catch (err) {
+        // Only a bad spec (unknown kind, invalid custom fields) throws before the model is called.
+        const trace = newTrace("extract");
+        const e = toAppError(err);
+        await trace.finish("error", { code: e.code, message: e.message });
+        result = { status: "error", code: e.code, message: e.message, attempts: 0, traceId: trace.traceId };
+      }
+      await audit.extraction(ctx, result, { kind: kindLabel(kind), model: modelId, latencyMs: Math.round(performance.now() - started), text });
       return result;
     },
 
     /** Any supported format: the file goes through the same loaders as ingestion (PDF pages, Word headings…). */
-    async extractFile(kind: ExtractionKind, path: string, ctx: AuditContext = CLI): Promise<ExtractionResult<unknown>> {
+    async extractFile(kind: ExtractionRequest, path: string, ctx: AuditContext = CLI): Promise<ExtractionResult<unknown>> {
       let bytes: Buffer;
       try {
         bytes = await readFile(path);
@@ -221,7 +314,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
 
     /** An uploaded file: `filename`'s extension picks the parser. */
     async extractBytes(
-      kind: ExtractionKind,
+      kind: ExtractionRequest,
       bytes: Buffer,
       filename: string,
       ctx: AuditContext = CLI,
@@ -245,7 +338,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
         result = { status: "error", code: e.code, message: e.message, attempts: 0, traceId: trace.traceId };
       }
       await audit.extraction(ctx, result, {
-        kind,
+        kind: kindLabel(kind),
         model: modelId,
         latencyMs: Math.round(performance.now() - started),
         file: { name: filename, bytes },

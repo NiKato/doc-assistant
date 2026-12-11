@@ -21,6 +21,10 @@ export interface ServerConfig {
   maxQueue: number;
   /** Reload the index when the index file is replaced, e.g. by `npm run sync` run from the command line. */
   watchIndex: boolean;
+  /** Test sets the admin page can run: <evalsDir>/dataset.jsonl and <evalsDir>/clients/<name>/dataset.jsonl. */
+  evalsDir: string;
+  /** Where eval runs started from the API build their own index. */
+  evalIndexDir: string;
 }
 
 const optionalInt = z
@@ -39,6 +43,8 @@ const Env = z.object({
   LLM_CONCURRENCY: optionalInt,
   API_MAX_QUEUE: optionalInt,
   API_WATCH_INDEX: z.enum(["true", "false"]).optional(),
+  EVALS_DIR: z.string().default("evals"),
+  EVAL_INDEX_DIR: z.string().default("evals/.index"),
 });
 
 /** "anna:k1,intranet:k2" → keys. Keys must be long enough to not be guessable. */
@@ -75,5 +81,7 @@ export function loadServerConfig(app: AppConfig, env: NodeJS.ProcessEnv = proces
     llmConcurrency: e.LLM_CONCURRENCY ?? (app.llm.provider === "ollama" ? 1 : 4),
     maxQueue: e.API_MAX_QUEUE ?? 20,
     watchIndex: e.API_WATCH_INDEX !== "false",
+    evalsDir: e.EVALS_DIR,
+    evalIndexDir: e.EVAL_INDEX_DIR,
   };
 }

@@ -36,6 +36,11 @@ export interface IngestOptions {
   sanitize: boolean;
   /** The current index. Files whose bytes are unchanged reuse its chunks and vectors instead of being re-embedded. */
   previous?: JsonVectorStore;
+  /**
+   * Build an empty index when the folder has no documents, instead of failing. Only for a deliberate
+   * removal of the last document: for a plain sync an empty folder more often means a missing mount.
+   */
+  allowEmpty?: boolean;
 }
 
 /**
@@ -51,12 +56,14 @@ export async function ingestDirectory(
   opts: IngestOptions = { sanitize: true },
 ): Promise<IngestReport> {
   const files = await listFiles(dir);
-  if (files.length === 0) throw new AppError("INGEST", `No supported documents (.md, .txt, .json, .csv, .pdf, .docx) in ${dir}`);
+  if (files.length === 0 && !opts.allowEmpty) throw new AppError("INGEST", `No supported documents (.md, .txt, .json, .csv, .pdf, .docx) in ${dir}`);
 
   const settings: IngestSettings = { chunking: { maxChars: chunking.maxChars, overlapChars: chunking.overlapChars }, sanitize: opts.sanitize };
   const fullReason = reuseBlocker(opts.previous, embedder, settings);
   const prevFiles = new Map((fullReason ? [] : (opts.previous?.files ?? [])).map((f) => [f.source, f]));
   const everIndexed = new Set((opts.previous?.files ?? []).map((f) => f.source));
+  // Version lineage survives a full rebuild: it depends only on what was indexed before, not on reuse.
+  const lineage = new Map((opts.previous?.files ?? []).map((f) => [f.source, f]));
 
   const now = new Date().toISOString();
   const records: FileRecord[] = [];
@@ -80,7 +87,7 @@ export async function ingestDirectory(
         const entries = opts.previous!.entries(prev.chunkIds);
         if (entries.length === prev.chunkIds.length) {
           reused.push(...entries);
-          records.push(prev);
+          records.push({ ...prev, docId: prev.docId ?? docIdFor(source), version: prev.version ?? 1 });
           report.unchanged += 1;
           continue;
         }
@@ -101,7 +108,7 @@ export async function ingestDirectory(
       const docChunks = chunkDocument(doc, chunking);
       if (docChunks.length === 0) throw new Error("document produced no text");
       fresh.push(...docChunks);
-      records.push({ source, sha256, title: doc.title, chunkIds: docChunks.map((c) => c.id), quarantined, indexedAt: now });
+      records.push({ source, sha256, title: doc.title, chunkIds: docChunks.map((c) => c.id), quarantined, indexedAt: now, ...versionAfter(source, lineage.get(source), sha256) });
       report.quarantined.push(...quarantined.map((q) => ({ source, ...q })));
       // "updated" = an earlier version was indexed (including every file of a full rebuild over an old index).
       (everIndexed.has(source) ? report.updated : report.added).push(source);
@@ -134,6 +141,22 @@ export async function ingestDirectory(
     duplicates: findDuplicates(records),
     store,
   };
+}
+
+/** Stable id for a path: the same document keeps it across versions and rebuilds. */
+export function docIdFor(source: string): string {
+  return `doc_${createHash("sha256").update(source).digest("hex").slice(0, 12)}`;
+}
+
+const MAX_HISTORY = 20;
+
+/** Version fields for a file being (re)indexed: same bytes keep the version, new bytes add one. */
+function versionAfter(source: string, prev: FileRecord | undefined, sha256: string): Pick<FileRecord, "docId" | "version" | "history"> {
+  if (!prev) return { docId: docIdFor(source), version: 1, history: [] };
+  const version = prev.version ?? 1;
+  if (prev.sha256 === sha256) return { docId: prev.docId ?? docIdFor(source), version, history: prev.history ?? [] };
+  const history = [{ version, sha256: prev.sha256, indexedAt: prev.indexedAt }, ...(prev.history ?? [])].slice(0, MAX_HISTORY);
+  return { docId: prev.docId ?? docIdFor(source), version: version + 1, history };
 }
 
 /** Why the previous index can't be reused, or undefined if it can. */
@@ -177,10 +200,15 @@ export function findDuplicates(records: Pick<FileRecord, "source" | "sha256" | "
   return out;
 }
 
+function isUnderHiddenDir(rel: string): boolean {
+  return rel.split(sep).some((part) => part.startsWith(".") && part !== "." && part !== "..");
+}
+
 async function listFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true, recursive: true });
   return entries
-    .filter((e) => e.isFile() && !e.name.startsWith(".") && sourceTypeFor(e.name) !== undefined)
+    // Hidden files and anything under a hidden folder (.archive/ for archived documents, .git/…) are not indexed.
+    .filter((e) => e.isFile() && !e.name.startsWith(".") && !isUnderHiddenDir(relative(dir, e.parentPath)) && sourceTypeFor(e.name) !== undefined)
     .map((e) => join(e.parentPath, e.name))
     .sort();
 }

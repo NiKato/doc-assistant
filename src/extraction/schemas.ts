@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { AppError } from "../errors";
 import { canonicalForMatch } from "../ingest/normalize";
+import { buildFieldSpec, type FieldReport } from "./fields";
+import { templates } from "./templates";
 
 /**
  * An extraction spec = JSON-shape schema (enforced by structured outputs during
@@ -13,6 +16,8 @@ export interface ExtractionSpec<S extends z.ZodType> {
   instructions: string;
   /** Returns human-readable problems; empty array = valid. */
   validate(data: z.infer<S>, sourceText: string): string[];
+  /** Per-field outcome for the final record (field-based specs). Lets missing required fields be reported, not retried. */
+  report?(data: z.infer<S>, sourceText: string): FieldReport[];
 }
 
 export const PolicyRecord = z.object({
@@ -65,6 +70,33 @@ export const policySpec: ExtractionSpec<typeof PolicyRecord> = {
   },
 };
 
-// Registry: add specs here (invoice, support ticket, contract clause...) without touching the engine.
-export const extractionSpecs = { policy: policySpec } as const;
+// Registry: the policy spec (hand-written), plus field templates (src/extraction/templates.ts).
+export const extractionSpecs = {
+  policy: policySpec,
+  contract: buildFieldSpec("contract", templates.contract.description, templates.contract.fields),
+  invoice: buildFieldSpec("invoice", templates.invoice.description, templates.invoice.fields),
+} as const;
 export type ExtractionKind = keyof typeof extractionSpecs;
+
+/** What the page and API list: each kind, what it's for, and its fields (null for the hand-written policy spec). */
+export function describeKinds() {
+  return [
+    ...Object.entries(extractionSpecs).map(([kind, spec]) => ({
+      kind,
+      description: spec.description,
+      fields: "fields" in spec ? spec.fields : null,
+    })),
+    { kind: "custom", description: "Your own fields: send them with the request.", fields: null },
+  ];
+}
+
+/** A built-in kind, or `custom` with the request's own field definitions. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function resolveSpec(kind: unknown, fields?: unknown): ExtractionSpec<any> {
+  if (kind === "custom") {
+    if (fields === undefined) throw new AppError("INPUT", "kind=custom needs field definitions (fields).");
+    return buildFieldSpec("custom", "Request-defined fields", fields);
+  }
+  if (typeof kind === "string" && Object.hasOwn(extractionSpecs, kind)) return extractionSpecs[kind as ExtractionKind];
+  throw new AppError("INPUT", `kind must be one of: ${[...Object.keys(extractionSpecs), "custom"].join(", ")}`);
+}

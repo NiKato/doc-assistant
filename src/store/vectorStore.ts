@@ -30,6 +30,15 @@ export interface FileRecord {
   chunkIds: string[];
   quarantined: { section: string | null; pattern: string; excerpt: string }[];
   indexedAt: string;
+  /**
+   * Stable id for the document at this path: kept when its content changes. Optional so indexes written
+   * before versioning still load; the next sync fills it in.
+   */
+  docId?: string;
+  /** 1 for the first indexed content, +1 each time a sync sees different bytes at the same path. */
+  version?: number;
+  /** Earlier versions' hashes and when each was indexed, newest first (the files themselves aren't kept). */
+  history?: { version: number; sha256: string; indexedAt: string }[];
 }
 
 interface IndexFile {

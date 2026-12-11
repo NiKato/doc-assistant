@@ -105,3 +105,21 @@ table.docs th, table.docs td { text-align: left; padding: 8px 6px; border-bottom
 table.docs th { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 @media (max-width: 560px) { .where-badge { order: 3; flex-basis: 100%; text-align: center; } }
 
+
+/* Admin: document management, audit log, quality checks */
+.inline-form { border: 1px solid var(--line, #d0d4da); padding: 12px; margin: 12px 0; }
+.actions { white-space: nowrap; }
+.actions button { margin-left: 6px; padding: 4px 10px; font-size: 0.85em; }
+button.danger { color: var(--err); border-color: var(--err); }
+.problem { color: var(--err); }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
+.filters label { display: flex; flex-direction: column; font-size: 0.9em; }
+ol.audit { list-style: none; padding: 0; }
+ol.audit li { border-bottom: 1px solid var(--line, #d0d4da); padding: 6px 0; }
+ol.audit summary { cursor: pointer; }
+pre.output { max-height: 320px; overflow: auto; font-size: 0.8em; background: rgba(127, 127, 127, 0.08); padding: 8px; white-space: pre-wrap; }
+.fields-table td { vertical-align: top; }
+.fields-table .evidence { font-style: italic; }
+tr.field-missing td, tr.field-invalid td { background: var(--warn-soft); }
+tr.field-invalid td:last-child { color: var(--err); }
+#upload-folder { width: 100%; max-width: 360px; }

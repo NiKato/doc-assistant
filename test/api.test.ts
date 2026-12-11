@@ -160,7 +160,7 @@ describe("/extract", () => {
     await start();
     const noName = await call("/extract?kind=policy", { method: "POST", key: USER, body: "x" });
     expect(await noName.json()).toMatchObject({ code: "INPUT", message: expect.stringMatching(/filename/) });
-    expect((await postJson("/extract?kind=contract", { text: "x" })).status).toBe(400);
+    expect((await postJson("/extract?kind=recipe", { text: "x" })).status).toBe(400);
     const exe = await call("/extract?kind=policy&filename=a.exe", { method: "POST", key: USER, body: "x" });
     expect(exe.status).toBe(400);
     expect(await exe.json()).toMatchObject({ status: "error", code: "INPUT" });
@@ -260,7 +260,7 @@ describe("web page", () => {
 
   it("health lists the extraction kinds for the page's dropdown", async () => {
     await start();
-    expect(await (await call("/health", { key: USER })).json()).toMatchObject({ extractionKinds: ["policy"] });
+    expect(await (await call("/health", { key: USER })).json()).toMatchObject({ extractionKinds: ["policy", "contract", "invoice", "custom"] });
   });
 
   it("batch JSON can include the CSV export so a download needs no second run", async () => {
@@ -271,7 +271,7 @@ describe("web page", () => {
       files: [{ filename: "clean-desk.md", base64: Buffer.from(POLICY_TEXT).toString("base64") }],
     });
     const body = (await res.json()) as { counts: unknown; csv: string };
-    expect(body.counts).toEqual({ ok: 1, invalid: 0, error: 0 });
+    expect(body.counts).toEqual({ ok: 1, incomplete: 0, invalid: 0, error: 0 });
     expect(body.csv).toMatch(/^file,status,issues,title/);
   });
 });

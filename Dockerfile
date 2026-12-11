@@ -34,7 +34,9 @@ ENV NODE_ENV=production \
     TRACE_LOG_PATH=/data/logs/traces.jsonl \
     INGEST_REPORT_DIR=/data/logs/ingest \
     AUDIT_LOG_DIR=/data/logs/audit \
-    REPORT_DIR=/data/logs/reports
+    REPORT_DIR=/data/logs/reports \
+    EVALS_DIR=/data/evals \
+    EVAL_INDEX_DIR=/data/index
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /src/dist ./dist

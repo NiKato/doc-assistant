@@ -3,10 +3,10 @@
  * index. Separate from traces (timings, tokens, outcomes), with its own content setting and retention,
  * because it holds what people asked and what the documents said.
  *
- * One JSON line per question or extraction, in a file per UTC day: logs/audit/2026-12-11.jsonl.
+ * One JSON line per question, extraction or document change, in a file per UTC day: logs/audit/2026-12-11.jsonl.
  */
-import { createHash, createHmac } from "node:crypto";
-import { appendFile, mkdir, readdir, rm } from "node:fs/promises";
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { appendFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { AppConfig } from "../config";
 import type { ExtractionResult } from "../extraction/extract";
@@ -61,7 +61,61 @@ export interface ExtractionAuditRecord extends Common {
   error: { code: string; message: string } | null;
 }
 
-export type AuditRecord = QaAuditRecord | ExtractionAuditRecord;
+/** A change to what the assistant answers from. Paths and hashes only, never document content. */
+export interface DocumentAuditRecord extends Common {
+  type: "document";
+  action: "add" | "replace" | "archive" | "restore" | "delete";
+  source: string;
+  file: { sha256: string; bytes: number } | null;
+  /** Index after the change took effect, or null if the sync failed (see error). */
+  indexVersion: string | null;
+  status: "ok" | "error";
+  error: { code: string; message: string } | null;
+}
+
+export type AuditRecord = QaAuditRecord | ExtractionAuditRecord | DocumentAuditRecord;
+
+export interface AuditQuery {
+  /** YYYY-MM-DD, inclusive. Default: today. */
+  since?: string;
+  until?: string;
+  type?: AuditRecord["type"];
+  status?: string;
+  userId?: string;
+  /** Newest records first, at most this many. */
+  limit?: number;
+}
+
+/** Read records from the daily files, filtered. Shared by `npm run audit` and the admin API. */
+export async function readAuditRecords(dir: string, q: AuditQuery = {}): Promise<AuditRecord[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const since = q.since ?? today;
+  const until = q.until ?? today;
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return [];
+  }
+  const files = names.filter((n) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(n) && n.slice(0, 10) >= since && n.slice(0, 10) <= until).sort();
+  const out: AuditRecord[] = [];
+  for (const f of files) {
+    for (const line of (await readFile(join(dir, f), "utf8")).split("\n")) {
+      if (!line.trim()) continue;
+      let r: AuditRecord;
+      try {
+        r = JSON.parse(line) as AuditRecord;
+      } catch {
+        continue; // a line cut off by a crash mid-write: skip it rather than fail the whole review
+      }
+      if (q.type && r.type !== q.type) continue;
+      if (q.status && r.status !== q.status) continue;
+      if (q.userId && r.userId !== q.userId) continue;
+      out.push(r);
+    }
+  }
+  return q.limit === undefined ? out : out.slice(-q.limit).reverse();
+}
 
 export interface AuditSink {
   write(record: AuditRecord): Promise<void>;
@@ -185,11 +239,44 @@ export class AuditLog {
       status: result.status,
       attempts: result.attempts,
       // Issues can quote document text (e.g. an evidence quote that wasn't found), so they follow the content mode.
-      issues: result.status === "invalid" ? result.issues.map((i) => this.text(i)) : [],
+      issues:
+        result.status === "invalid"
+          ? result.issues.map((i) => this.text(i))
+          : result.status === "incomplete"
+            ? result.missing.map((m) => `missing required field: ${m}`)
+            : [],
       record: result.status === "error" ? null : this.cfg.mode === "hashed" ? this.text(JSON.stringify(result.data)) : result.data,
       error: result.status === "error" ? { code: result.code, message: result.message } : null,
     };
     await this.write(record);
+  }
+
+  async document(
+    ctx: AuditContext,
+    change: {
+      action: DocumentAuditRecord["action"];
+      source: string;
+      bytes?: Buffer;
+      indexVersion: string | null;
+      error?: { code: string; message: string };
+      latencyMs: number;
+    },
+  ): Promise<void> {
+    if (this.cfg.mode === "off") return;
+    await this.write({
+      type: "document",
+      at: new Date().toISOString(),
+      traceId: `doc-${randomUUID()}`,
+      userId: ctx.userId,
+      content: this.cfg.mode,
+      latencyMs: change.latencyMs,
+      action: change.action,
+      source: change.source,
+      file: change.bytes ? { sha256: createHash("sha256").update(change.bytes).digest("hex"), bytes: change.bytes.length } : null,
+      indexVersion: change.indexVersion,
+      status: change.error ? "error" : "ok",
+      error: change.error ?? null,
+    });
   }
 
   private async write(record: AuditRecord): Promise<void> {

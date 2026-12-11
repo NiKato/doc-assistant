@@ -2,12 +2,16 @@ import type { z } from "zod";
 import { AppError, toAppError } from "../errors";
 import type { ChatTurn, StructuredLlm } from "../llm/structuredLlm";
 import type { Trace } from "../observability/trace";
+import type { FieldReport } from "./fields";
 import type { ExtractionSpec } from "./schemas";
 
+/** `fields`: per-field outcome, for field-based specs (contract, invoice, custom). */
 export type ExtractionResult<T> =
-  | { status: "ok"; data: T; attempts: number; traceId: string }
+  | { status: "ok"; data: T; attempts: number; traceId: string; fields?: FieldReport[] }
+  /** Every value checks out, but required fields the document doesn't state are null: listed in `missing`. */
+  | { status: "incomplete"; data: T; missing: string[]; attempts: number; traceId: string; fields: FieldReport[] }
   /** Shape-valid but semantically invalid after all attempts. Data is returned for review, flagged. */
-  | { status: "invalid"; data: T; issues: string[]; attempts: number; traceId: string }
+  | { status: "invalid"; data: T; issues: string[]; attempts: number; traceId: string; fields?: FieldReport[] }
   | { status: "error"; code: string; message: string; attempts: number; traceId: string };
 
 const MAX_INPUT_CHARS = 200_000;
@@ -57,8 +61,15 @@ export async function extract<S extends z.ZodType>(
       last = { data: response.data, issues };
       if (issues.length === 0) {
         trace.set("attempts", attempts);
+        const fields = spec.report?.(response.data, text);
+        const missing = (fields ?? []).filter((f) => f.status === "missing").map((f) => f.name);
+        if (fields && missing.length) {
+          trace.set("missing", missing.join(","));
+          await trace.finish("incomplete");
+          return { status: "incomplete", data: response.data, missing, attempts, traceId: trace.traceId, fields };
+        }
         await trace.finish(attempts === 1 ? "ok" : "ok:repaired");
-        return { status: "ok", data: response.data, attempts, traceId: trace.traceId };
+        return { status: "ok", data: response.data, attempts, traceId: trace.traceId, ...(fields ? { fields } : {}) };
       }
       messages.push(
         { role: "assistant", content: response.rawText },
@@ -72,7 +83,8 @@ export async function extract<S extends z.ZodType>(
     if (!last) throw new AppError("LLM_INVALID_OUTPUT", "No valid output after all attempts.");
     trace.set("attempts", attempts);
     await trace.finish("invalid", { code: "VALIDATION", message: last.issues.join("; ") });
-    return { status: "invalid", data: last.data, issues: last.issues, attempts, traceId: trace.traceId };
+    const fields = spec.report?.(last.data, text);
+    return { status: "invalid", data: last.data, issues: last.issues, attempts, traceId: trace.traceId, ...(fields ? { fields } : {}) };
   } catch (err) {
     const e = toAppError(err);
     await trace.finish("error", { code: e.code, message: e.message });

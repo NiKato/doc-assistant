@@ -12,6 +12,7 @@ type Scalar = string | number | boolean | null;
  * - scalar fields become columns; arrays of scalars are joined with "; "
  * - an array of objects (e.g. obligations) becomes one row per item, its fields prefixed
  *   ("obligations.requirement"); the record's other fields repeat on each row
+ * - a field-based record ({value, evidence} per field) gives a column per field plus `<field>.evidence`
  * - every row starts with file, status and issues, so invalid and failed files stay visible
  */
 export function extractionResultsToCsv(items: BatchItem[]): string {
@@ -20,7 +21,14 @@ export function extractionResultsToCsv(items: BatchItem[]): string {
     const base: Record<string, Scalar> = {
       file,
       status: result.status,
-      issues: result.status === "invalid" ? result.issues.join("; ") : result.status === "error" ? `${result.code}: ${result.message}` : "",
+      issues:
+        result.status === "invalid"
+          ? result.issues.join("; ")
+          : result.status === "incomplete"
+            ? `missing: ${result.missing.join(", ")}`
+            : result.status === "error"
+              ? `${result.code}: ${result.message}`
+              : "",
     };
     if (result.status === "error" || !isPlainObject(result.data)) {
       rows.push(base);
@@ -28,6 +36,12 @@ export function extractionResultsToCsv(items: BatchItem[]): string {
     }
     const nested: [string, Record<string, unknown>[]][] = [];
     for (const [key, value] of Object.entries(result.data)) {
+      // A field-based record ({value, evidence} per field): the value as the column, the quote beside it.
+      if (isPlainObject(value) && "value" in value && "evidence" in value && Object.keys(value).length === 2) {
+        base[key] = toScalar(value["value"]);
+        base[`${key}.evidence`] = toScalar(value["evidence"]);
+        continue;
+      }
       if (Array.isArray(value) && value.length > 0 && value.every(isPlainObject)) nested.push([key, value]);
       else base[key] = toScalar(value);
     }

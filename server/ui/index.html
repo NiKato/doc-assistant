@@ -33,6 +33,8 @@
       <button role="tab" id="tab-ask" aria-controls="ask" aria-selected="true">Ask a question</button>
       <button role="tab" id="tab-extract" aria-controls="extract" aria-selected="false">Extract records</button>
       <button role="tab" id="tab-docs" aria-controls="docs" aria-selected="false">Documents</button>
+      <button role="tab" id="tab-audit" aria-controls="audit" aria-selected="false" class="admin-only" hidden>Audit log</button>
+      <button role="tab" id="tab-evals" aria-controls="evals" aria-selected="false" class="admin-only" hidden>Quality checks</button>
     </nav>
 
     <section id="ask" role="tabpanel" aria-labelledby="tab-ask" class="panel">
@@ -50,7 +52,41 @@
 
     <section id="docs" role="tabpanel" aria-labelledby="tab-docs" class="panel" hidden>
       <p class="muted">Answers come only from these documents. If something is missing here, the assistant will say it isn’t in the documents.</p>
+      <form id="upload-form" class="admin-only inline-form" hidden>
+        <label for="upload-files">Add or replace documents</label>
+        <input id="upload-files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
+        <label for="upload-folder">Folder (optional, e.g. policies)</label>
+        <input id="upload-folder" type="text" maxlength="200" placeholder="leave empty for the top folder">
+        <div class="row">
+          <button type="submit" id="upload-btn">Upload</button>
+          <span id="upload-wait" class="muted" aria-live="polite"></span>
+        </div>
+        <p class="muted small">A file with the same name and folder replaces the current one and becomes a new version. Answers use the change as soon as the upload finishes.</p>
+        <div id="upload-result" aria-live="polite"></div>
+      </form>
       <div id="doclist" aria-live="polite"></div>
+    </section>
+
+    <section id="audit" role="tabpanel" aria-labelledby="tab-audit" class="panel" hidden>
+      <form id="audit-form" class="filters">
+        <label>From <input id="audit-since" type="date" required></label>
+        <label>To <input id="audit-until" type="date" required></label>
+        <label>Type
+          <select id="audit-type"><option value="">All</option><option value="qa">Questions</option><option value="extract">Extractions</option><option value="document">Document changes</option></select>
+        </label>
+        <label>Outcome
+          <select id="audit-status"><option value="">All</option><option value="answered">Answered</option><option value="insufficient_context">Not in the documents</option><option value="needs_clarification">Asked which one</option><option value="error">Error</option><option value="ok">Extraction ok</option><option value="incomplete">Extraction incomplete</option><option value="invalid">Extraction needs review</option></select>
+        </label>
+        <button type="submit">Show</button>
+      </form>
+      <div id="auditlist" aria-live="polite"></div>
+    </section>
+
+    <section id="evals" role="tabpanel" aria-labelledby="tab-evals" class="panel" hidden>
+      <p class="muted">Runs a saved test set: questions with known answers, questions the documents can’t answer, and ambiguous ones. Every run is compared case by case with the accepted baseline.</p>
+      <p class="muted small">The search check takes seconds. The full check asks the model every question (on a laptop CPU, 30–90 s each) and slows answers for everyone while it runs.</p>
+      <div id="evallist" aria-live="polite"></div>
+      <div id="evalrun" aria-live="polite"></div>
     </section>
 
     <section id="extract" role="tabpanel" aria-labelledby="tab-extract" class="panel" hidden>
@@ -59,6 +95,12 @@
         <input id="files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
         <label for="kind">Record type</label>
         <select id="kind"></select>
+        <p id="kind-help" class="muted small"></p>
+        <div id="custom-box" hidden>
+          <label for="custom-fields">Your fields, one per line: <code>name: type</code>, optionally <code>, required</code> and <code>— description</code></label>
+          <textarea id="custom-fields" rows="5" placeholder="client_name: string, required — the customer&#39;s company name&#10;start_date: date&#10;monthly_fee: number&#10;services: list"></textarea>
+          <p class="muted small">Types: string, number, date, email, boolean, list.</p>
+        </div>
         <div class="row">
           <button type="submit" id="extract-btn">Extract</button>
           <span id="extract-wait" class="muted" aria-live="polite"></span>

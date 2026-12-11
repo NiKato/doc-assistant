@@ -2,13 +2,25 @@
  * HTTP API over the service, on node:http (no framework).
  *
  *   GET  /                       the web page for staff (server/ui/), plus /ui/app.js and /ui/app.css
- *   GET  /documents              what the assistant answers from: documents, passages, removed hidden instructions
- *   GET  /health                 200 when the index loads and the model server answers (details need a key)
+ *   GET  /health                 200 when the index loads and the model server answers (details and role need a key)
+ *   GET  /documents              what the assistant answers from: id, version, passages, removed hidden instructions,
+ *                                plus archived documents
  *   POST /ask                    {"question": "..."} → QaResult
- *   POST /extract?kind=policy&filename=contract.pdf   body = the file's bytes → ExtractionResult
- *   POST /extract?kind=policy    {"text": "..."} (Content-Type: application/json) → ExtractionResult
- *   POST /extract/batch?format=json|csv   {"kind": "policy", "files": [{"filename": "...", "base64": "..."}]}
- *   POST /admin/reindex          sync the documents folder and swap in the new index (admin key)
+ *   GET  /extract/kinds          record types and their fields (policy, contract, invoice, custom)
+ *   POST /extract?kind=contract&filename=contract.pdf   body = the file's bytes → ExtractionResult
+ *   POST /extract                JSON: {"kind", "text"} or {"kind", "filename", "base64"}; kind "custom" adds "fields"
+ *   POST /extract/batch?format=json|csv   {"kind": "policy", "fields"?: [...], "files": [{"filename": "...", "base64": "..."}]}
+ *
+ * Admin key only:
+ *   POST   /admin/reindex                      sync the documents folder and swap in the new index
+ *   POST   /admin/documents?filename=a/b.pdf   body = the file's bytes: add, or replace (new version); then sync
+ *   POST   /admin/documents/archive            {"source"}: stop answering from it, keep the file; then sync
+ *   POST   /admin/documents/restore            {"source"}: bring an archived document back; then sync
+ *   DELETE /admin/documents?source=a/b.pdf     delete the file for good; then sync
+ *   GET    /admin/audit?since=&until=&type=&status=&user=&limit=   audit records, newest first
+ *   GET    /admin/evals                        test sets, recent runs, past results
+ *   POST   /admin/evals                        {"dataset", "mode": "retrieval-only"|"full"} → a run (one at a time)
+ *   GET    /admin/evals/<id>                   a run's progress, output and summary
  *
  * Every question and extraction is written to the audit log under the key's label (see src/observability/audit.ts).
  * Auth: `Authorization: Bearer <key>`. Keys come from API_KEYS / ADMIN_API_KEYS; admin keys can call every route.
@@ -18,10 +30,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AppConfig } from "../src/config";
+import { AppError } from "../src/errors";
 import { extractionResultsToCsv, type BatchItem } from "../src/extraction/export";
-import { type ExtractionKind, extractionSpecs } from "../src/extraction/schemas";
-import type { KnowledgeService } from "../src/service";
+import { describeKinds, resolveSpec } from "../src/extraction/schemas";
+import { readAuditRecords, type AuditRecord } from "../src/observability/audit";
+import type { ExtractionRequest, KnowledgeService } from "../src/service";
 import type { ApiKey, ServerConfig } from "./config";
+import { EvalJobs } from "./evalJobs";
 
 /**
  * The page, script and stylesheet: read once at start-up, served from memory. A fixed map, so no
@@ -118,6 +133,10 @@ const STATUS_BY_CODE: Record<string, number> = {
   LLM_REFUSAL: 422,
   LLM_TRUNCATED: 502,
   LLM_INVALID_OUTPUT: 502,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  READ_ONLY: 409,
+  CONFIG: 500,
 };
 
 export interface ApiDeps {
@@ -127,11 +146,14 @@ export interface ApiDeps {
   /** For /health. Defaults to probing Ollama's /api/version; cloud providers aren't probed (no free endpoint). */
   checkLlm?: () => Promise<boolean>;
   log?: (line: Record<string, unknown>) => void;
+  /** Eval runs from the admin page. Defaults to the real runner over server.evalsDir. */
+  evals?: EvalJobs;
 }
 
 export function createApiHandler(deps: ApiDeps) {
   const { service, app, server } = deps;
   const limiter = new Limiter(server.llmConcurrency, server.maxQueue);
+  const evals = deps.evals ?? new EvalJobs({ evalsDir: server.evalsDir, indexDir: server.evalIndexDir });
   const log = deps.log ?? ((line) => console.log(JSON.stringify(line)));
   const checkLlm =
     deps.checkLlm ??
@@ -167,6 +189,11 @@ export function createApiHandler(deps: ApiDeps) {
     const requireUser = () => {
       if (!user) throw new HttpError(401, "UNAUTHORIZED", "Missing or invalid API key", { "www-authenticate": "Bearer" });
     };
+    const requireAdmin = () => {
+      requireUser();
+      if (!user!.admin) throw new HttpError(403, "FORBIDDEN", "Admin key required");
+    };
+    const ctx = () => ({ userId: user!.label });
 
     const page = ui[url.pathname];
     if (page) {
@@ -195,7 +222,8 @@ export function createApiHandler(deps: ApiDeps) {
             llm: { ok: llmOk, provider: app.llm.provider, model: app.llm.model },
             queue: limiter.stats,
             audit: { mode: service.audit.mode, writeErrors: service.audit.writeErrors },
-            extractionKinds: Object.keys(extractionSpecs),
+            role: user.admin ? "admin" : "user",
+            extractionKinds: describeKinds().map((k) => k.kind),
             dataLocation: dataLocation(app),
           }
         : { status: ok ? "ok" : "degraded" };
@@ -218,21 +246,37 @@ export function createApiHandler(deps: ApiDeps) {
       return send(res, result.status === "error" ? (STATUS_BY_CODE[result.code] ?? 500) : 200, result);
     }
 
+    if (path === "/extract/kinds") {
+      needs("GET");
+      requireUser();
+      return send(res, 200, { kinds: describeKinds() });
+    }
+
     if (path === "/extract") {
       needs("POST");
       requireUser();
-      const kind = extractionKind(url.searchParams.get("kind"));
       let result;
       if ((req.headers["content-type"] ?? "").startsWith("application/json")) {
-        const text = (await readJson(req, server.maxBodyBytes) as { text?: unknown }).text;
-        if (typeof text !== "string") throw new HttpError(400, "INPUT", 'JSON body must be {"text": "..."}; to upload a file, send its bytes with ?filename=');
-        result = await limiter.run(() => service.extract(kind, text, { userId: user!.label }));
+        const body = (await readJson(req, server.maxBodyBytes)) as { kind?: unknown; fields?: unknown; text?: unknown; filename?: unknown; base64?: unknown };
+        const kind = extractionRequest(body.kind ?? url.searchParams.get("kind"), body.fields);
+        if (typeof body.text === "string") {
+          const text = body.text;
+          result = await limiter.run(() => service.extract(kind, text, ctx()));
+        } else if (typeof body.filename === "string" && typeof body.base64 === "string") {
+          const { filename } = body;
+          const bytes = Buffer.from(body.base64, "base64");
+          if (bytes.length === 0) throw new HttpError(400, "INPUT", "The file is empty");
+          result = await limiter.run(() => service.extractBytes(kind, bytes, filename, ctx()));
+        } else {
+          throw new HttpError(400, "INPUT", 'JSON body must have "text", or "filename" and "base64"; or send the file\'s bytes with ?filename=');
+        }
       } else {
+        const kind = extractionRequest(url.searchParams.get("kind"), undefined);
         const filename = url.searchParams.get("filename");
         if (!filename) throw new HttpError(400, "INPUT", "Add ?filename=<name.ext> so the file type is known");
         const bytes = await readBody(req, server.maxBodyBytes);
         if (bytes.length === 0) throw new HttpError(400, "INPUT", "Empty request body");
-        result = await limiter.run(() => service.extractBytes(kind, bytes, filename, { userId: user!.label }));
+        result = await limiter.run(() => service.extractBytes(kind, bytes, filename, ctx()));
       }
       return send(res, result.status === "error" ? (STATUS_BY_CODE[result.code] ?? 500) : 200, result);
     }
@@ -242,8 +286,8 @@ export function createApiHandler(deps: ApiDeps) {
       requireUser();
       const format = url.searchParams.get("format") ?? "json";
       if (format !== "json" && format !== "csv") throw new HttpError(400, "INPUT", "format must be json or csv");
-      const body = (await readJson(req, server.maxBodyBytes)) as { kind?: unknown; files?: unknown };
-      const kind = extractionKind(body.kind);
+      const body = (await readJson(req, server.maxBodyBytes)) as { kind?: unknown; fields?: unknown; files?: unknown };
+      const kind = extractionRequest(body.kind, body.fields);
       if (!Array.isArray(body.files) || body.files.length === 0) throw new HttpError(400, "INPUT", "files must be a non-empty array");
       if (body.files.length > server.maxBatchFiles) {
         throw new HttpError(400, "INPUT", `At most ${server.maxBatchFiles} files per batch (got ${body.files.length})`);
@@ -257,12 +301,12 @@ export function createApiHandler(deps: ApiDeps) {
       });
       // One file at a time through the limiter, so a big batch doesn't starve people asking questions.
       const items: BatchItem[] = [];
-      for (const f of files) items.push({ file: f.filename, result: await limiter.run(() => service.extractBytes(kind, f.bytes, f.filename, { userId: user!.label })) });
+      for (const f of files) items.push({ file: f.filename, result: await limiter.run(() => service.extractBytes(kind, f.bytes, f.filename, ctx())) });
       if (format === "csv") {
         res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="extraction.csv"' });
         return res.end(extractionResultsToCsv(items));
       }
-      const counts = { ok: 0, invalid: 0, error: 0 };
+      const counts = { ok: 0, incomplete: 0, invalid: 0, error: 0 };
       for (const it of items) counts[it.result.status] += 1;
       // csv=1 adds the CSV export to the JSON response, so a UI can offer both downloads from one run.
       return send(res, 200, url.searchParams.get("csv") === "1" ? { counts, items, csv: extractionResultsToCsv(items) } : { counts, items });
@@ -270,10 +314,87 @@ export function createApiHandler(deps: ApiDeps) {
 
     if (path === "/admin/reindex") {
       needs("POST");
-      requireUser();
-      if (!user!.admin) throw new HttpError(403, "FORBIDDEN", "Admin key required");
+      requireAdmin();
       const result = await service.sync();
       return send(res, 200, result);
+    }
+
+    if (path === "/admin/documents") {
+      requireAdmin();
+      if (req.method === "POST") {
+        const filename = url.searchParams.get("filename");
+        if (!filename) throw new HttpError(400, "INPUT", "Add ?filename=<name.ext> (a path inside the documents folder is allowed: policies/travel.pdf)");
+        const bytes = await readBody(req, server.maxBodyBytes);
+        return send(res, 200, await service.uploadDocument(filename, bytes, ctx()));
+      }
+      if (req.method === "DELETE") {
+        const source = url.searchParams.get("source");
+        if (!source) throw new HttpError(400, "INPUT", "Add ?source=<path as listed in /documents>");
+        return send(res, 200, await service.deleteDocument(source, ctx()));
+      }
+      throw new HttpError(405, "METHOD_NOT_ALLOWED", "Use POST to upload or DELETE to remove", { allow: "POST, DELETE" });
+    }
+
+    if (path === "/admin/documents/archive" || path === "/admin/documents/restore") {
+      needs("POST");
+      requireAdmin();
+      const source = ((await readJson(req, server.maxBodyBytes)) as { source?: unknown }).source;
+      if (typeof source !== "string") throw new HttpError(400, "INPUT", 'Body must be {"source": "path as listed in /documents"}');
+      const result = path.endsWith("archive") ? await service.archiveDocument(source, ctx()) : await service.restoreDocument(source, ctx());
+      return send(res, 200, result);
+    }
+
+    if (path === "/admin/audit") {
+      needs("GET");
+      requireAdmin();
+      const q = url.searchParams;
+      const day = (name: string) => {
+        const v = q.get(name);
+        if (v !== null && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new HttpError(400, "INPUT", `${name} must be YYYY-MM-DD`);
+        return v ?? undefined;
+      };
+      const type = q.get("type");
+      if (type !== null && !["qa", "extract", "document"].includes(type)) throw new HttpError(400, "INPUT", "type must be qa, extract or document");
+      const limit = Math.min(Math.max(Number(q.get("limit") ?? 200) || 200, 1), 1000);
+      const records = await readAuditRecords(app.audit.dir, {
+        since: day("since"),
+        until: day("until"),
+        type: (type ?? undefined) as AuditRecord["type"] | undefined,
+        status: q.get("status") ?? undefined,
+        userId: q.get("user") ?? undefined,
+        limit,
+      });
+      return send(res, 200, { mode: service.audit.mode, count: records.length, records });
+    }
+
+    if (path === "/admin/evals") {
+      requireAdmin();
+      if (req.method === "GET") {
+        const datasets = await evals.datasets();
+        const history = Object.fromEntries(await Promise.all(datasets.map(async (d) => [d.id, await evals.history(d.id)] as const)));
+        return send(res, 200, { datasets: datasets.map(({ id, cases }) => ({ id, cases })), runs: evals.list().map(withoutOutput), history });
+      }
+      needs("POST");
+      const body = (await readJson(req, server.maxBodyBytes)) as { dataset?: unknown; mode?: unknown };
+      if (typeof body.dataset !== "string") throw new HttpError(400, "INPUT", 'Body must be {"dataset": "<id from GET /admin/evals>", "mode": "retrieval-only"|"full"}');
+      const mode = body.mode ?? "retrieval-only";
+      if (mode !== "retrieval-only" && mode !== "full") throw new HttpError(400, "INPUT", 'mode must be "retrieval-only" or "full"');
+      try {
+        return send(res, 202, await evals.start(body.dataset, mode));
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        if (code === "BUSY") throw new HttpError(409, "BUSY", (err as Error).message);
+        if (code === "NOT_FOUND") throw new HttpError(404, "NOT_FOUND", (err as Error).message);
+        throw err;
+      }
+    }
+
+    if (path.startsWith("/admin/evals/")) {
+      needs("GET");
+      requireAdmin();
+      const job = evals.get(path.slice("/admin/evals/".length));
+      if (!job) throw new HttpError(404, "NOT_FOUND", "No such eval run");
+      return send(res, 200, job);
     }
 
     throw new HttpError(404, "NOT_FOUND", `No route ${path}`);
@@ -288,6 +409,9 @@ export function createApiHandler(deps: ApiDeps) {
     } catch (err) {
       if (err instanceof HttpError) {
         send(res, err.status, { status: "error", code: err.code, message: err.message }, err.headers);
+      } else if (err instanceof AppError && STATUS_BY_CODE[err.code]) {
+        // Expected failures from the service (unknown document, read-only folder, unparseable upload…).
+        send(res, STATUS_BY_CODE[err.code]!, { status: "error", code: err.code, message: err.message });
       } else {
         log({ level: "error", path: url.pathname, error: String(err) });
         send(res, 500, { status: "error", code: "INTERNAL", message: "Internal error" });
@@ -306,9 +430,19 @@ export function createApiHandler(deps: ApiDeps) {
   };
 }
 
-function extractionKind(v: unknown): ExtractionKind {
-  if (typeof v === "string" && v in extractionSpecs) return v as ExtractionKind;
-  throw new HttpError(400, "INPUT", `kind must be one of: ${Object.keys(extractionSpecs).join(", ")}`);
+/** A built-in kind, or custom fields. Validated here so a bad request is a 400 before any model work. */
+function extractionRequest(kind: unknown, fields: unknown): ExtractionRequest {
+  try {
+    resolveSpec(kind, fields);
+  } catch (err) {
+    throw new HttpError(400, "INPUT", (err as Error).message);
+  }
+  return kind === "custom" ? { custom: fields } : (kind as ExtractionRequest);
+}
+
+/** Run lists leave out the output lines; GET /admin/evals/<id> has them. */
+function withoutOutput({ output: _, ...job }: import("./evalJobs").EvalJob) {
+  return job;
 }
 
 function digest(s: string): Buffer {

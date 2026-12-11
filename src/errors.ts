@@ -16,7 +16,10 @@ export type ErrorCode =
   | "LLM_API"
   | "LLM_REFUSAL"
   | "LLM_TRUNCATED"
-  | "LLM_INVALID_OUTPUT";
+  | "LLM_INVALID_OUTPUT"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "READ_ONLY";
 
 export class AppError extends Error {
   readonly code: ErrorCode;
