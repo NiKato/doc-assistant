@@ -9,6 +9,8 @@ evals/.index/
 # Client test sets hold client documents and answers: never commit them
 evals/clients/*/
 !evals/clients/_example/
+!evals/clients/_example-studio/
+evals/clients/_example-studio/results/
 evals/clients/_example/results/
 dist/
 # Install folders: client documents, index, logs and keys
