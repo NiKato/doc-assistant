@@ -1,0 +1,12 @@
+#!/bin/sh
+# kb <command> [args]: run one of the app's commands inside the container.
+#   docker compose exec app kb sync
+set -e
+cmd="${1:-}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  serve|sync|ingest|ask|extract|audit|models|report|eval) exec node /app/dist/"$cmd".mjs "$@" ;;
+  *)
+    echo "usage: kb serve|sync|ingest|ask|extract|audit|models|report|eval [args]" >&2
+    exit 2 ;;
+esac

@@ -1,0 +1,19 @@
+{
+  "title": "Health Benefits 2026",
+  "plans": [
+    {
+      "name": "Standard Health Plan",
+      "employee_monthly_premium_eur": 0,
+      "annual_deductible_eur": 1500,
+      "dental": "preventive care only",
+      "notes": "Default plan for all employees."
+    },
+    {
+      "name": "Plus Health Plan",
+      "employee_monthly_premium_eur": 45,
+      "annual_deductible_eur": 400,
+      "dental": "preventive and restorative care",
+      "notes": "Opt in during open enrollment in November."
+    }
+  ]
+}

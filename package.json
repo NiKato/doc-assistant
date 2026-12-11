@@ -1,0 +1,37 @@
+{
+  "name": "kb-qa-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Document & knowledge-base Q&A with grounded citations, abstention, structured extraction and evals.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "ingest": "tsx --env-file-if-exists=.env cli/ingest.ts",
+    "sync": "tsx --env-file-if-exists=.env cli/sync.ts",
+    "serve": "tsx --env-file-if-exists=.env server/main.ts",
+    "audit": "tsx --env-file-if-exists=.env cli/audit.ts",
+    "models": "tsx --env-file-if-exists=.env cli/models.ts",
+    "report": "tsx --env-file-if-exists=.env cli/report.ts",
+    "build": "tsx scripts/build.ts",
+    "ask": "tsx --env-file-if-exists=.env cli/ask.ts",
+    "extract": "tsx --env-file-if-exists=.env cli/extract.ts",
+    "eval": "tsx --env-file-if-exists=.env evals/run.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "mammoth": "^1.13.1",
+    "unpdf": "^3.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,11 @@
+# Only source goes into the build. Never documents, indexes, logs, keys or client material.
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!src/**
+!server/**
+!cli/**
+!evals/*.ts
+!scripts/build.ts
+!deploy/kb

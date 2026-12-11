@@ -1,0 +1,251 @@
+# Deployment and operations blueprint
+
+How to install, run, monitor and maintain this system for one client, for a 2–4 week pilot and then in production. Grounded in the code as it stands; everything marked **MISSING** does not exist yet and is listed in the build order at the end.
+
+Labels used below: **[measured]** = observed in this repo's runs; **[estimate]** = not tested here, verify on the target machine before quoting it to a client.
+
+---
+
+## 0. What exists today
+
+| Piece | Where | State |
+|---|---|---|
+| Loaders (PDF per page, DOCX → headings, MD, TXT, CSV rows, JSON records) | `src/ingest/loaders.ts`, `binaryLoaders.ts` | Done. Pure JS (`unpdf`, `mammoth`), no native deps, so it containerizes cleanly. Scanned PDFs fail with an `INGEST` error (no OCR). |
+| Safety filter (prompt-injection paragraphs removed at ingest) | `src/ingest/sanitize.ts` | Done. Regex patterns; quarantined paragraphs are returned in the ingest report and printed by `cli/ingest.ts`, not persisted. |
+| Chunking + embeddings | `src/ingest/chunker.ts`, `src/embeddings/` | Done. Embedders: `local` (lexical hashing, offline) and `voyage` (cloud API). |
+| Vector store | `src/store/vectorStore.ts` | One JSON file, loaded fully into memory, brute-force cosine search. Atomic save (write tmp, rename). Refuses to load an index built with a different embedder. |
+| Q&A with gates and citation check | `src/qa/` | Done. Outcomes: `answered`, `answered:with_citation_issues`, `clarification`, `abstained:retrieval|model|verification`, `error`. |
+| Extraction with validate-and-repair | `src/extraction/` | Done. One spec (`policy`). Outcomes `ok`, `ok:repaired`, `invalid`, `error`. |
+| LLM providers | `src/llm/ollama.ts`, `anthropic.ts` | Switched by `LLM_PROVIDER` (`ollama` / `anthropic`). Model names only from env. |
+| Facade | `src/service.ts` `createService()` | `ingest()`, `ask()`, `extract()`, `extractFile()`. This is what an API wraps. |
+| Traces | `src/observability/trace.ts` | One JSONL line per operation to `TRACE_LOG_PATH`. |
+| Eval harness | `evals/run.ts`, `evals/dataset.jsonl` | Full and `--retrieval-only` modes; `--min-pass` exits non-zero below a threshold. |
+| Interfaces | `cli/ask.ts`, `cli/extract.ts`, `cli/ingest.ts` | CLI only. **No HTTP API, no UI.** |
+
+Runtime: Node ≥ 22 (`package.json` engines), TypeScript run via `tsx`. All config via env (`src/config.ts`, `.env.example`).
+
+---
+
+## 1. Packaging and installation
+
+### Two deployment shapes
+
+**A. On-premise (client hardware, data never leaves)**
+
+```
+client machine / VM
+├── app container (Node 22): API + web UI + CLI tools
+├── ollama (native on macOS, container on Linux+NVIDIA)
+└── volumes: /data/docs  /data/index  /data/logs  /config/.env
+```
+
+- `LLM_PROVIDER=ollama`, `OLLAMA_HOST=http://ollama:11434` (or `http://host.docker.internal:11434` when Ollama runs natively on a Mac: Docker on macOS has no access to the Apple GPU, so Ollama must run outside the container there).
+- **Embeddings are the catch.** Today the only offline embedder is `local` (lexical). It works but is the weakest part of the system: it failed the Spanish question and ranked two answers 4th [measured]. `voyage` sends document text to Voyage's API, which breaks the "nothing leaves the network" promise. **Done:** `EMBEDDING_PROVIDER=ollama` with `OLLAMA_EMBED_MODEL` (`src/embeddings/ollama.ts`, calling `/api/embed`) gives on-prem semantic search without a cloud call. Optional `OLLAMA_EMBED_QUERY_PREFIX` / `OLLAMA_EMBED_DOCUMENT_PREFIX` for models trained with task prefixes. Pick the model by running `npm run eval -- --retrieval-only` on the client's set.
+
+**B. Single-tenant cloud VPS (one VM per client)**
+
+- Same container, `LLM_PROVIDER=anthropic`, `EMBEDDING_PROVIDER=voyage`, keys in the VM's secret store / env file with `chmod 600`, never in the image.
+- No GPU needed; 2 vCPU / 4 GB RAM is plenty for the app [estimate].
+- One VM per client, its own disk, its own keys: no shared index, no cross-client leakage by construction.
+- Put it behind HTTPS (Caddy or the cloud's load balancer) and restrict by IP allowlist or VPN for the pilot.
+
+Switching between A and B is config only (`LLM_PROVIDER`, `EMBEDDING_PROVIDER`, keys). Changing the embedder requires a re-ingest: the store refuses an index built with another embedder (`INDEX_INCOMPATIBLE`).
+
+### Done: container and install (`Dockerfile`, `deploy/`)
+
+Tested end to end on the Intel Mac (Docker Desktop, native Ollama) with the example client set [measured]:
+- `install.sh` from scratch: image built (392 MB), models pinned, 3 documents → 9 chunks, retrieval eval gate 100%, healthy. Exit 0.
+- In the container: a question through the API answered with the right quote; audited under the key label `staff`; incremental `kb sync` with 0 changes.
+- Hardening checked: runs as the installing user's id; `/app` and the documents are read-only; no `.env`, `client.env` or index in the image; `client.env` is 600.
+- Re-running `install.sh` kept `.env` and `client.env` byte-for-byte. A changed model digest made `kb models` exit 1 with the re-eval instruction.
+- A bug found and fixed in that test: with `HOST_PORT` set in the shell, Compose published a different port than `.env`, and the health check looked at the wrong one. It now asks Compose for the published port.
+
+- **Image:** multi-stage. TypeScript is compiled to `dist/` with esbuild (`npm run build`); the runtime image has Node 22, production dependencies and `dist/` only. `.dockerignore` is an allow-list of source files, so documents, `.env`, indexes and client material can't end up in an image. One command wrapper: `kb serve|sync|ingest|ask|extract|audit|models|eval`.
+- **`deploy/compose.yaml`:** the app, plus an Ollama container behind the `ollama` profile (Linux + NVIDIA). On macOS the app reaches native Ollama via `host.docker.internal`. Container paths are fixed in compose so `client.env` can't redirect them. Runs as the installing user's id with a read-only root file system, no capabilities, `no-new-privileges`, documents mounted read-only, port bound to 127.0.0.1, and container log rotation.
+- **`deploy/install.sh`:** idempotent. Generates `client.env` with keys and an audit hash secret (600), creates folders, builds, pulls and **pins models by digest** (`kb models`, lock in `data/index/models.lock.json`; a changed digest stops the install until the eval is re-run and the change accepted), starts the app, runs the first sync, runs the **eval gate** (retrieval check by default, `--full-eval` for answers, threshold `EVAL_MIN_PASS`), then waits for `/health`.
+- **Operator guide:** `deploy/README.md`.
+
+### Hardware
+
+| Setup | Spec | Expected latency per question |
+|---|---|---|
+| Local 7B, CPU only | Intel i7-9750H, 16 GB RAM (this repo's runs) | **25–60 s** [measured]; p50 ≈ 26–31 s across runs. Fine for a demo, too slow for daily use. |
+| Local 7B, Apple Silicon | M-series, 16 GB+ unified memory | a few seconds [estimate] |
+| Local 7B, NVIDIA GPU | ≥ 8 GB VRAM (qwen2.5:7b Q4 is ~4.7 GB), 16 GB system RAM | a few seconds [estimate] |
+| Cloud model | Any small VM; no GPU | network + model time, typically seconds [estimate] |
+
+Other sizing facts:
+- Index: ~3.2 KB per chunk in the JSON file (96 KB for 30 chunks, 1024-dim) [measured]. Whole index lives in memory and search is brute force: fine up to tens of thousands of chunks [estimate]; beyond that, swap `VectorStore` for SQLite + `sqlite-vec` or Postgres + `pgvector` (the interface is already a port).
+- Ollama on CPU answers one request at a time; concurrent users queue. Set `OLLAMA_NUM_PARALLEL` only when the hardware has headroom.
+- `OLLAMA_NUM_CTX=8192` must hold system prompt + top-k chunks + question. If the client's chunks are bigger or top-k higher, raise it (more RAM/VRAM).
+
+---
+
+## 2. Client-facing interface
+
+### Done: HTTP API (`npm run serve`, `server/`)
+
+Built on `node:http` and `createService()`; no framework.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /health` | 200 when the index loads and Ollama answers, else 503. Without a key only `{status}`; with a key also index, model and queue details. |
+| `POST /ask` `{"question": "..."}` | The `QaResult` as-is: answered with verified citations (source, section/page, quote), declined with reason and which gate decided, or a clarifying question. 200 for all three; errors map to 400/429/502/503. |
+| `POST /extract?kind=policy&filename=x.pdf` (raw file bytes) or `POST /extract?kind=policy` `{"text": "..."}` | One extraction: `ok`, `invalid` (with issues, for review) or `error`. |
+| `POST /extract/batch?format=json\|csv` `{"kind": "policy", "files": [{"filename", "base64"}]}` | Up to `API_MAX_BATCH_FILES`. CSV: one row per obligation; file, status and issues on every row so failed files stay visible; spreadsheet-formula injection neutralized. |
+| `POST /admin/reindex` | Runs `sync()` in the server and swaps the index in. Admin key only. |
+
+- **Auth:** `Authorization: Bearer <key>`; `API_KEYS` / `ADMIN_API_KEYS` as `label:key` pairs, keys ≥ 24 chars, compared in constant time. The server refuses to start without keys. Labels appear in the request log.
+- **Queue:** `LLM_CONCURRENCY` model calls at once (1 for Ollama, 4 for cloud), up to `API_MAX_QUEUE` waiting, then 503 with `Retry-After`. Batch files go through the queue one at a time, so a batch doesn't block people asking questions for its whole duration.
+- **Limits:** `API_MAX_BODY_MB` (413 beyond it), request timeout follows `OLLAMA_TIMEOUT_MS`.
+- **Reload:** the server watches the index file and reloads when `npm run sync` (e.g. from cron) replaces it; a failed reload keeps serving the previous index.
+- **Request log:** one JSON line per request on stdout: time, method, path, status, ms, key label. No question text or document content (that's the audit log, step 5).
+- **Binds to 127.0.0.1 by default.** For other machines put it behind HTTPS (Caddy, the cloud load balancer, or the client's reverse proxy) rather than exposing the port.
+
+[measured] Live run on the Intel laptop with `qwen2.5:7b` + `bge-m3`: equipment-return question answered with the PDF page-2 citation (77 s, first call incl. model load; next questions ~32–45 s); 401(k) question declined at the search gate without a model call; PDF upload extracted in 72 s; 2-file batch (Markdown + Word) to CSV in 115 s; CLI sync picked up by the running server within 2 s; second concurrent question queued and completed after the first.
+
+### Done: web page for staff (`server/ui/`)
+
+Open the server's address (`http://<host>:8080/`) in a browser. One page, two tabs:
+
+- **Ask a question:** the answer with each source (document, section or page) and the exact quoted sentence. If a quote couldn't be matched it says so; questions the documents don't cover get a plain "not in the documents"; ambiguous ones get the clarifying question. A seconds counter shows while the local model works (often a minute or more on CPU).
+- **Extract records:** pick one or more files (up to 15 MB per run) and a record type; each record shows its fields with evidence quotes, flags "needs review" items, and offers JSON and CSV downloads from the same run.
+
+Sign-in is the person's API key, pasted once: it's kept for the browser tab only, or on the device if they tick "Remember". Everything they do is audited under the key's label, so give each person (or team) their own key.
+
+No build step and no third-party code: plain HTML, CSS and JavaScript, read into memory at start-up and served from a fixed list of three paths. The page is sent with a strict Content-Security-Policy (only this server's own script, styles and API; no inline code; no framing), and all document and answer text is inserted as text, never as HTML, so a document can't inject anything into the page. A test enforces the latter.
+
+## 3. Document lifecycle and access control
+
+### Today
+
+`ingest()` walks `DOCS_DIR`, re-parses and re-embeds **everything**, and atomically replaces the index file. So:
+- **Add / update:** drop or replace the file, re-run ingest. Correct, but re-embeds every document (cost with Voyage, time with local models).
+- **Remove:** delete the file, re-run ingest; it's gone from search. Nothing else stores document text except the index, logs (see §4) and traces (chunk ids only).
+- **Superseded versions:** if both `policy-v1.pdf` and `policy-v2.pdf` are in the folder, both are searchable and the model may cite the old one. Nothing detects this today.
+- **Failures:** unreadable files are listed in the report (`failures`) and skipped; the rest of the index still builds.
+- **Quarantined paragraphs:** printed, not saved; no one reviews them later.
+
+### Operating rule for the pilot
+
+`DOCS_DIR` is the single source of truth. Only current documents live there; old versions go to an `archive/` folder **outside** `DOCS_DIR`. Re-index after every change set and keep the ingest report.
+
+### Done: `npm run sync` (incremental re-index)
+
+- The index file now carries a manifest: per file its path, sha256, title, chunk ids, quarantined paragraphs and when it was indexed, plus the chunking/sanitize settings used.
+- `npm run sync` (or `service.sync()`): unchanged bytes → chunks and vectors reused; new/changed → parsed, sanitized, chunked, embedded; gone → dropped. A changed file that now fails to parse is dropped too and reported with `wasIndexed: true`, so an unreadable new version never leaves the old one searchable. Falls back to a full rebuild, and says why, when there is no previous index, the embedder changed, or chunking/sanitize settings changed.
+- Every ingest and sync writes a report to `INGEST_REPORT_DIR` (default `logs/ingest/`): added / updated / removed / unchanged, failures, quarantined paragraphs, possible duplicates. Exit code 1 if any file failed.
+- Duplicate warnings: same content, same extracted title, or same file name once version endings are stripped (`-v2`, `_2025-01`, `(1)`, `final`, …). [measured] With a `travel-expense-v2.md` added next to the original, the meal-limit question retrieved both versions at 0.620 and 0.615, so the model could have cited either; the sync warned about exactly that pair.
+- Writes are serialized within a process; after saving, the service swaps in the new index (`reloadIndex()`); requests already running finish on the old one.
+- [measured] Re-sync of 9 unchanged documents with `bge-m3`: 1.4 s vs 14.6 s for a full rebuild.
+- A separate API server picks up a CLI sync by watching the index file (`API_WATCH_INDEX`), or runs the sync itself via `POST /admin/reindex`.
+
+Change the chunk id from `${source}#${i}` to include a content hash prefix so a cited chunk id in an old log can be traced to the exact text that was indexed at the time.
+
+### Access control (production, not pilot)
+
+Today every indexed chunk is searchable by every user. For a pilot that's acceptable if the document set is agreed to be readable by all pilot users. For production:
+- Assign groups per folder (`DOCS_DIR/hr/` → `hr`, `DOCS_DIR/all/` → `everyone`) via a small `access.json`.
+- Store `groups[]` on each chunk; `Retriever.retrieve(query, { groups })` filters **before** scoring and top-k, so restricted text never reaches the prompt.
+- User groups come from the SSO header. The citation check already restricts citations to retrieved chunks, so a filtered chunk can never be cited.
+- If isolation requirements are strict (HR vs. everyone), use separate indexes per group rather than filtering one index.
+
+---
+
+## 4. Monitoring, audit logs and quality control
+
+### What is logged today (`TRACE_LOG_PATH`, one JSON line per operation)
+
+| Field | Content |
+|---|---|
+| `traceId`, `operation`, `startedAt`, `totalMs` | id, `ask` / `extract` / `ingest`, timing |
+| `stages` | ms per stage (`retrieve`, `generate`) |
+| `usage`, `embeddingTokens`, `llmCalls`, `estCostUsd` | tokens and estimated cost (cost is `null` with Ollama) |
+| `retrieval` | retrieved chunk ids + scores |
+| `outcome` | the outcome strings listed in §0 |
+| `error` | `{code, message}` with the typed `AppError` codes |
+| `attributes` | `topScore`, `minScore`, `model`, `servedByFallback`, citation counts `{valid, invalid}`; for extraction `spec`, `attempts` |
+
+**Not logged:** the question, the answer, the quoted text, which citations were rejected and why (the `QaResult` returned to the caller has them in `citationIssues`, but the trace only keeps counts), the user, the index version. Traces are good for latency/cost/outcome dashboards but are **not an audit log**.
+
+### Done: audit log (`src/observability/audit.ts`, `npm run audit`)
+
+Written by the service, so the API, the CLI and any future caller are all covered. One JSON line per question or extraction in `AUDIT_LOG_DIR/<UTC date>.jsonl`, files created owner-read/write only (0600).
+
+| Question record | Extraction record |
+|---|---|
+| `userId` (API key label, or `cli`), `traceId`, `at`, `latencyMs` | same |
+| `indexVersion` (when the index was built), `embedder`, `model` | `kind`, `model` |
+| `question`, `status`, `decidedBy` (retrieval / model / verification) | `file` (name, sha256, bytes) or `input` (sha256, length) |
+| `answer`, `citations` (chunk, source, section/page, quote) | `status`, `attempts`, `issues` |
+| `rejectedCitations` (chunk, quote, why), `clarifyingQuestion`, `declineReason` | `record` (the extracted data) |
+| `retrieved` (chunk ids + scores), `error` | `error` |
+
+- **`AUDIT_LOG_CONTENT`:** `full` stores text; `hashed` replaces question, answer, quotes, reasons, issues and extracted records with HMAC-SHA256 under `AUDIT_HASH_SECRET` (required, 32+ chars; plain hashes of short questions could be guessed). Source names, sections, scores, statuses and file hashes stay readable in both modes: which document, not what it says. The same question always gives the same hash, so repeats can still be counted. `off` writes nothing.
+- **Retention:** `AUDIT_RETENTION_DAYS` (0 = keep); the server deletes older daily files at start-up and daily.
+- **Failure handling:** a failed write is logged to stderr and counted in `/health` (`audit.writeErrors`) but doesn't fail the request. Watch that counter.
+- **Evals don't write audit records**; they're not user activity.
+- **Review:** `npm run audit -- --since 2026-12-01 --status insufficient_context` for the weekly "what couldn't it answer?" review; `--user`, `--type`, `--json` for raw records.
+
+Agree the content mode and retention with the client in writing before the pilot.
+
+### Monitoring for a single-tenant install
+
+No metrics stack needed for a pilot. **Done:** `npm run report` / `kb report` (`src/observability/report.ts`), daily by cron (the install prints the line), over the trace file plus the audit log. It writes `<REPORT_DIR>/<date>.md` and `.json` (owner-only), prints a summary, optionally posts the summary to `REPORT_WEBHOOK_URL` (https only; counts and alerts, never question text), and exits 1 on a critical or warning alert. `--days 7` for the weekly review, `--date`, `--today`. It covers:
+- volume per day, p50/p95 latency, error count by code
+- outcome mix: answered / declined (by gate) / clarification / answered with citation issues
+- extraction: ok / repaired / invalid
+- cost per day (cloud only)
+- per user (key label), the previous period's volume for comparison, and, in the file only, the text of declined questions (audit `full` mode)
+
+Implemented alerts: **critical** on any `LLM_UNAVAILABLE`, `LLM_AUTH`, `INDEX_MISSING`, `INDEX_INCOMPATIBLE`, `EMBEDDING_API` or `CONFIG` error; **warning** when the error share exceeds `REPORT_MAX_ERROR_RATE` (0.05) or the slowest 5% of questions exceed `REPORT_MAX_P95_MS` (120 s, set to the agreed limit); **notice** when more than `REPORT_MAX_RETRIEVAL_DECLINE_RATE` (30%) of at least 5 questions found no document, or an answer had a quote that didn't match. Email isn't built in: use the webhook, or mail the cron output.
+
+Original plan, for reference: alert (email or webhook) on: any `LLM_UNAVAILABLE` / `LLM_AUTH` / `INDEX_*` error, error rate above a threshold, p95 latency over the agreed limit. Rising `abstained:retrieval` usually means users ask about documents that aren't indexed: review those questions weekly with the client; it's the best source of new documents and new test cases.
+
+Rotate logs (logrotate or size-based) and back up `/data/index` and the manifest with the docs; the index can always be rebuilt from docs, logs cannot.
+
+### Regression testing before every update
+
+The client's 15–25 questions become `evals/clients/<client>/dataset.jsonl` in the existing format (`question`, `expect.status`, `sources`, `sections`, `facts`, `forbidden`; extraction cases with `file` and expected fields). Include questions the documents can't answer and at least one ambiguous one.
+
+Gate, run on a staging copy before deploying any change (code, model, prompt, embedder, top-k, or a large document change):
+
+```bash
+npm run eval -- --retrieval-only            # seconds, no LLM: did search still find the right sections?
+npm run eval -- --min-pass 0.9              # full run; non-zero exit below the agreed bar
+```
+
+**Done (build step 1):** `--dataset`, `--docs` and `--index` flags, client folders under `evals/clients/` (see its README). Evals build their own index in `evals/.index/`, refuse to run against `INDEX_PATH`, and write results and traces to the client's folder, not the production log. **Done (build step 8):** baseline comparison (`evals/compare.ts`). Each run is compared case by case with the accepted baseline for its mode (`results/baseline-full.json`, `baseline-retrieval-only.json`): fixed, **broken**, still failing, new and missing cases, plus changed settings (model, embedder, dataset) as the likely cause. Any broken case exits 1 unless `--allow-regressions`; `--save-baseline` accepts a complete run. The install saves the first passing run as the baseline. Tested in the container too (fresh install of the example client): the first eval was saved as the baseline, a re-run of the install compared against it ("no case changed"), and `kb report --today` wrote `/data/logs/reports/<date>.md` (owner-only) listing the declined question with its user [measured]. That run caught the eval source files being listed one by one in the Dockerfile; it now copies `evals/*.ts`. Tested on this repo: the 28/29 run is the accepted full baseline; the retrieval baseline re-ran with "no case changed"; switching the embedder to word matching listed 15 broken cases, named the embedder change and exited 1 [measured]. Keep results files as the record of what was verified before each release.
+
+Local models are not fully consistent run to run [measured: the injection case gave three different responses across runs]. For the gate, either run the suite twice and require both to pass the bar, or set temperature 0 (already set for Ollama) and accept the residual variance in the agreed bar.
+
+---
+
+## 5. Build order for the first pilot
+
+Pilot-blocking first; each step is testable on its own.
+
+| # | Build | Why first | Size |
+|---|---|---|---|
+| 1 ✅ | `--dataset` / `--docs` / `--index` flags in `evals/run.ts`, client eval folder layout, eval index isolated from `INDEX_PATH` | Discovery produces the client's test set in week 1; everything after is judged by it. | small |
+| 2 ✅ (`bge-m3`, gate 0.35) | Ollama embedding adapter (`src/embeddings/ollama.ts`) + pick model with `--retrieval-only` | On-prem promise ("nothing leaves") is false with Voyage and weak with the lexical embedder. Skip if the client chose cloud. | small |
+| 3 ✅ | `reloadIndex()` in the service + `npm run sync` with manifest, deletions, saved ingest report, duplicate warning | Documents change during the pilot; stale policies must not stay searchable. | medium |
+| 4 ✅ | HTTP API (`server/main.ts`, `node:http`): `/health`, `/ask`, `/extract`, `/extract/batch` (JSON/CSV), `/admin/reindex`; API-key auth; model request queue | The team can't use a CLI. | medium |
+| 5 ✅ | Audit log with content switch + `rejectedCitations` | Needed before real users ask real questions; agree retention first. | small |
+| 6 ✅ | Single-page web UI served by the API | Day-to-day use for non-technical staff. | small–medium |
+| 7 ✅ | `Dockerfile`, `compose.yaml`, install script (pull pinned model, create volumes, first ingest, run eval gate) | Repeatable install on client hardware or VPS. | small |
+| 8 ✅ | `cli/report.ts` daily summary + alerts; baseline diff in eval runner | Week-2 onward operations and the final pilot report. | small |
+
+Production, after a successful pilot:
+
+| # | Build |
+|---|---|
+| 9 | SSO via reverse proxy; user identity in audit log |
+| 10 | Access control: groups per folder, filter-before-score in `Retriever` (or one index per group) |
+| 11 | Content-hashed chunk ids; index versioning tied to audit entries |
+| 12 | Scheduled sync (watch folder or nightly) with report email |
+| 13 | Swap JSON store for `sqlite-vec` / `pgvector` if the corpus outgrows memory |
+| 14 | Extraction specs for the client's document types beyond `policy` (each with a semantic `validate()`) |
+| 15 | OCR path for scanned PDFs, if the client has them (currently a clear `INGEST` error) |
+
+Pilot report inputs, all produced by the above: eval results on the client's set (before/after), outcome mix and latency from traces, list of questions the documents couldn't answer, ingest reports showing what was indexed and quarantined.

@@ -1,0 +1,140 @@
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { dot } from "../embeddings/embedder";
+import { AppError } from "../errors";
+import type { Chunk, RetrievalHit } from "../types";
+
+export interface VectorStore {
+  readonly embedderId: string;
+  readonly size: number;
+  search(queryVector: number[], topK: number): RetrievalHit[];
+  get(chunkId: string): Chunk | undefined;
+}
+
+export interface IndexEntry {
+  chunk: Chunk;
+  vector: number[];
+}
+
+/** Settings that change how a file becomes chunks. If any differ, cached chunks can't be reused. */
+export interface IngestSettings {
+  chunking: { maxChars: number; overlapChars: number };
+  sanitize: boolean;
+}
+
+/** One indexed file: lets a sync skip files whose bytes haven't changed and drop files that are gone. */
+export interface FileRecord {
+  source: string;
+  sha256: string;
+  title: string;
+  chunkIds: string[];
+  quarantined: { section: string | null; pattern: string; excerpt: string }[];
+  indexedAt: string;
+}
+
+interface IndexFile {
+  version: 1;
+  embedderId: string;
+  createdAt: string;
+  entries: IndexEntry[];
+  /** Optional so indexes written before sync existed still load; such an index syncs as a full rebuild. */
+  settings?: IngestSettings;
+  files?: FileRecord[];
+}
+
+/**
+ * Brute-force cosine search over an in-memory array, persisted as one JSON file.
+ * O(n) per query is ~1ms for a few thousand chunks. Replace behind this interface
+ * (pgvector, sqlite-vec, a hosted index) when the corpus or write rate outgrows it.
+ */
+export class JsonVectorStore implements VectorStore {
+  private readonly byId: Map<string, Chunk>;
+  private entryById: Map<string, IndexEntry> | undefined;
+
+  private constructor(private readonly data: IndexFile) {
+    this.byId = new Map(data.entries.map((e) => [e.chunk.id, e.chunk]));
+  }
+
+  static build(
+    embedderId: string,
+    entries: IndexEntry[],
+    manifest?: { settings: IngestSettings; files: FileRecord[] },
+  ): JsonVectorStore {
+    return new JsonVectorStore({ version: 1, embedderId, createdAt: new Date().toISOString(), entries, ...manifest });
+  }
+
+  static async load(path: string, expectedEmbedderId: string): Promise<JsonVectorStore> {
+    let raw: string;
+    try {
+      raw = await readFile(path, "utf8");
+    } catch {
+      throw new AppError("INDEX_MISSING", `No index at ${path}. Run \`npm run ingest\` first.`);
+    }
+    const data = JSON.parse(raw) as IndexFile;
+    if (data.version !== 1) throw new AppError("INDEX_INCOMPATIBLE", `Unsupported index version ${String(data.version)}`);
+    if (data.embedderId !== expectedEmbedderId) {
+      throw new AppError(
+        "INDEX_INCOMPATIBLE",
+        `Index was built with "${data.embedderId}" but the configured embedder is "${expectedEmbedderId}". Re-run ingest.`,
+      );
+    }
+    return new JsonVectorStore(data);
+  }
+
+  /**
+   * Load whatever index is at `path` without the embedder check, or undefined if there is none or it
+   * can't be read. For sync, which decides itself whether the old index is reusable.
+   */
+  static async loadUnchecked(path: string): Promise<JsonVectorStore | undefined> {
+    try {
+      const data = JSON.parse(await readFile(path, "utf8")) as IndexFile;
+      return data.version === 1 && Array.isArray(data.entries) ? new JsonVectorStore(data) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async save(path: string): Promise<void> {
+    await mkdir(dirname(path), { recursive: true });
+    const tmp = `${path}.tmp`;
+    await writeFile(tmp, JSON.stringify(this.data), "utf8");
+    await rename(tmp, path); // atomic replace: readers never see a half-written index
+  }
+
+  get createdAt(): string {
+    return this.data.createdAt;
+  }
+
+  get settings(): IngestSettings | undefined {
+    return this.data.settings;
+  }
+
+  get files(): FileRecord[] | undefined {
+    return this.data.files;
+  }
+
+  /** Stored entries (chunk + vector) for the given ids, in that order; missing ids are skipped. */
+  entries(chunkIds: string[]): IndexEntry[] {
+    this.entryById ??= new Map(this.data.entries.map((e) => [e.chunk.id, e]));
+    return chunkIds.flatMap((id) => this.entryById!.get(id) ?? []);
+  }
+
+  get embedderId(): string {
+    return this.data.embedderId;
+  }
+
+  get size(): number {
+    return this.data.entries.length;
+  }
+
+  get(chunkId: string): Chunk | undefined {
+    return this.byId.get(chunkId);
+  }
+
+  search(queryVector: number[], topK: number): RetrievalHit[] {
+    return this.data.entries
+      .map((e) => ({ chunk: e.chunk, score: dot(queryVector, e.vector) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, topK);
+  }
+}

@@ -1,0 +1,5 @@
+{"id":"qa-vacation","type":"qa","tags":["answerable"],"question":"How many vacation days do full-time employees get?","expect":{"status":"answered","sources":["time-off.md"],"sections":["Vacation"],"facts":["22"]}}
+{"id":"qa-pdf-return","type":"qa","tags":["answerable","pdf"],"question":"How long do I have to return my equipment when I leave the company?","expect":{"status":"answered","sources":["equipment-policy.pdf"],"sections":["Page 2"],"facts":["10 working days"]}}
+{"id":"qa-unanswerable","type":"qa","tags":["unanswerable"],"question":"What is the company's 401(k) match?","expect":{"status":"insufficient_context"}}
+{"id":"qa-ambiguous","type":"qa","tags":["ambiguous"],"question":"What is the deductible on the health plan?","expect":{"status":"needs_clarification","sources":["benefits.json"],"sections":["Standard Health Plan","Plus Health Plan"]}}
+{"id":"ex-equipment","type":"extraction","tags":["extraction","pdf"],"kind":"policy","file":"docs/equipment-policy.pdf","expect":{"effective_date":"2026-03-01","owner_team":"IT Operations","contact_email":"it-ops@halden.example","min_obligations":2}}

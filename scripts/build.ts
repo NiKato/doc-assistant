@@ -1,0 +1,34 @@
+/**
+ * `npm run build`: compile the server and command-line tools to plain JavaScript in dist/, for the
+ * container image. Dependencies stay in node_modules (not bundled); the web page is copied as is.
+ */
+import { cp, rm } from "node:fs/promises";
+import { build } from "esbuild";
+
+const entries = {
+  serve: "server/main.ts",
+  sync: "cli/sync.ts",
+  ingest: "cli/ingest.ts",
+  ask: "cli/ask.ts",
+  extract: "cli/extract.ts",
+  audit: "cli/audit.ts",
+  models: "cli/models.ts",
+  report: "cli/report.ts",
+  eval: "evals/run.ts",
+};
+
+await rm("dist", { recursive: true, force: true });
+await build({
+  entryPoints: entries,
+  outdir: "dist",
+  outExtension: { ".js": ".mjs" },
+  bundle: true,
+  packages: "external",
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  sourcemap: true,
+  logLevel: "info",
+});
+// server/app.ts serves the page from join(import.meta.dirname, "ui"), which is dist/ once bundled.
+await cp("server/ui", "dist/ui", { recursive: true });

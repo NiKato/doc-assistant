@@ -1,0 +1,63 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 507 >>
+stream
+BT /F1 11 Tf 15 TL 72 740 Td
+(Equipment and Device Policy) Tj T*
+(Owned by IT Operations. Effective date: 1 March 2026.) Tj T*
+(Applies to all employees and long-term contractors.) Tj T*
+(Laptops) Tj T*
+(Every employee receives a company laptop. Laptops are refreshed every three) Tj T*
+(years, or earlier if a repair would cost more than half the price of a new device.) Tj T*
+(Employees must keep the operating system up to date and must not disable disk encrypt-) Tj T*
+(ion on company devices.) Tj T*
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 383 >>
+stream
+BT /F1 11 Tf 15 TL 72 740 Td
+(Accessories) Tj T*
+(Employees may expense one external monitor, up to 250 EUR, once every three) Tj T*
+(years. Headsets and keyboards are reimbursed up to 80 EUR each.) Tj T*
+(Leaving the company) Tj T*
+(All equipment must be returned within 10 working days of your last working day.) Tj T*
+(Questions about this policy: it-ops@halden.example.) Tj T*
+ET
+endstream
+endobj
+8 0 obj
+<< /Title (Equipment and Device Policy) >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000344 00000 n 
+0000000902 00000 n 
+0000001028 00000 n 
+0000001462 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R /Info 8 0 R >>
+startxref
+1520
+%%EOF

@@ -1,0 +1,23 @@
+node_modules/
+.env
+data/index/
+logs/
+evals/results/
+.vercel
+# Eval indexes are rebuilt on every run
+evals/.index/
+# Client test sets hold client documents and answers: never commit them
+evals/clients/*/
+!evals/clients/_example/
+evals/clients/_example/results/
+dist/
+# Install folders: client documents, index, logs and keys
+deploy/.env
+deploy/client.env
+deploy/docs/
+deploy/data/
+deploy/evals/
+# Any env file except the templates (e.g. site/.env.local holds a Vercel token)
+.env.*
+!.env.example
+.DS_Store

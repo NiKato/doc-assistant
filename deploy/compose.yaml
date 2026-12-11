@@ -1,0 +1,58 @@
+# Document assistant for one client. Run from this folder; deploy/install.sh does the first setup.
+#   docker compose up -d                       app only (Ollama runs natively, e.g. on a Mac)
+#   docker compose --profile ollama up -d      app + Ollama in a container (Linux with an NVIDIA GPU)
+#
+# Settings: client.env (app: models, keys, audit) and .env (this file's variables: ports, paths, user).
+name: docassist
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: docassist:${APP_VERSION:-local}
+    env_file: [client.env]
+    environment:
+      # Container paths and listen address: fixed here so client.env can't point them elsewhere.
+      API_HOST: 0.0.0.0
+      API_PORT: "8080"
+      DOCS_DIR: /data/docs
+      INDEX_PATH: /data/index/index.json
+      TRACE_LOG_PATH: /data/logs/traces.jsonl
+      INGEST_REPORT_DIR: /data/logs/ingest
+      AUDIT_LOG_DIR: /data/logs/audit
+      REPORT_DIR: /data/logs/reports
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    volumes:
+      - ${DOCS_PATH:-./docs}:/data/docs:ro   # the app only reads documents
+      - ./data/index:/data/index
+      - ./data/logs:/data/logs
+      - ./evals:/data/evals                  # the client's test set; results are written here
+    ports:
+      # Only this machine can reach it. Put HTTPS (Caddy, nginx, the cloud's load balancer) in front for others.
+      - "127.0.0.1:${HOST_PORT:-8080}:8080"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  ollama:
+    profiles: [ollama]
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}   # pin a version tag in .env for a pilot
+    volumes: [ollama:/root/.ollama]
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+volumes:
+  ollama: {}
