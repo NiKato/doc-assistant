@@ -39,6 +39,15 @@ async function connect() {
   const ok = body.status === "ok";
   $("status").textContent = ok ? "Ready" : "Some parts are unavailable; answers may fail";
   $("status").className = `status ${ok ? "ok" : "warn"}`;
+  const loc = body.dataLocation;
+  if (loc) {
+    $("where").textContent =
+      loc.mode === "cloud"
+        ? `Cloud models: questions and passages are sent to ${loc.processors.join(" and ")}`
+        : `Self-hosted: documents and questions stay on your servers (${loc.processors.join(", ")})`;
+    $("where").className = `where-badge ${loc.mode}`;
+    $("where").hidden = false;
+  }
   const kinds = body.extractionKinds || ["policy"];
   $("kind").replaceChildren(...kinds.map((k) => el("option", { value: k }, k)));
   $("signin").hidden = true;
@@ -82,6 +91,7 @@ for (const tab of document.querySelectorAll("[role=tab]")) {
       const selected = t === tab;
       t.setAttribute("aria-selected", String(selected));
       $(t.getAttribute("aria-controls")).hidden = !selected;
+      if (selected && t.id === "tab-docs") loadDocuments();
     }
   });
 }
@@ -163,8 +173,15 @@ function renderAnswer(r) {
         ),
       ),
       r.citationIssues && r.citationIssues.length
-        ? el("p", { class: "muted small" }, "Part of this answer could not be matched to an exact sentence in the documents. Check the sources before relying on it.")
+        ? el(
+            "div",
+            { class: "unverified" },
+            el("p", { class: "label" }, "Not found in the documents"),
+            el("p", { class: "small" }, "The assistant cited these words, but they don’t appear in the documents. Treat the part of the answer they support as unverified."),
+            el("ul", {}, ...r.citationIssues.map((i) => el("li", {}, `“${i.quote}”`))),
+          )
         : null,
+      howChecked(r),
     );
   }
   if (r.status === "insufficient_context") {
@@ -175,6 +192,7 @@ function renderAnswer(r) {
       el("p", {}, "The documents don’t answer this, so the assistant won’t guess."),
       r.decidedBy === "retrieval" ? null : el("p", { class: "muted small" }, r.reason),
       el("p", { class: "muted small" }, "If you think this should be covered, ask the team that owns the policy."),
+      howChecked(r),
     );
   }
   if (r.status === "needs_clarification") {
@@ -267,9 +285,94 @@ function renderBatch(body) {
   );
 }
 
+const DECIDED = {
+  retrieval: "No passage was relevant enough, so the question never went to the AI.",
+  model: "Relevant passages were found, but the AI reported that they don’t answer the question.",
+  verification: "The AI drafted an answer, but none of its quotes matched the documents, so it was withheld.",
+};
+
+/** The checks behind a result, collapsed by default: which passages were searched and how each gate decided. */
+function howChecked(r) {
+  if (!r.retrieved || !r.retrieved.length) return null;
+  const steps = [];
+  if (r.status === "answered") {
+    steps.push(`${r.citations.length} quote${r.citations.length === 1 ? "" : "s"} matched word for word in the cited passage${r.citations.length === 1 ? "" : "s"}.`);
+    if (r.citationIssues.length) steps.push(`${r.citationIssues.length} quote${r.citationIssues.length === 1 ? "" : "s"} rejected (shown above).`);
+  } else if (r.decidedBy) {
+    steps.push(DECIDED[r.decidedBy]);
+  }
+  const cut = typeof r.cutoff === "number" ? r.cutoff : null;
+  return el(
+    "details",
+    { class: "checked" },
+    el("summary", {}, "How this was checked"),
+    ...steps.map((s) => el("p", { class: "small" }, s)),
+    el("p", { class: "small muted" }, `Passages searched, most relevant first${cut !== null ? ` (relevance needed: ${cut.toFixed(2)})` : ""}:`),
+    el(
+      "ol",
+      { class: "searched" },
+      ...r.retrieved.map((h) =>
+        el(
+          "li",
+          { class: cut !== null && h.score < cut ? "below" : "" },
+          el("span", { class: "score" }, h.score.toFixed(2)),
+          ` ${h.source || h.chunkId}${h.section ? ` · ${h.section}` : ""}`,
+        ),
+      ),
+    ),
+  );
+}
+
+async function loadDocuments() {
+  $("doclist").replaceChildren(el("p", { class: "muted small" }, "Loading…"));
+  try {
+    const res = await api("/documents");
+    const body = await res.json();
+    if (!res.ok) return $("doclist").replaceChildren(errorBox(describeError(body)));
+    if (!body.files) {
+      return $("doclist").replaceChildren(el("p", {}, `${body.chunks} passages indexed. Ask your administrator to run a sync to list documents.`));
+    }
+    const removed = body.files.reduce((n, f) => n + f.removedPassages.length, 0);
+    $("doclist").replaceChildren(
+      el("p", { class: "small muted" }, `${body.files.length} documents, ${body.chunks} passages · index built ${new Date(body.indexVersion).toLocaleString()}`),
+      removed
+        ? el("p", { class: "small" }, `${removed} passage${removed === 1 ? " was" : "s were"} removed because ${removed === 1 ? "it" : "they"} looked like instructions to the AI rather than content.`)
+        : null,
+      el(
+        "table",
+        { class: "docs" },
+        el("thead", {}, el("tr", {}, el("th", {}, "Document"), el("th", {}, "Passages"), el("th", {}, "Notes"))),
+        el(
+          "tbody",
+          {},
+          ...body.files.map((f) =>
+            el(
+              "tr",
+              {},
+              el("td", {}, el("div", {}, f.title), el("div", { class: "small muted" }, f.source)),
+              el("td", {}, String(f.chunks)),
+              el("td", { class: "small" }, f.removedPassages.length ? `${f.removedPassages.length} hidden instruction${f.removedPassages.length === 1 ? "" : "s"} removed` : ""),
+            ),
+          ),
+        ),
+      ),
+    );
+  } catch (err) {
+    if (err.message !== "unauthorized") $("doclist").replaceChildren(errorBox("Could not reach the server."));
+  }
+}
+
 function renderRecord({ file, result }) {
   const cls = result.status === "ok" ? "answered" : result.status === "invalid" ? "clarify" : "error-box";
-  const title = el("p", { class: "label" }, `${file} · ${result.status === "ok" ? "extracted" : result.status === "invalid" ? "needs review" : "failed"}`);
+  const state =
+    result.status === "ok"
+      ? result.attempts > 1
+        ? `extracted · passed checks after ${result.attempts} attempts`
+        : "extracted · passed checks"
+      : result.status === "invalid"
+        ? `needs review · failed checks after ${result.attempts} attempts`
+        : "failed";
+  const title = el("p", { class: "label" }, `${file} · ${state}`);
   if (result.status === "error") return el("div", { class: `result ${cls}` }, title, el("p", {}, describeError(result)));
   return el(
     "div",

@@ -2,6 +2,7 @@
  * HTTP API over the service, on node:http (no framework).
  *
  *   GET  /                       the web page for staff (server/ui/), plus /ui/app.js and /ui/app.css
+ *   GET  /documents              what the assistant answers from: documents, passages, removed hidden instructions
  *   GET  /health                 200 when the index loads and the model server answers (details need a key)
  *   POST /ask                    {"question": "..."} → QaResult
  *   POST /extract?kind=policy&filename=contract.pdf   body = the file's bytes → ExtractionResult
@@ -45,6 +46,19 @@ const PAGE_HEADERS = {
   "x-frame-options": "DENY",
   "x-content-type-options": "nosniff",
 };
+
+/**
+ * Where documents and questions are processed, for the page to state plainly. "self-hosted" means
+ * the model servers you run (Ollama, at the configured host); "cloud" names the providers involved.
+ */
+export function dataLocation(app: AppConfig): { mode: "self-hosted" | "cloud"; processors: string[] } {
+  const processors: string[] = [];
+  if (app.llm.provider === "anthropic") processors.push("Anthropic (answers)");
+  if (app.embeddings.provider === "voyage") processors.push("Voyage AI (search)");
+  return processors.length
+    ? { mode: "cloud", processors }
+    : { mode: "self-hosted", processors: [app.llm.provider === "ollama" ? `Ollama at ${new URL(app.llm.ollama.host).hostname}` : app.llm.provider] };
+}
 
 class HttpError extends Error {
   constructor(
@@ -92,6 +106,7 @@ export class Limiter {
 /** HTTP status for an AppError code inside a result. Expected outcomes (answered, declined…) are 200. */
 const STATUS_BY_CODE: Record<string, number> = {
   INPUT: 400,
+  INGEST: 422, // the file could not be parsed (corrupt PDF, broken JSON…): the client's file, not a server fault
   INDEX_MISSING: 503,
   INDEX_INCOMPATIBLE: 503,
   LLM_UNAVAILABLE: 503,
@@ -181,9 +196,16 @@ export function createApiHandler(deps: ApiDeps) {
             queue: limiter.stats,
             audit: { mode: service.audit.mode, writeErrors: service.audit.writeErrors },
             extractionKinds: Object.keys(extractionSpecs),
+            dataLocation: dataLocation(app),
           }
         : { status: ok ? "ok" : "degraded" };
       return send(res, ok ? 200 : 503, body);
+    }
+
+    if (path === "/documents") {
+      needs("GET");
+      requireUser();
+      return send(res, 200, await service.documents());
     }
 
     if (path === "/ask") {

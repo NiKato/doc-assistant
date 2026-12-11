@@ -22,8 +22,14 @@ export function verifyCitations(
       issues.push({ chunkId: c.chunk_id, quote: c.quote, problem: "unknown_chunk" });
       continue;
     }
-    const quote = canonicalForMatch(stripEllipsis(c.quote));
-    if (quote.length === 0 || !canonicalForMatch(chunk.text).includes(quote)) {
+    const quote = canonicalForMatch(stripEdges(c.quote));
+    // One word or number ("22") matches almost any passage and proves nothing. Real answers in our runs
+    // cite at least two words (shortest seen: "headcount: 214").
+    if (quote.split(/\s+/).filter(Boolean).length < 2) {
+      issues.push({ chunkId: c.chunk_id, quote: c.quote, problem: "quote_too_short" });
+      continue;
+    }
+    if (!canonicalForMatch(chunk.text).includes(quote)) {
       issues.push({ chunkId: c.chunk_id, quote: c.quote, problem: "quote_not_found" });
       continue;
     }
@@ -35,6 +41,12 @@ export function verifyCitations(
   return { valid, issues };
 }
 
-function stripEllipsis(q: string): string {
-  return q.replace(/^\s*(\.\.\.|…)\s*|\s*(\.\.\.|…)\s*$/g, "").replace(/^["']|["']$/g, "");
+/**
+ * Quote marks and ellipses at the edges are how people (and models) mark a quote, not part of it:
+ * “…receive 22 days…” quotes "receive 22 days". An ellipsis in the middle means words were skipped,
+ * so that quote is not exact and fails.
+ */
+function stripEdges(q: string): string {
+  const edge = /^(?:\s|\.\.\.|…|["'“”‘’«»„])+|(?:\s|\.\.\.|…|["'“”‘’«»„])+$/g;
+  return q.replace(edge, "");
 }

@@ -19,7 +19,11 @@ const MAX_QUESTION_CHARS = 2000;
  */
 export async function answerQuestion(question: string, deps: QaDeps, trace: Trace): Promise<QaResult> {
   const q = question.trim();
-  const base = { question: q, traceId: trace.traceId, retrieved: [] as QaResult["retrieved"] };
+  const base: { question: string; traceId: string; retrieved: QaResult["retrieved"]; cutoff?: number } = {
+    question: q,
+    traceId: trace.traceId,
+    retrieved: [],
+  };
 
   try {
     if (q.length === 0) throw new AppError("INPUT", "Question is empty.");
@@ -28,10 +32,11 @@ export async function answerQuestion(question: string, deps: QaDeps, trace: Trac
     const retrieval = await trace.stage("retrieve", () => deps.retriever.retrieve(q));
     trace.recordEmbedding(retrieval.embeddingTokens);
     const retrieved = retrieval.hits.map((h) => ({ chunkId: h.chunk.id, score: round(h.score) }));
-    trace.recordRetrieval(retrieved);
+    trace.recordRetrieval(retrieved); // traces keep ids and scores only
+    base.retrieved = retrieval.hits.map((h) => ({ chunkId: h.chunk.id, score: round(h.score), source: h.chunk.source, section: h.chunk.section }));
+    base.cutoff = deps.retriever.minScore;
     trace.set("topScore", round(retrieval.topScore));
     trace.set("minScore", deps.retriever.minScore);
-    base.retrieved = retrieved;
 
     // Gate 1: nothing relevant retrieved → abstain without an LLM call.
     if (!retrieval.sufficient) {

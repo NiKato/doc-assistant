@@ -202,6 +202,39 @@ describe("/admin/reindex", () => {
   });
 });
 
+describe("transparency", () => {
+  it("lists the documents the assistant answers from, to key holders only", async () => {
+    await start();
+    expect((await call("/documents")).status).toBe(401);
+    const body = (await (await call("/documents", { key: USER })).json()) as { files: { source: string; chunks: number }[]; chunks: number };
+    expect(body.files.map((f) => f.source).sort()).toEqual(["parking.md", "vacation.md"]);
+    expect(body.files.every((f) => f.chunks > 0)).toBe(true);
+  });
+
+  it("states where documents and questions are processed", async () => {
+    await start();
+    expect(await (await call("/health", { key: USER })).json()).toMatchObject({ dataLocation: { mode: "self-hosted", processors: ["Ollama at localhost"] } });
+    const { dataLocation } = await import("../server/app");
+    const cloud = loadConfig({ LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "k", ANTHROPIC_MODEL: "m", EMBEDDING_PROVIDER: "voyage", VOYAGE_API_KEY: "v", VOYAGE_MODEL: "m" });
+    expect(dataLocation(cloud)).toEqual({ mode: "cloud", processors: ["Anthropic (answers)", "Voyage AI (search)"] });
+  });
+
+  it("returns 422 for a file that can't be parsed, not a server error", async () => {
+    await start();
+    const res = await call("/extract?kind=policy&filename=broken.pdf", { method: "POST", key: USER, body: "%PDF-1.7 not a pdf" });
+    expect(res.status).toBe(422);
+  });
+
+  it("answers include what was searched and the relevance cutoff", async () => {
+    await start();
+    const res = await postJson("/ask", { question: "sourdough bread recipe" });
+    const body = (await res.json()) as { status: string; cutoff: number; retrieved: { source: string }[] };
+    expect(body.status).toBe("insufficient_context");
+    expect(typeof body.cutoff).toBe("number");
+    expect(body.retrieved[0]!.source).toMatch(/\.md$/);
+  });
+});
+
 describe("web page", () => {
   it("serves the page, script and styles without a key, with a strict content policy", async () => {
     await start();

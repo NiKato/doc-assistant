@@ -1,0 +1,65 @@
+# Product brief
+
+What this is, who it's for, and what is measured versus built versus planned. Numbers here come from the eval result files in `evals/results/` and the trials recorded in `docs/DEPLOYMENT.md`; nothing else is claimed.
+
+## The wedge
+
+**Policy answers and an obligations register for operations, HR and compliance teams, where every line traces to a quote.**
+
+Who loses time or money today:
+- **The people who own policies** (HR, ops, finance, IT security) answer the same questions repeatedly ("how long do I have to submit receipts?", "what do I do if my laptop is stolen?"), by hand.
+- **Staff who get it wrong** act on a remembered or guessed answer: an expense rejected, a security incident reported a day late.
+- **Whoever prepares for an audit or a customer security questionnaire** compiles "who must do what, by when, according to which policy" by reading every document and copying lines into a spreadsheet.
+
+Why this product fits that, specifically:
+- An answer is only shown with a sentence that matches the document word for word. That is what a policy owner needs before they'll let staff rely on it.
+- "Not in the documents" is a normal outcome, not a failure. For policy questions, a wrong answer costs more than no answer.
+- The extraction schema that exists today (`policy`: title, owner, effective date, who it applies to, obligations with deadline and evidence quote, contact) *is* an obligations register. Batch extraction to CSV produces it for a whole policy folder, each obligation with its quote.
+
+Not the wedge (yet): contracts. A contract schema (parties, term, renewal, notice period, payment terms, liability cap) is the obvious second schema, but it isn't built or tested. Don't sell it before it has its own eval cases.
+
+## The core loop
+
+```
+Ingest            sync a folder: PDF, Word, Markdown, CSV, JSON → passages; hidden instructions removed and listed
+  ↓
+Ask               search → relevance gate → model answers with quotes → every quote checked word for word
+  ↓                outcomes: answered with sources · "not in the documents" · "which one do you mean?"
+Extract           schema → validate (real dates, emails present, evidence quotes exact) → retry with errors → ok / needs review
+  ↓
+Check             eval set of the client's own questions → compared case by case with the accepted baseline
+                  before every change; daily report on live use (declines, errors, slow answers)
+```
+
+Each step has a visible result for the user: the Documents tab (what it knows), sources and "How this was checked" (why an answer is trusted or declined), "passed checks / needs review" on records, and the eval comparison and daily report for whoever runs it.
+
+## Measured, built, configurable, not built
+
+**Measured** (eval files and recorded trials; local qwen2.5 7B and bge-m3 on an Intel laptop CPU):
+- Main test set: 28 / 29 scenarios passed under strict grading. The one failure: an answer cited a meal-limit quote that isn't in the document; it was flagged as unverified, not silently accepted.
+- Retrieval check: the right document ranked first for 20 of 20 answerable questions; every passage an answer needs was in the top 3.
+- Speed on that laptop: typical answer 35 s, slowest 5% 71 s (p50 34.9 s, p95 70.9 s). Too slow for daily use; faster hardware is estimated, not measured.
+- Example client set: 5 / 5; the Docker install ran end to end and passed its eval gate.
+
+**Built and tested** (unit and API tests, plus live trials): web page, HTTP API, batch extraction to JSON/CSV, document list with removed hidden instructions, per-answer check details, audit log (full / hashed / off), daily report with alerts, eval baseline comparison, Docker install with pinned model versions.
+
+**Configurable, not measured here:** cloud models (Anthropic for answers, Voyage for search). Switching is settings only, but no result on this page used them. A pilot measures them on the client's questions first.
+
+**Not built:** single sign-on (access is by personal API key), HTTPS (put a reverse proxy in front), OCR for scanned PDFs (they're reported as having no text), automatic backups, a contract schema, removing only the unverified sentence from an answer (today the whole answer is shown, with the unverified quote listed beside it).
+
+## What a pilot proves
+
+Agree these with the client before building, on 15–25 of their real questions, including ones the documents can't answer and one ambiguous one:
+1. Pass rate on their test set, under the same strict grading.
+2. How often it correctly says "not in the documents", and how often it wrongly does.
+3. Whether every shown quote matches their documents (it should always; any miss is a bug).
+4. Typical and slowest answer time on the hardware they'll actually use.
+5. For extraction: share of records that pass checks first time, and whether "needs review" catches the bad ones.
+
+## Five-minute demo
+
+1. **Documents tab:** what it knows. Point at a document where a hidden instruction was removed.
+2. **Ask** something the policy answers: show the quote, the page, and "How this was checked".
+3. **Ask** something the documents don't cover: "not in the documents", and the passages it considered.
+4. **Ask** something ambiguous: it asks which one.
+5. **Extract** a policy folder: obligations with quotes, CSV download. Show one "needs review" record and why.

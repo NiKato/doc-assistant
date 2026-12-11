@@ -10,6 +10,7 @@
 <body>
 <header class="bar">
   <h1>Document assistant</h1>
+  <p id="where" class="where-badge" hidden></p>
   <p id="status" class="status" role="status">Not connected</p>
   <button id="signout" class="link" type="button" hidden>Sign out</button>
 </header>
@@ -31,6 +32,7 @@
     <nav class="tabs" role="tablist">
       <button role="tab" id="tab-ask" aria-controls="ask" aria-selected="true">Ask a question</button>
       <button role="tab" id="tab-extract" aria-controls="extract" aria-selected="false">Extract records</button>
+      <button role="tab" id="tab-docs" aria-controls="docs" aria-selected="false">Documents</button>
     </nav>
 
     <section id="ask" role="tabpanel" aria-labelledby="tab-ask" class="panel">
@@ -44,6 +46,11 @@
       </form>
       <div id="answer" aria-live="polite"></div>
       <p class="muted small">Answers come only from your organization’s documents. Each one shows the exact sentence it’s based on, so you can check it.</p>
+    </section>
+
+    <section id="docs" role="tabpanel" aria-labelledby="tab-docs" class="panel" hidden>
+      <p class="muted">Answers come only from these documents. If something is missing here, the assistant will say it isn’t in the documents.</p>
+      <div id="doclist" aria-live="polite"></div>
     </section>
 
     <section id="extract" role="tabpanel" aria-labelledby="tab-extract" class="panel" hidden>

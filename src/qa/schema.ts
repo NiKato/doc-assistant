@@ -45,13 +45,17 @@ export interface VerifiedCitation {
 export interface CitationIssue {
   chunkId: string;
   quote: string;
-  problem: "unknown_chunk" | "quote_not_found";
+  /** quote_too_short: a single word or number, which would match almost anything. */
+  problem: "unknown_chunk" | "quote_not_found" | "quote_too_short";
 }
 
 interface QaBase {
   question: string;
   traceId: string;
-  retrieved: { chunkId: string; score: number }[];
+  /** Passages the search returned, best first, with where they come from. */
+  retrieved: { chunkId: string; score: number; source?: string; section?: string | null }[];
+  /** Relevance a passage needs for the question to go to the model (absent if the search didn't run). */
+  cutoff?: number;
 }
 
 /** Result returned to callers. Discriminated on `status`; no exceptions for expected outcomes. */

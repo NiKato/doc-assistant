@@ -124,6 +124,8 @@ Retry responsibilities are split by layer:
 | PDF and Word documents | 6 | Correct answer citing the right PDF page or Word section, plus extraction from a PDF |
 
 What gets measured:
+- **Product brief:** `docs/PRODUCT.md`: the wedge (policy answers and an obligations register), the core loop, what is measured versus built versus not built, pilot success criteria and a five-minute demo.
+- **Transparency in the page:** a Documents tab (what it answers from, including removed hidden instructions), "How this was checked" on every answer (passages searched, relevance scores, which check decided), unverified quotes shown word for word, and a plain statement of where data is processed (`GET /documents`, `dataLocation` in `/health`).
 - **Operations report:** `npm run report` (daily by cron; `--days 7` weekly): volumes, outcomes, latency, errors and alerts from the traces and audit log, optional chat webhook without question text. Evals compare every run with an accepted baseline case by case (`--save-baseline` to accept) and exit 1 on regressions.
 - **Install for a client:** `deploy/install.sh` (Docker): builds the image, pins model versions, indexes the documents and runs an eval gate. See `deploy/README.md`. `npm run models` checks the pinned models; `npm run build` compiles to `dist/`.
 - **Web page for staff:** open the server's address in a browser and sign in with an API key: ask questions with quoted sources, or extract records from files with JSON/CSV download (`server/ui/`).

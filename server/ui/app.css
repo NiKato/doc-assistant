@@ -83,3 +83,25 @@ blockquote { margin: 4px 0 0; padding-left: 12px; border-left: 3px solid var(--l
   .fields { grid-template-columns: 1fr; gap: 2px; }
   .fields dd { margin-bottom: 8px; }
 }
+
+/* where data is processed */
+.where-badge { margin: 0; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); }
+.where-badge.cloud { border-color: #f5b74a; }
+
+/* answer checks */
+.unverified { margin: 4px 0 10px; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); }
+.unverified ul { margin: 4px 0 0; padding-left: 18px; color: var(--warn); font-size: 14px; }
+.checked { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.checked summary { cursor: pointer; font-size: 13.5px; color: var(--accent); font-weight: 600; }
+.checked p { margin: 6px 0; }
+.searched { margin: 4px 0 0; padding-left: 20px; font-size: 13.5px; }
+.searched li { margin-bottom: 3px; }
+.searched li.below { color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* documents */
+table.docs { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14.5px; }
+table.docs th, table.docs td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.docs th { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+@media (max-width: 560px) { .where-badge { order: 3; flex-basis: 100%; text-align: center; } }
+

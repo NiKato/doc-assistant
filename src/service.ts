@@ -5,7 +5,7 @@ import type { Embedder } from "./embeddings/embedder";
 import { LocalHashEmbedder } from "./embeddings/local";
 import { VoyageEmbedder } from "./embeddings/voyage";
 import { extract, type ExtractionResult } from "./extraction/extract";
-import { type AppError, toAppError } from "./errors";
+import { AppError, toAppError } from "./errors";
 import { type ExtractionKind, extractionSpecs } from "./extraction/schemas";
 import { type IngestReport, ingestDirectory } from "./ingest/ingest";
 import { parseDocumentBytes } from "./ingest/loaders";
@@ -53,6 +53,8 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
   let retriever: Retriever | undefined;
   /** createdAt of the index behind `retriever`: recorded with each answer so it can be tied to a document set. */
   let indexVersion: string | null = null;
+  /** The index behind `retriever`, for listing what the assistant knows. */
+  let currentStore: JsonVectorStore | undefined;
   const audit = new AuditLog(config.audit, overrides.audit ?? new DailyJsonlAuditSink(config.audit.dir));
   const modelId = `${config.llm.provider}:${config.llm.model ?? "unknown"}`;
 
@@ -63,6 +65,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       const store = await JsonVectorStore.load(config.indexPath, embedder.id);
       retriever = new Retriever(embedder, store, config.retrieval);
       indexVersion = store.createdAt;
+      currentStore = store;
     }
     return retriever;
   };
@@ -76,6 +79,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     const store = await JsonVectorStore.load(config.indexPath, embedder.id);
     retriever = new Retriever(embedder, store, config.retrieval);
     indexVersion = store.createdAt;
+    currentStore = store;
     return { chunks: store.size, createdAt: store.createdAt };
   };
 
@@ -148,6 +152,30 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
 
     audit,
 
+    /**
+     * What the assistant can answer from: each indexed document, its passages, and any text removed
+     * because it looked like instructions to the AI. `files` is null for an index built before the
+     * manifest existed (run sync once to rebuild).
+     */
+    async documents() {
+      await getRetriever();
+      const store = currentStore!;
+      return {
+        indexVersion: store.createdAt,
+        embedder: embedder.id,
+        chunks: store.size,
+        files: store.files
+          ? store.files.map((f) => ({
+              source: f.source,
+              title: f.title,
+              chunks: f.chunkIds.length,
+              indexedAt: f.indexedAt,
+              removedPassages: f.quarantined.map((q) => ({ section: q.section, pattern: q.pattern })),
+            }))
+          : null,
+      };
+    },
+
     async ask(question: string, ctx: AuditContext = CLI): Promise<QaResult> {
       const started = performance.now();
       const trace = newTrace("qa");
@@ -204,6 +232,11 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       try {
         if (readError) throw readError;
         const doc = await parseDocumentBytes(bytes, filename);
+        // Don't send an empty document to the model: it can only invent a record. Typical cause: a scanned
+        // PDF with no text layer.
+        if (doc.sections.every((sec) => sec.text.trim() === "")) {
+          throw new AppError("INPUT", `${filename} contains no readable text (a scanned PDF needs OCR first).`);
+        }
         result = await runExtraction(kind, documentText(doc));
       } catch (err) {
         const trace = newTrace("extract");
