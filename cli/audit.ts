@@ -48,6 +48,7 @@ for (const r of records) {
     if (r.answer) console.log(`  A: ${r.answer}`);
     for (const c of r.citations) console.log(`     ↳ ${c.source}${c.section ? ` [${c.section}]` : ""}: "${c.quote}"`);
     for (const c of r.rejectedCitations) console.log(`     ✗ rejected ${c.chunkId} (${c.problem}): "${c.quote}"`);
+    for (const u of r.unsupportedClaims ?? []) console.log(`     ⚑ not in the quotes (${u.reason} "${u.detail}"): ${u.sentence}`);
     if (r.clarifyingQuestion) console.log(`  Asked back: ${r.clarifyingQuestion}`);
     if (r.declineReason) console.log(`  Declined (${r.decidedBy}): ${r.declineReason}`);
     if (r.error) console.log(`  Error ${r.error.code}: ${r.error.message}`);

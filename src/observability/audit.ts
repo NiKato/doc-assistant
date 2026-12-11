@@ -40,6 +40,8 @@ export interface QaAuditRecord extends Common {
   answer: string | null;
   citations: { chunkId: string; source: string; section: string | null; quote: string }[];
   rejectedCitations: { chunkId: string; quote: string; problem: string }[];
+  /** Numbers or negative claims in the answer that no kept quote contains. Optional: older records lack it. */
+  unsupportedClaims?: { sentence: string; reason: string; detail: string }[];
   clarifyingQuestion: string | null;
   declineReason: string | null;
   retrieved: { chunkId: string; score: number }[];
@@ -202,6 +204,10 @@ export class AuditLog {
       rejectedCitations:
         result.status === "answered"
           ? result.citationIssues.map((c) => ({ chunkId: c.chunkId, quote: this.text(c.quote), problem: c.problem }))
+          : [],
+      unsupportedClaims:
+        result.status === "answered"
+          ? result.unsupportedClaims.map((u) => ({ sentence: this.text(u.sentence), reason: u.reason, detail: this.text(u.detail) }))
           : [],
       clarifyingQuestion: result.status === "needs_clarification" ? this.text(result.clarifyingQuestion) : null,
       declineReason: result.status === "insufficient_context" ? this.text(result.reason) : null,

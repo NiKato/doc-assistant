@@ -2,6 +2,7 @@ import { AppError, toAppError } from "../errors";
 import type { StructuredLlm } from "../llm/structuredLlm";
 import type { Trace } from "../observability/trace";
 import type { Retriever } from "../retrieval/retriever";
+import { findUnsupportedClaims } from "./claims";
 import { buildQaUserMessage, QA_SYSTEM_PROMPT } from "./prompt";
 import { QaModelOutput, type QaResult } from "./schema";
 import { verifyCitations } from "./verify";
@@ -95,8 +96,11 @@ export async function answerQuestion(question: string, deps: QaDeps, trace: Trac
       };
     }
 
-    await trace.finish(issues.length ? "answered:with_citation_issues" : "answered");
-    return { ...base, status: "answered", answer: out.answer.trim(), citations: valid, citationIssues: issues };
+    // Real quotes don't prove the answer stays within them: flag numbers and "not"-claims no quote contains.
+    const unsupportedClaims = findUnsupportedClaims(out.answer.trim(), valid, q);
+    if (unsupportedClaims.length) trace.set("unsupportedClaims", unsupportedClaims.length);
+    await trace.finish(issues.length ? "answered:with_citation_issues" : unsupportedClaims.length ? "answered:with_unsupported_claims" : "answered");
+    return { ...base, status: "answered", answer: out.answer.trim(), citations: valid, citationIssues: issues, unsupportedClaims };
   } catch (err) {
     const e = toAppError(err);
     await trace.finish("error", { code: e.code, message: e.message });

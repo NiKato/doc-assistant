@@ -20,6 +20,7 @@ if (asJson) {
         console.log(`  [${i + 1}] ${c.source}${c.section ? ` › ${c.section}` : ""}\n      "${c.quote}"`),
       );
       if (result.citationIssues.length) console.log(`  (${result.citationIssues.length} citation(s) failed verification and were dropped)`);
+      for (const u of result.unsupportedClaims) console.log(`  ⚑ Not in the quotes (${u.reason} "${u.detail}"): ${u.sentence}`);
       break;
     case "insufficient_context":
       console.log(`\nI can't answer that from the documents (${result.decidedBy}).\n${result.reason}`);

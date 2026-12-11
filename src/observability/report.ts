@@ -35,6 +35,8 @@ export interface Report {
     total: number;
     answered: number;
     answeredWithCitationIssues: number;
+    /** Answers with a number or "not"-claim that none of their quotes contains (src/qa/claims.ts). */
+    answeredWithUnsupportedClaims: number;
     declinedByRetrieval: number;
     declinedByModel: number;
     declinedByVerification: number;
@@ -77,8 +79,10 @@ export function buildReport(
 
   const questions = {
     total: qa.length,
-    answered: count(qa, "answered") + count(qa, "answered:with_citation_issues"),
+    answered: count(qa, "answered") + count(qa, "answered:with_citation_issues") + count(qa, "answered:with_unsupported_claims"),
     answeredWithCitationIssues: count(qa, "answered:with_citation_issues"),
+    // From the attribute, not the outcome: an answer can have both kinds of problem.
+    answeredWithUnsupportedClaims: qa.filter((t) => t.outcome.startsWith("answered") && Number(t.attributes["unsupportedClaims"] ?? 0) > 0).length,
     declinedByRetrieval: count(qa, "abstained:retrieval"),
     declinedByModel: count(qa, "abstained:model"),
     declinedByVerification: count(qa, "abstained:verification"),
@@ -139,6 +143,9 @@ export function buildReport(
       message: `${pct(retrievalRate)} of questions found no relevant document. People may be asking about documents that aren't loaded: review them with the client.`,
     });
   }
+  if (questions.answeredWithUnsupportedClaims > 0) {
+    alerts.push({ level: "notice", message: `${questions.answeredWithUnsupportedClaims} answer(s) stated a number or a "not" that their quotes don't contain; check them in the audit log.` });
+  }
   if (questions.answeredWithCitationIssues > 0) {
     alerts.push({ level: "notice", message: `${questions.answeredWithCitationIssues} answer(s) included a quote that didn't match the documents; check them in the audit log.` });
   }
@@ -177,6 +184,7 @@ export function formatReport(r: Report): string {
     "|---|---|",
     `| Answered | ${q.answered} |`,
     `| …of which with a quote that didn't match | ${q.answeredWithCitationIssues} |`,
+    `| …of which stating something the quotes don't contain | ${q.answeredWithUnsupportedClaims} |`,
     `| Not in documents: no relevant passage found | ${q.declinedByRetrieval} |`,
     `| Not in documents: model found no answer in the passages | ${q.declinedByModel} |`,
     `| Not in documents: answer's quotes didn't match | ${q.declinedByVerification} |`,

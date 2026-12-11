@@ -196,6 +196,21 @@ function renderAnswer(r) {
             el("ul", {}, ...r.citationIssues.map((i) => el("li", {}, `“${i.quote}”`))),
           )
         : null,
+      r.unsupportedClaims && r.unsupportedClaims.length
+        ? el(
+            "div",
+            { class: "unverified" },
+            el("p", { class: "label" }, "Check before relying on this"),
+            el("p", { class: "small" }, "These parts of the answer say something the quoted sentences don’t contain. They may still be right, but nothing shown here backs them."),
+            el(
+              "ul",
+              {},
+              ...r.unsupportedClaims.map((u) =>
+                el("li", {}, u.reason === "number" ? `“${u.detail}” is not in the quotes: ` : "A “not” claim the quotes don’t make: ", el("span", { class: "muted" }, u.sentence)),
+              ),
+            ),
+          )
+        : null,
       howChecked(r),
     );
   }
@@ -359,6 +374,12 @@ function howChecked(r) {
   if (r.status === "answered") {
     steps.push(`${r.citations.length} quote${r.citations.length === 1 ? "" : "s"} matched word for word in the cited passage${r.citations.length === 1 ? "" : "s"}.`);
     if (r.citationIssues.length) steps.push(`${r.citationIssues.length} quote${r.citationIssues.length === 1 ? "" : "s"} rejected (shown above).`);
+    const claims = r.unsupportedClaims || [];
+    steps.push(
+      claims.length
+        ? `${claims.length} part${claims.length === 1 ? "" : "s"} of the answer not backed by the quotes (shown above).`
+        : "Every number and every “not” in the answer also appears in the quotes.",
+    );
   } else if (r.decidedBy) {
     steps.push(DECIDED[r.decidedBy]);
   }
@@ -565,6 +586,7 @@ function renderAuditRecord(r) {
       r.answer ? el("p", {}, el("strong", {}, "A: "), r.answer) : null,
       ...r.citations.map((c) => el("p", { class: "small" }, `↳ ${c.source}${c.section ? ` · ${c.section}` : ""}: “${c.quote}”`)),
       ...r.rejectedCitations.map((c) => el("p", { class: "small problem" }, `✗ not in the documents (${c.problem}): “${c.quote}”`)),
+      ...(r.unsupportedClaims || []).map((u) => el("p", { class: "small problem" }, `⚑ not backed by the quotes (${u.reason} “${u.detail}”): ${u.sentence}`)),
       r.clarifyingQuestion ? el("p", { class: "small" }, `Asked back: ${r.clarifyingQuestion}`) : null,
       r.declineReason ? el("p", { class: "small" }, `Declined: ${r.declineReason}`) : null,
     ];

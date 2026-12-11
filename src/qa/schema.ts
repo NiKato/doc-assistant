@@ -1,3 +1,4 @@
+import type { UnsupportedClaim } from "./claims";
 import { z } from "zod";
 
 /**
@@ -61,7 +62,14 @@ interface QaBase {
 /** Result returned to callers. Discriminated on `status`; no exceptions for expected outcomes. */
 export type QaResult = QaBase &
   (
-    | { status: "answered"; answer: string; citations: VerifiedCitation[]; citationIssues: CitationIssue[] }
+    | {
+        status: "answered";
+        answer: string;
+        citations: VerifiedCitation[];
+        citationIssues: CitationIssue[];
+        /** Numbers or negative claims in the answer that no verified quote contains (src/qa/claims.ts). */
+        unsupportedClaims: UnsupportedClaim[];
+      }
     | {
         status: "insufficient_context";
         reason: string;

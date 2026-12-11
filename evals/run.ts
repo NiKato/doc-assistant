@@ -207,6 +207,9 @@ async function runQaCase(c: z.infer<typeof QaCase>): Promise<CaseResult> {
     detail["answer"] = res.answer;
     detail["citations"] = res.citations.map((ct) => `${ct.chunkId}: "${ct.quote}"`);
     checks["citationsAllValid"] = res.citationIssues.length === 0;
+    // Reported, not part of pass/fail: keeps results comparable with earlier baselines. See src/qa/claims.ts.
+    checks["claimsSupported"] = res.unsupportedClaims.length === 0;
+    if (res.unsupportedClaims.length) detail["unsupportedClaims"] = res.unsupportedClaims.map((u) => `${u.reason} "${u.detail}": ${u.sentence}`);
     if (c.expect.facts) {
       const found = c.expect.facts.filter((f) =>
         (Array.isArray(f) ? f : [f]).some((alt) => includesFact(res.answer, alt)),
@@ -358,6 +361,7 @@ if (retrievalOnly) {
   summary["abstentionRecall"] = ratio(shouldAbstain.filter((r) => r.detail["status"] === "insufficient_context").length, shouldAbstain.length);
   summary["falseAbstentionRate"] = ratio(shouldAnswer.filter((r) => r.detail["status"] === "insufficient_context").length, shouldAnswer.length);
   summary["citationValidity"] = ratio(answered.filter((r) => r.checks["citationsAllValid"] === true).length, answered.length);
+  summary["claimSupportRate"] = ratio(answered.filter((r) => r.checks["claimsSupported"] === true).length, answered.length);
   summary["latencyMs"] = { p50: percentile(latencies, 50), p95: percentile(latencies, 95) };
   summary["totalTokens"] = results.reduce((s, r) => s + r.tokens, 0);
   summary["estCostUsd"] = costs.length ? Math.round(costs.reduce((a, b) => a + b, 0) * 1e4) / 1e4 : null;

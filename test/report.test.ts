@@ -48,6 +48,15 @@ const declined = (question: string, content: "full" | "hashed"): AuditRecord => 
 });
 
 describe("daily report", () => {
+  it("counts answers flagged for claims their quotes don't contain, and raises a notice", () => {
+    const flagged = { ...trace("qa", "answered:with_unsupported_claims", "2026-12-10T08:00:00Z", 20_000), attributes: { unsupportedClaims: 1 } };
+    const both = { ...trace("qa", "answered:with_citation_issues", "2026-12-10T09:00:00Z", 20_000), attributes: { unsupportedClaims: 2 } };
+    const r = buildReport([flagged, both, trace("qa", "answered", "2026-12-10T10:00:00Z", 20_000)], [], DAY);
+    expect(r.questions).toMatchObject({ total: 3, answered: 3, answeredWithCitationIssues: 1, answeredWithUnsupportedClaims: 2 });
+    expect(r.alerts.map((a) => a.message).join("\n")).toMatch(/2 answer\(s\) stated a number or a "not"/);
+  });
+
+
   it("counts outcomes, latency and extractions inside the period only", () => {
     const traces = [
       trace("qa", "answered", "2026-12-10T08:00:00Z", 20_000),
