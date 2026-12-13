@@ -104,20 +104,34 @@ Use the custom properties. Never write a raw colour in a component.
 
 ## 6. Motion
 
-Motion shows a check being made: a page found, a quote marked, skipped words struck out, a case counted. If it doesn't show that, or help someone see what changed, leave it out.
+The page is a document being examined, and scrolling is what moves the examination forward. Motion is bold and tied to the reader's hand: sheets slide over one another, a line reads down a record, a score comes forward as its cases land. It always shows a check, an order or an outcome. If it doesn't, leave it out.
 
-- **Text never waits.** Only marks move: highlights, strikes, tags, rules, bars, blocks. No text fades or slides in on scroll. The one exception is the opening sheet, where real sample documents turn over for under two seconds before the cited page; the question and answer stay visible throughout.
-- **The CSS is the finished state.** Scripts animate from an earlier state towards it, so the page is complete without JavaScript, with reduced motion and in print.
-- **Drawn like a pen.** Highlights and strikes run along the line, then the tag appears. Evidence first, verdict second, as in the product.
-- **Timing:** hover and focus 140ms, small changes 220–260ms, a drawn mark 800–950ms, a whole scene under 4 seconds. Ease out, no overshoot. Each scene plays once; a longer one gets a replay button.
+- **Scroll position is the clock.** The scroll engine in `site/index.html` (`scrub`) gives each item a range in page pixels and sets its progress from the scroll offset, forwards and backwards. Don't add fade-ins that fire once when something comes into view.
+- **The CSS is the finished state.** Scripts animate from an earlier state towards it, and a finished item drops back to plain CSS. So the page is complete without JavaScript, with reduced motion and in print.
+- **Nothing can get stuck hidden.** Anything on screen at load is already complete, text is finished by the time it is well inside the screen, ranges near the end of the page are pulled back so they complete, and keyboard focus finishes whatever it lands on.
+- **The vocabulary:** headings rise word by word from behind a drawn rule; rows are written in from the left; highlights and strikes run along the line; sheets pile up. Running paragraphs stay still, so there is always something steady to read.
+- **Evidence first, verdict second.** The quote is marked or struck before its tag appears.
+- **Each outcome moves in its own way,** and its sheet edge can be read without the words:
+
+| Outcome | Edge | Arrives |
+|---|---|---|
+| Verified | `--mark` | drawn left to right with the highlight |
+| Declined | solid ink | shuts from both sides |
+| Clarification | dashed ink | opens from the middle |
+| Failed or rejected | `--fail` | drops into place, tag stamped |
+
+- **Pinned parts:** the 3D scene, the pile of refusals and, on wide screens, section headings. No more than that. A sheet taller than the screen never sticks.
+- **Position:** a ruler with a tick per section on wide screens, a bar along the top on narrower ones. Ink, not `--mark`.
+- **Touch:** fills wipe in from the left on hover (about 240ms); presses sink and shrink slightly (50ms down, 160ms back). Ease out, no overshoot.
+- **Cheap to draw:** `transform`, `opacity` and `clip-path`. The only exception is the highlighter, which paints a background along a line or two of text.
 - **One 3D scene.** The page has a single three.js scene, beside the five steps, where the sample documents go from pile to verified quote as the reader scrolls. It earns its place by showing the process; don't add a second one for effect.
   - Flat paper in space: outlined sheets in `--sheet`, fading into `--ground`. No lights, shadows, glow or texture effects.
   - The page scrolls normally and the scene follows. Each step settles and holds still while its text is at reading height. It renders only when something changes.
   - The words on the sheets are real sample-document text, checked by `test/site-scene.test.ts`.
   - The steps are ordinary text in the page. Without WebGL, with reduced motion or data saving, in print, or if the script fails, they show as the plain numbered row.
   - Source in `scripts/site/`, built with `npm run build:site`, self-hosted in `js/`, loaded only when the reader gets near it.
-- **Never:** loops, parallax, particles, floating objects, bouncing, counting numbers up (it shows figures that aren't true), scroll hijacking.
-- **No animation library outside that scene.** CSS and the Web Animations API are enough for everything else.
+- **Never:** loops, particles, floating objects, bouncing, taking over the scroll, or counting numbers up (it shows scores that aren't true; let blocks fill instead).
+- **No animation library outside the 3D scene.** CSS and the Web Animations API are enough for everything else.
 
 ## 7. Words and facts
 
@@ -134,4 +148,5 @@ Motion shows a check being made: a page found, a quote marked, skipped words str
 3. Is mono only on evidence, fields, locators and tags?
 4. Could this pass for katocode.com, or for a generic AI landing page? If so, it isn't finished.
 5. Do all figures and quotes match their source files?
-6. 360, 768 and 1280px; light and dark; keyboard only; reduced motion; print.
+6. 360, 768 and 1280px, and a short screen (1280 by 480); light and dark; keyboard only; reduced motion; print.
+7. At the bottom of the page, is every scroll item finished?

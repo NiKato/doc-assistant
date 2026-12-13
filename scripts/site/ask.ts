@@ -62,8 +62,8 @@ export async function renderAsk(): Promise<string> {
       : d.status === "answered" ? ["ok", count > 1 ? `${count} quotes verified` : "Quote verified"]
       : d.status === "needs_clarification" ? ["ask", "Asked which one"] : ["no", "Declined"];
     const es = a.question.startsWith("¿") ? ' lang="es"' : "";
-    return `      <h3><button type="button" aria-controls="ask-${i + 1}"${es}>${esc(a.question)}</button></h3>
-      <div class="sheet" id="ask-${i + 1}">
+    return `      <h3><button type="button" aria-controls="ask-${i + 1}"${es}><span>${esc(a.question)}</span></button></h3>
+      <div class="sheet" id="ask-${i + 1}" data-state="${tag[0]}">
         <p class="said">${d.status === "answered" ? esc(said) : `“${esc(said)}”`}</p>
         ${d.citations ? await passages(d.citations) : ""}
         <div class="verdict"><span class="tag ${tag[0]}">${tag[1]}</span><span class="took">${seconds(a.latencyMs)}</span>${a.note ? `<span class="small">${esc(a.note)}</span>` : ""}</div>
