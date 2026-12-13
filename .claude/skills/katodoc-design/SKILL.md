@@ -108,8 +108,14 @@ Motion shows a check being made: a page found, a quote marked, skipped words str
 - **The CSS is the finished state.** Scripts animate from an earlier state towards it, so the page is complete without JavaScript, with reduced motion and in print.
 - **Drawn like a pen.** Highlights and strikes run along the line, then the tag appears. Evidence first, verdict second, as in the product.
 - **Timing:** hover and focus 140ms, small changes 220–260ms, a drawn mark 800–950ms, a whole scene under 4 seconds. Ease out, no overshoot. Each scene plays once; a longer one gets a replay button.
+- **One 3D scene.** The page has a single three.js scene, beside the five steps, where the sample documents go from pile to verified quote as the reader scrolls. It earns its place by showing the process; don't add a second one for effect.
+  - Flat paper in space: outlined sheets in `--sheet`, fading into `--ground`. No lights, shadows, glow or texture effects.
+  - The page scrolls normally and the scene follows. Each step settles and holds still while its text is at reading height. It renders only when something changes.
+  - The words on the sheets are real sample-document text, checked by `test/site-scene.test.ts`.
+  - The steps are ordinary text in the page. Without WebGL, with reduced motion or data saving, in print, or if the script fails, they show as the plain numbered row.
+  - Source in `scripts/site/`, built with `npm run build:site`, self-hosted in `js/`, loaded only when the reader gets near it.
 - **Never:** loops, parallax, particles, floating objects, bouncing, counting numbers up (it shows figures that aren't true), scroll hijacking.
-- **No animation library by default.** CSS and the Web Animations API are enough for flat paper. Use WebGL or three.js only if a real subject needs three dimensions.
+- **No animation library outside that scene.** CSS and the Web Animations API are enough for everything else.
 
 ## 7. Words and facts
 

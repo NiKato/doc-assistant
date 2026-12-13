@@ -15,6 +15,7 @@
     "models": "tsx --env-file-if-exists=.env cli/models.ts",
     "report": "tsx --env-file-if-exists=.env cli/report.ts",
     "build": "tsx scripts/build.ts",
+    "build:site": "tsx scripts/build-site.ts",
     "ask": "tsx --env-file-if-exists=.env cli/ask.ts",
     "extract": "tsx --env-file-if-exists=.env cli/extract.ts",
     "eval": "tsx --env-file-if-exists=.env evals/run.ts",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
+    "three": "0.187.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

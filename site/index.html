@@ -124,6 +124,9 @@
   .body:not(.rows) > * + * { margin-top: 32px; }
   .body > p + p, .rows > * + * { margin-top: 0; }
 
+  .journey, .journey + .body { grid-column: 2; }
+  .stage[hidden] { display: none; }
+
   .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cols.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cols > * { padding: 0 28px; border-left: 1px solid var(--rule); }
@@ -220,6 +223,7 @@
     .open { grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block: 44px 56px; }
     .sec { grid-template-columns: minmax(0, 1fr); padding-block: 28px 56px; }
     .sec h2 { max-width: 20em; }
+    .journey, .journey + .body { grid-column: 1; }
     .top { position: static; }
     html { scroll-padding-top: 12px; }
   }
@@ -261,8 +265,29 @@
     .top nav a::after { transition: transform .22s cubic-bezier(.2, .7, .2, 1); }
     ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
   }
+  /* The scroll scene (js/scene.js). The page scrolls normally; the stage stays beside the steps and follows them. */
+  @media screen {
+    .journey.live { grid-column: 1 / -1; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 0 56px; }
+    .live .stage { order: 2; position: sticky; top: 61px; height: calc(100vh - 61px); height: calc(100svh - 61px); display: flex; flex-direction: column; }
+    .live .view { flex: 1; min-height: 0; position: relative; }
+    .live canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .live .stage p { margin: 0; padding: 8px 0 16px; max-width: none; text-align: center; font-size: 14.5px; color: var(--ink-2); }
+    .live .path { display: block; border: 0; padding: 14vh 0; }
+    .live .path::before { display: none; }
+    .live .path li, .live .path li:first-child { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; padding: 0 0 0 18px; border: 0; background: none; font-size: 17px; color: var(--ink-2); position: relative; }
+    .live .path li::before { content: ""; position: absolute; left: 0; top: calc(50% - 48px); height: 96px; width: 3px; background: var(--ink); transform: scaleY(0); transition: transform .26s cubic-bezier(.2, .7, .2, 1); }
+    .live .path li.now::before { transform: none; }
+    .live .path b { font: 700 26px/1.15 var(--head); font-stretch: 88%; margin-bottom: 8px; }
+  }
+  @media screen and (max-width: 1000px) {
+    .journey.live { grid-column: 1; grid-template-columns: minmax(0, 1fr); }
+    .live .stage { order: 0; top: 0; height: 60vh; height: 60svh; z-index: 2; background: var(--ground); border-bottom: 1px solid var(--rule); }
+    .live .stage p { padding: 6px 0 10px; font-size: 13.5px; }
+    .live .path { padding: 0 0 8vh; }
+    .live .path li, .live .path li:first-child { min-height: 58vh; }
+  }
   @media print {
-    .deck, .replay { display: none; }
+    .deck, .replay, .stage { display: none; }
     :root, [data-theme="dark"] { --ground: #fff; --sheet: #fff; --ink: #111; --ink-2: #444; --rule: #bbb; --mark: #e6edaa; --mark-line: #66720f; --fail: #9c2a1e; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { font-size: 11pt; }
@@ -336,6 +361,9 @@
   <h2>What we built</h2>
   <div class="body">
     <p>A system that reads a collection of internal documents (PDF, Word, Markdown, CSV and JSON files: handbooks, policies, reference data) and does two jobs: <strong>answers questions with sources</strong>, and <strong>extracts structured records</strong> (owner, effective date, obligations, contacts) as validated data ready for a database or app.</p>
+  </div>
+  <div class="journey">
+    <div class="stage" aria-hidden="true" hidden><div class="view"></div><p>The nine fictional sample documents and a real answer from the test run</p></div>
     <ol class="path" aria-label="How a question is answered">
       <li><b>Your documents</b>Loaded, cleaned, split into passages</li>
       <li><b>Safety filter</b>Hidden instructions to the AI removed before use</li>
@@ -343,6 +371,8 @@
       <li><b>AI answers</b>Using only those passages</li>
       <li><b>Source check</b>Every quote verified word for word, down to the page</li>
     </ol>
+  </div>
+  <div class="body">
     <div class="ends">
       <span>Every question ends one of three ways:</span>
       <span class="tag ok">Answer with sources</span>
@@ -550,7 +580,8 @@
       $('meta[name="theme-color"]').content = next === "dark" ? "#181916" : "#efeeea";
     };
     try { localStorage.setItem("katodoc-theme", next); } catch (e) {}
-    if (document.startViewTransition && !calm.matches) document.startViewTransition(apply); else apply();
+    // The fade is skipped if it is interrupted, for example by a resize; the theme still changes.
+    if (document.startViewTransition && !calm.matches) document.startViewTransition(apply).ready.catch(() => {}); else apply();
   });
 
   // ---- which section is being read
@@ -561,6 +592,67 @@
       if (e.isIntersecting) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
     }), { rootMargin: "-40% 0px -59% 0px" });
     links.forEach((_, sec) => here.observe(sec));
+  }
+
+  // ---- the scroll scene: the five steps in 3D. Without WebGL, with reduced motion or data saving, or if
+  // the script can't load, the steps stay the plain list they are in the HTML.
+  const journey = $(".journey"), stage = $(".stage");
+  const webgl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch (e) { return false; } };
+  if (!calm.matches && !navigator.connection?.saveData && location.protocol !== "file:" && "IntersectionObserver" in window && webgl()) {
+    const steps = $$(".path li", journey), wide = matchMedia("(min-width: 1001px)");
+    let view = null, at = 0, goal = 0, frame = 0, last = 0, over = false;
+    journey.classList.add("live");
+    stage.hidden = false;
+
+    const measure = () => {
+      // The reading line: mid-screen beside the stage, or the middle of the space below it on a phone.
+      const line = wide.matches ? innerHeight * 0.53 : innerHeight * 0.8;
+      const mids = steps.map((li) => { const r = li.getBoundingClientRect(); return r.top + r.height / 2 - line; });
+      goal = 0;
+      for (let i = 0; i < 4; i++) if (mids[i] <= 0) goal = i + Math.min(1, -mids[i] / (mids[i + 1] - mids[i]));
+      steps.forEach((li, i) => li.classList.toggle("now", i === Math.round(goal)));
+    };
+    const tick = (t) => {
+      const dt = Math.min(64, t - last || 16);
+      last = t;
+      at += (goal - at) * (1 - Math.exp(-dt / 110));
+      if (Math.abs(goal - at) < 0.0015) at = goal;
+      view.set(at);
+      frame = at === goal ? 0 : requestAnimationFrame(tick);
+    };
+    const onScroll = () => {
+      measure();
+      if (view && !frame && goal !== at) { last = performance.now(); frame = requestAnimationFrame(tick); }
+    };
+    const stop = () => {
+      if (over) return;
+      over = true;
+      cancelAnimationFrame(frame);
+      removeEventListener("scroll", onScroll);
+      removeEventListener("resize", onScroll);
+      journey.classList.remove("live");
+      stage.hidden = true;
+      view?.dispose();
+    };
+    addEventListener("scroll", onScroll, { passive: true });
+    addEventListener("resize", onScroll);
+    calm.addEventListener("change", () => calm.matches && stop());
+    measure();
+
+    const load = new IntersectionObserver(async ([e]) => {
+      if (!e.isIntersecting) return;
+      load.disconnect();
+      try {
+        const { createScene } = await import("./js/scene.js");
+        if (over) return;
+        view = await createScene($(".view", stage));
+        if (over) { view.dispose(); return; }
+        measure();
+        at = goal;
+        view.set(at);
+      } catch (err) { stop(); }
+    }, { rootMargin: "900px 0px" });
+    load.observe(journey);
   }
 
   // ---- motion: shows a check being made. Text is never hidden waiting for it, and the CSS is the finished
@@ -621,7 +713,7 @@
 
     // The path of a question, left to right, ending at the source check.
     const path = $(".path");
-    scene(path, [
+    if (!$(".journey.live")) scene(path, [
       [path, growX, 0, 1300, "linear", "::before"],
       [path.lastElementChild, draw(), 1100, 420, pen],
     ]);
