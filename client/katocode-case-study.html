@@ -1,244 +1,270 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KatoCode — Case study: AI answers you can verify</title>
+<title>KatoDoc: document answers you can verify</title>
 <meta name="description" content="How KatoCode built and tested a document Q&amp;A and extraction system that cites its sources and says when documents don’t answer. 28 of 29 test scenarios passed.">
 <meta name="author" content="KatoCode">
-<meta name="theme-color" content="#14171a">
-<link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#efeeea">
+<link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="KatoCode">
+<meta property="og:site_name" content="KatoDoc by KatoCode">
 <meta property="og:title" content="AI answers your team can verify: a KatoCode case study">
 <meta property="og:description" content="How KatoCode built and tested a document Q&amp;A and extraction system that cites its sources and says when documents don’t answer. 28 of 29 test scenarios passed.">
 <meta name="twitter:card" content="summary">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314171a'/%3E%3Ctext x='16' y='23' font-family='Arial,sans-serif' font-size='19' font-weight='700' fill='%23eceeef' text-anchor='middle'%3EK%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231b1d1a'/%3E%3Cpath d='M7 9h18M7 23h12' stroke='%23fbfaf7' stroke-width='2.5'/%3E%3Cpath d='M5 13h22v6H5z' fill='%23dbe582'/%3E%3C/svg%3E">
 <script>
   (function () {
     var t = null;
-    try { t = localStorage.getItem("theme"); } catch (e) {}
-    document.documentElement.setAttribute("data-theme", t === "light" ? "light" : "dark");
+    try { t = localStorage.getItem("katodoc-theme"); } catch (e) {}
+    if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
   })();
 </script>
 <style>
-  /* Matches katocode.com: paper/ink/slate/line palette (dark by default, light on toggle),
-     Bricolage Grotesque headlines, Instrument Sans text, square corners, thin rules.
-     Status colours (ok / warn / ask) carry meaning on the page and stay separate from the brand.
+  /* Follows .claude/skills/katodoc-design/SKILL.md. The accent (--mark) means "checked against the source";
+     red (--fail) means a failed check. Mono is for evidence, fields, locators and status tags.
      Fonts are served from this site (fonts/, SIL Open Font License): no outside requests. */
-  @font-face {
-    font-family: "Bricolage Grotesque";
-    font-style: normal; font-weight: 200 800; font-stretch: 100%; font-display: swap;
-    src: url(fonts/bricolage-grotesque-latin.woff2) format("woff2");
-  }
-  @font-face {
-    font-family: "Instrument Sans";
-    font-style: normal; font-weight: 400 700; font-stretch: 100%; font-display: swap;
-    src: url(fonts/instrument-sans-latin.woff2) format("woff2");
-  }
+  @font-face { font-family: "Archivo"; font-weight: 400 800; font-stretch: 62% 125%; font-display: swap; src: url(fonts/archivo-latin.woff2) format("woff2"); }
+  @font-face { font-family: "IBM Plex Sans"; font-weight: 400 700; font-display: swap; src: url(fonts/ibm-plex-sans-latin.woff2) format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(fonts/ibm-plex-mono-latin-400.woff2) format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap; src: url(fonts/ibm-plex-mono-latin-600.woff2) format("woff2"); }
+
   :root {
-    --paper: #f6f7f8; --ink: #262a2a; --slate: #5f6e7a; --slate-rgb: 95,110,122; --line: #d3d9dd;
-    --ok: #127a4a; --warn: #9a5b00; --ask: #6b3fc4;
-    --head: "Bricolage Grotesque", system-ui, sans-serif;
-    --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --ground: #efeeea; --sheet: #fbfaf7; --ink: #1b1d1a; --ink-2: #55584f; --rule: #cbc9c0;
+    --mark: #dbe582; --mark-line: #66720f; --fail: #9c2a1e;
+    --head: "Archivo", "Arial Narrow", Arial, sans-serif;
+    --text: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     color-scheme: light;
   }
   [data-theme="dark"] {
-    --paper: #14171a; --ink: #eceeef; --slate: #8fa0ad; --slate-rgb: 143,160,173; --line: #2c3338;
-    --ok: #4cc38a; --warn: #e3a948; --ask: #a991f5;
+    --ground: #181916; --sheet: #20221e; --ink: #edece5; --ink-2: #abada1; --rule: #3b3d36;
+    --mark: #4d5716; --mark-line: #bccb52; --fail: #f29385;
     color-scheme: dark;
   }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; color: var(--ink); background: var(--paper); font: 17px/1.6 var(--body); }
 
-  /* ---- site header, as on katocode.com ---- */
-  .site-header {
-    position: sticky; top: 0; z-index: 10; height: 65px;
-    background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-    border-bottom: 1px solid var(--line);
-  }
-  .site-header .in { max-width: 1360px; height: 100%; margin: 0 auto; padding: 0 28px; display: flex; align-items: center; gap: 28px; }
-  .wordmark { font: 700 21px/1 var(--head); letter-spacing: .04em; text-decoration: none; color: var(--ink); text-transform: uppercase; }
-  .wordmark span { color: var(--slate); }
-  .site-nav { display: flex; gap: 26px; margin-left: auto; }
-  .site-nav a { color: var(--ink); text-decoration: none; font-size: 15.2px; }
-  .site-nav a:hover { color: var(--slate); }
-  .actions { display: flex; align-items: center; gap: 14px; }
-  .theme {
-    width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer;
-    background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 0; padding: 0;
-  }
-  .theme svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-  [data-theme="dark"] .theme .sun, :root:not([data-theme="dark"]) .theme .moon { display: none; }
-  .button {
-    display: inline-flex; align-items: center; height: 40px; padding: 0 24px; font: 600 16px/1 var(--body);
-    background: var(--ink); color: var(--paper); text-decoration: none; border-radius: 0;
-    box-shadow: 0 4px 0 0 var(--slate); transition: transform .15s, box-shadow .15s;
-  }
-  .button:hover { transform: translateY(2px); box-shadow: 0 2px 0 0 var(--slate); }
+  * { box-sizing: border-box; min-width: 0; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.6 var(--text); }
+  h1, h2, h3 { font-family: var(--head); font-stretch: 88%; font-weight: 700; margin: 0; text-wrap: balance; }
+  h1 { font-size: clamp(36px, 4.5vw, 56px); line-height: 1.04; letter-spacing: -.02em; }
+  h2 { font-size: clamp(26px, 2.6vw, 32px); line-height: 1.1; letter-spacing: -.012em; }
+  h3 { font-size: 20px; line-height: 1.25; }
+  p { margin: 0 0 16px; max-width: 68ch; }
+  p:last-child { margin-bottom: 0; }
+  ul, ol, dl, dd, figure, blockquote { margin: 0; padding: 0; }
+  strong, b { font-weight: 600; }
+  a { color: var(--ink); text-decoration-color: var(--mark-line); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  a:hover { background: var(--mark); }
+  mark { background: var(--mark); color: var(--ink); padding: .12em .2em; margin: 0 -.2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .quiet { color: var(--ink-2); }
+  .small { font-size: 15px; line-height: 1.55; }
+  .nowrap { white-space: nowrap; }
+  .wrap { max-width: 1236px; margin: 0 auto; padding: 0 28px; }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 16px; top: 12px; z-index: 20; background: var(--sheet); padding: 10px 14px; }
 
-  /* ---- reading column ---- */
-  main { max-width: 900px; margin: 0 auto; padding: 64px 28px 72px; }
-  .hero { padding-bottom: 40px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
-  .kicker { text-transform: uppercase; letter-spacing: .1em; font-size: 13px; color: var(--slate); margin: 0 0 14px; }
-  h1, h2, h3 { font-family: var(--head); font-weight: 700; }
-  h1 { font-size: clamp(36px, 6vw, 58px); line-height: 1.02; letter-spacing: -.03em; margin: 0 0 20px; }
-  .lede { font-size: 19px; color: var(--slate); margin: 0; max-width: 700px; }
-  section { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 56px; }
-  .hero + section { border-top: 0; margin-top: 40px; }
-  h2 { font-size: clamp(27px, 3.6vw, 38px); line-height: 1.08; letter-spacing: -.03em; margin: 28px 0 18px; }
-  h3 { letter-spacing: -.01em; }
-  p { margin: 0 0 14px; }
-  a { color: var(--ink); text-underline-offset: 3px; }
-  a:hover { color: var(--slate); }
-  strong { font-weight: 600; }
-  :focus-visible { outline: 2px solid var(--slate); outline-offset: 2px; }
+  /* header */
+  .top { position: sticky; top: 0; z-index: 10; background: var(--ground); border-bottom: 1px solid var(--ink); }
+  .top .wrap { min-height: 60px; display: flex; align-items: center; gap: 12px 28px; }
+  .name { font: 700 22px/1 var(--head); font-stretch: 88%; text-decoration: none; padding: 12px 0; }
+  .by { font-size: 15px; color: var(--ink-2); margin-left: -18px; white-space: nowrap; }
+  .top nav { display: flex; gap: 4px; margin-left: auto; }
+  .top nav a { text-decoration: none; font-size: 15.5px; padding: 10px; white-space: nowrap; }
+  .tools { display: flex; align-items: center; gap: 10px; }
+  .theme { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; cursor: pointer; background: none; color: var(--ink); border: 1px solid var(--rule); border-radius: 2px; }
+  .theme:hover { background: var(--mark); }
+  .theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+  [data-theme="dark"] .moon, [data-theme="light"] .sun { display: none; }
+  .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; background: var(--ink); color: var(--sheet); font-weight: 600; font-size: 16px; text-decoration: none; border-radius: 2px; white-space: nowrap; }
+  .button:hover { background: var(--mark); color: var(--ink); }
 
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .card { border: 1px solid var(--line); padding: 18px 20px; }
-  .card h3 { font-size: 19px; margin: 0 0 8px; }
-  .card p { font-size: 15px; color: var(--slate); margin: 0; }
+  /* status tags: shape and words carry the state, not colour alone */
+  .tag { display: inline-block; font: 600 13px/1.4 var(--mono); padding: 3px 8px; border: 1px solid var(--ink); }
+  .tag.ok { background: var(--mark); border-color: var(--mark); }
+  .tag.no { background: var(--ink); color: var(--sheet); }
+  .tag.ask { border-style: dashed; }
+  .tag.bad { color: var(--fail); border-color: var(--fail); }
+  .loc { font: 400 13.5px/1.5 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
 
-  /* pipeline */
-  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 10px 0 14px; }
-  .step { flex: 1 1 100px; border: 1px solid var(--line); background: rgba(var(--slate-rgb), .08); padding: 12px 13px; font-size: 14px; color: var(--slate); }
-  .step b { display: block; font: 700 15px/1.25 var(--head); color: var(--ink); margin-bottom: 4px; }
-  .arrow { align-self: center; color: var(--slate); font-size: 18px; }
-  .outcomes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  .pill { font-size: 13.6px; padding: 2px 9px; border: 1px solid currentColor; }
-  .pill.ok { color: var(--ok); }
-  .pill.warn { color: var(--warn); }
-  .pill.ask { color: var(--ask); }
+  /* opening: claim on the left, the evidence for it on the right */
+  .open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr); gap: 56px; align-items: start; padding-block: 56px 72px; }
+  .open .lede { font-size: 19px; line-height: 1.55; margin: 24px 0 28px; max-width: 34em; }
+  .open .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 0; }
+  .sheet { background: var(--sheet); border: 1px solid var(--ink); }
+  .sheet > * { padding: 16px 22px; margin: 0; max-width: none; }
+  .sheet > * + * { border-top: 1px solid var(--rule); }
+  .ask-line { font-weight: 600; font-size: 18px; line-height: 1.4; }
+  .page .loc { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin-bottom: 14px; }
+  .page p { font: 400 14.5px/1.75 var(--mono); margin: 0 0 12px; }
+  .page .h { font-weight: 600; margin-bottom: 2px; }
+  .page .off { color: var(--ink-2); }
+  .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 
-  /* examples */
-  .ex { border: 1px solid var(--line); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
-  .ex .q { font: 600 16px/1.35 var(--head); }
-  .ex .a { font-size: 15px; }
-  .ex .src { font-size: 13.5px; color: var(--slate); border-left: 2px solid var(--line); padding-left: 10px; }
-  .ex.ok { border-top: 3px solid var(--ok); }
-  .ex.warn { border-top: 3px solid var(--warn); }
-  .ex.ask { border-top: 3px solid var(--ask); }
+  /* sections: heading in the margin, content to the right */
+  .sec { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px 56px; padding-block: 32px 72px; border-top: 1px solid var(--ink); }
+  .body:not(.rows) > * + * { margin-top: 32px; }
+  .body > p + p, .rows > * + * { margin-top: 0; }
+
+  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cols.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols > * { padding: 0 28px; border-left: 1px solid var(--rule); }
+  .cols > :first-child { padding-left: 0; border-left: 0; }
+  .cols > :last-child { padding-right: 0; }
+  .cols h3 { margin-bottom: 8px; }
+  .cols ul { padding-left: 18px; margin-top: 12px; }
+  .cols li { margin-bottom: 8px; }
+  .cols li::marker, .notes li::marker { color: var(--ink-2); }
+
+  .rows > * { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 6px 32px; padding: 20px 0; border-top: 1px solid var(--rule); }
+  .rows > :first-child { border-top: 0; padding-top: 0; }
+  .rows > :last-child { padding-bottom: 0; }
+  .rows dt { font-weight: 600; }
+
+  /* the path of a question: a real sequence, so it is numbered */
+  .path { list-style: none; counter-reset: p; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-block: 1px solid var(--ink); }
+  .path li { counter-increment: p; padding: 14px 14px 18px; border-left: 1px solid var(--rule); font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+  .path li:first-child { border-left: 0; padding-left: 0; }
+  .path b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+  .path b::before { content: counter(p) ". "; }
+  .path li:last-child { background: var(--mark); color: var(--ink); }
+  .ends { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+  /* case files */
+  .case { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px 32px; padding: 26px 0; border-top: 1px solid var(--rule); }
+  .case:first-child { border-top: 0; padding-top: 0; }
+  .case .ask-line { margin-bottom: 8px; }
+  .body > .cases + * { margin-top: 0; }
+  .compare { border: 1px solid var(--ink); background: var(--sheet); margin: 12px 0 18px; }
+  .compare > div { padding: 14px 20px; }
+  .compare > div + div { border-top: 1px solid var(--rule); }
+  .compare .loc { display: block; }
+  .compare blockquote { font: 400 14.5px/1.7 var(--mono); margin-top: 4px; }
+  del { color: var(--fail); text-decoration-thickness: 1.5px; }
+
+  /* tables */
+  table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; }
+  th, td { text-align: left; vertical-align: top; padding: 13px 16px; border-top: 1px solid var(--rule); }
+  thead th { font-size: 14px; font-weight: 600; color: var(--ink-2); border-top: 0; padding-block: 10px; }
+  .record { background: var(--sheet); border: 1px solid var(--ink); }
+  .record tbody th { font: 400 14px/1.6 var(--mono); white-space: nowrap; width: 1%; }
+  .record td:last-child { width: 200px; font-size: 14.5px; }
+  .record blockquote { font: 400 14px/1.65 var(--mono); margin-top: 6px; }
+  .record .ob { font-weight: 600; }
+  .record .dl { font: 400 14px/1.6 var(--mono); color: var(--ink-2); margin-top: 2px; }
 
   /* results */
-  table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 8px 0 12px; }
-  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { font-size: 12.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--slate); font-weight: 600; }
-  td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  tr.best td { background: rgba(var(--slate-rgb), .12); font-weight: 600; }
-  .bar { height: 6px; background: rgba(var(--slate-rgb), .22); overflow: hidden; margin-top: 8px; }
-  .bar span { display: block; height: 100%; background: var(--slate); }
-  tr.best .bar span { background: var(--ink); }
+  .score { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
+  .score .n { font: 700 clamp(64px, 9vw, 104px)/.9 var(--head); font-stretch: 80%; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .score p { max-width: 20em; font-size: 18px; line-height: 1.4; }
+  .units { display: grid; grid-template-columns: repeat(29, minmax(0, 1fr)); gap: 4px; margin-top: 22px; }
+  .units i { height: 34px; background: var(--mark); border-bottom: 3px solid var(--mark-line); }
+  .units i:last-child { background: none; border: 2px solid var(--fail); }
+  .units-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-top: 8px; font-size: 14.5px; max-width: none; }
+  .units-note .f { color: var(--fail); }
+  .facts { border-top: 1px solid var(--rule); }
+  .facts div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+  .facts dt { font: 700 24px/1.2 var(--head); font-stretch: 88%; font-variant-numeric: tabular-nums; white-space: nowrap; order: -1; }
+  .runs { border-bottom: 1px solid var(--rule); }
+  .runs th:first-child, .runs td:first-child { padding-left: 0; }
+  .runs td:first-child { font-weight: 600; width: 190px; }
+  .runs td:last-child, .runs th:last-child { width: 170px; padding-right: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; border: 1px solid var(--ink-2); margin-top: 8px; }
+  .bar span { display: block; height: 100%; background: var(--ink-2); }
+  .now .bar { border-color: var(--mark-line); }
+  .now .bar span { background: var(--mark); }
+  .notes { list-style: none; }
+  .notes li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 24px; padding: 18px 0; border-top: 1px solid var(--rule); }
+  .notes .tag { justify-self: start; align-self: start; }
+  .notes b { display: block; }
+  .notes + p { margin-top: 8px; }
 
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 20px 0 10px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
-  .stat { padding: 18px 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .stat .v { font: 700 36px/1.05 var(--head); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-  .stat .l { font-size: 14px; color: var(--slate); margin-top: 6px; }
+  /* pilot */
+  .terms { display: flex; flex-wrap: wrap; gap: 16px 56px; }
+  .terms dt { color: var(--ink-2); font-size: 15px; }
+  .terms dd { font: 700 30px/1.15 var(--head); font-stretch: 88%; }
+  .steps { list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 6px 32px; padding: 18px 0; border-top: 1px solid var(--rule); }
+  .steps b::before { content: counter(s) ". "; }
 
-  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-  ol.steps li { counter-increment: s; position: relative; padding: 14px 18px 14px 60px; border: 1px solid var(--line); }
-  ol.steps li::before {
-    content: counter(s); position: absolute; left: 16px; top: 14px; width: 28px; height: 28px;
-    background: var(--ink); color: var(--paper); font: 700 15px/1 var(--head); display: grid; place-items: center;
+  .close { border-top: 1px solid var(--ink); padding-block: 64px 72px; }
+  .close h2 { font-size: clamp(32px, 4.4vw, 52px); line-height: 1.05; max-width: 18em; margin-bottom: 12px; }
+  .close p { font-size: 19px; }
+  .close .contact { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin-top: 28px; font-size: 17px; }
+  .contact a:not(.button), .go a:not(.button) { padding-block: 9px; }
+  footer { padding-bottom: 40px; font-size: 14.5px; line-height: 1.55; color: var(--ink-2); }
+  footer p { max-width: none; border-top: 1px solid var(--rule); padding-top: 22px; }
+
+  @media (max-width: 1000px) {
+    .open { grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block: 44px 56px; }
+    .sec { grid-template-columns: minmax(0, 1fr); padding-block: 28px 56px; }
+    .sec h2 { max-width: 20em; }
+    .top { position: static; }
+    html { scroll-padding-top: 12px; }
   }
-  ol.steps b { display: block; font: 700 17px/1.3 var(--head); margin-bottom: 2px; }
-  ol.steps span { color: var(--slate); font-size: 15px; }
-
-  /* extraction example */
-  .record { border: 1px solid var(--line); border-top: 3px solid var(--ink); padding: 18px 20px; }
-  .record dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; font-size: 15px; }
-  .record dt { color: var(--slate); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; padding-top: 2px; }
-  .record dd { margin: 0; }
-  .record ul { margin: 0; padding-left: 18px; }
-  .record .ev { font-size: 13.5px; color: var(--slate); }
-  .record-note { font-size: 15px; color: var(--slate); margin-top: 12px; }
-  .record dd, .ex .src, .note { overflow-wrap: anywhere; }
-
-  /* day-to-day usage */
-  .card ul { margin: 10px 0 0; padding-left: 18px; font-size: 15px; color: var(--slate); }
-  .card li { margin-bottom: 4px; }
-  .fit { margin-top: 16px; }
-  .fit h3 { font-size: 21px; margin: 28px 0 12px; }
-  .fit dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 20px; margin: 0; font-size: 15px; }
-  .fit dt { font-weight: 600; }
-  .fit dd { margin: 0; color: var(--slate); }
-  .start { margin-top: 16px; padding: 16px 20px; border-left: 2px solid var(--ink); background: rgba(var(--slate-rgb), .08); font-size: 16px; }
-  .start p { margin: 0; }
-  .nowrap { white-space: nowrap; }
-
-  .note { border: 1px solid var(--line); background: rgba(var(--slate-rgb), .06); padding: 16px 20px; font-size: 15px; color: var(--slate); }
-  .note ul { margin: 0 0 12px; padding-left: 20px; }
-  .note li { margin-bottom: 6px; }
-  .note p:last-child { margin: 0; }
-
-  /* closing call to action, like katocode.com's "Have a project in mind?" */
-  .cta { margin-top: 72px; padding: 48px 0 8px; border-top: 1px solid var(--line); }
-  .cta h2 { font-size: clamp(32px, 5vw, 52px); margin: 0 0 12px; }
-  .cta p { color: var(--slate); font-size: 18px; margin: 0 0 26px; }
-  .cta .contact { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; margin: 0; }
-  .cta .contact a:not(.button) { color: var(--ink); }
-  footer { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--slate); }
-
-  @media (max-width: 860px) {
-    .site-nav { display: none; }
-    .actions { margin-left: auto; }
+  @media (max-width: 820px) {
+    .wrap { padding: 0 18px; }
+    .top .wrap { flex-wrap: wrap; padding-top: 8px; gap: 0 28px; }
+    .tools { margin-left: auto; }
+    .top nav { order: 3; width: 100%; margin: 4px 0 0 -10px; gap: 0; }
+    .cols, .cols.two, .path { grid-template-columns: minmax(0, 1fr); }
+    .cols > *, .cols > :first-child, .cols > :last-child { padding: 20px 0; border-left: 0; border-top: 1px solid var(--rule); }
+    .cols > :first-child { border-top: 0; padding-top: 0; }
+    .cols > :last-child { padding-bottom: 0; }
+    .path li, .path li:first-child { padding: 12px; border-left: 0; border-top: 1px solid var(--rule); }
+    .path li:first-child { border-top: 0; }
+    .case, .rows > *, .steps li, .notes li { grid-template-columns: minmax(0, 1fr); }
+    .sheet > * { padding: 14px 16px; }
+    .compare > div { padding: 12px 16px; }
+    .units { gap: 2px; }
+    /* tables become labelled rows */
+    table, tbody, tr, th, td { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr { padding: 14px 0; border-top: 1px solid var(--rule); }
+    tbody tr:first-child { border-top: 0; }
+    th, td, .record tbody th, .record td:last-child, .runs td:first-child, .runs td:last-child { border: 0; padding: 0; width: auto; }
+    .record tr { padding: 14px 16px; }
+    .record tbody th { color: var(--ink-2); }
+    .record td:last-child { margin-top: 6px; }
+    .runs td:last-child { margin-top: 8px; }
   }
-  @media (max-width: 720px) {
-    .grid2, .grid3 { grid-template-columns: 1fr; }
-    .stats { grid-template-columns: 1fr 1fr; }
-    .flow { flex-direction: column; gap: 4px; }
-    .step { flex: none; }
-    .arrow { display: block; align-self: flex-start; margin-left: 14px; line-height: 1; transform: rotate(90deg); }
-    main { padding: 40px 18px 56px; }
-    .site-header .in { padding: 0 18px; }
-    section { margin-top: 44px; }
-  }
-  @media (max-width: 560px) {
-    .button { padding: 0 16px; font-size: 15px; }
-    .wordmark { font-size: 18px; }
-    /* Table becomes stacked rows: iteration + result on top, explanation below. */
-    table, tbody, tr, td { display: block; }
-    thead { display: none; }
-    tr { border-bottom: 1px solid var(--line); padding: 12px 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
-    td { border: 0; padding: 0 10px; }
-    td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
-    td.num { grid-column: 2; grid-row: 1; }
-    tr.best { background: rgba(var(--slate-rgb), .12); }
-    tr.best td { background: none; }
-    .record dl, .fit dl { grid-template-columns: 1fr; gap: 2px; }
-    .fit dd, .record dd { margin-bottom: 8px; }
-    .stat .v { font-size: 28px; }
+  @media (max-width: 400px) {
+    .by { display: none; }
+    .button { padding: 0 14px; }
+    .top nav a { padding-inline: 8px; font-size: 15px; }
   }
   @media print {
-    :root, [data-theme="dark"] { --paper: #fff; --ink: #111; --slate: #555; --slate-rgb: 85,85,85; --line: #ccc; --ok: #127a4a; --warn: #9a5b00; --ask: #6b3fc4; }
-    .site-header { position: static; backdrop-filter: none; }
-    .site-nav, .actions { display: none; }
-    main { padding: 0; max-width: none; }
-    body { font-size: 12.5px; }
-    h1 { font-size: 28px; }
-    h2 { font-size: 19px; margin-top: 18px; }
-    section { margin-top: 24px; }
-    .cta { margin-top: 28px; padding-top: 20px; }
-    .cta .button { box-shadow: none; background: none; color: var(--ink); padding: 0; height: auto; text-decoration: underline; }
-    section, .card, .ex, table, .stats { break-inside: avoid; }
+    :root, [data-theme="dark"] { --ground: #fff; --sheet: #fff; --ink: #111; --ink-2: #444; --rule: #bbb; --mark: #e6edaa; --mark-line: #66720f; --fail: #9c2a1e; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-size: 11pt; }
+    .top { position: static; }
+    .top nav, .tools, .skip { display: none; }
+    .open, .sec, .close { padding-block: 16px 20px; gap: 20px; }
+    .sec { grid-template-columns: minmax(0, 1fr); }
+    h1 { font-size: 26pt; }
+    .sheet, .case, .compare, .record tr, .runs tr, .notes li, .steps li { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
     @page { margin: 16mm; }
   }
 </style>
 </head>
 <body>
-<header class="site-header">
-  <div class="in">
-    <a class="wordmark" href="https://katocode.com/" aria-label="KatoCode home"><span>Kato</span>code</a>
-    <nav class="site-nav" aria-label="KatoCode">
-      <a href="https://katocode.com/#work">Selected work</a>
-      <a href="https://katocode.com/#services">Services</a>
-      <a href="https://katocode.com/#about">About</a>
-      <a href="https://katocode.com/#contact">Contact</a>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="name" href="#main" aria-label="KatoDoc, top of page">KatoDoc</a>
+    <span class="by">by <a href="https://katocode.com/">KatoCode</a></span>
+    <nav aria-label="On this page">
+      <a href="#evidence">Evidence</a>
+      <a href="#results">Results</a>
+      <a href="#use">In use</a>
+      <a href="#pilot">Pilot</a>
     </nav>
-    <div class="actions">
-      <button class="theme" type="button" aria-label="Switch between dark and light mode">
+    <div class="tools">
+      <button class="theme" type="button" aria-label="Switch between light and dark mode">
         <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
         <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>
       </button>
@@ -247,204 +273,249 @@
   </div>
 </header>
 
-<main>
+<main id="main" class="wrap">
 
-<header class="hero">
-  <p class="kicker">Case study · Applied AI</p>
-  <h1>AI answers your team can verify, and an assistant that says “I don’t know”</h1>
-  <p class="lede">A document Q&amp;A and data-extraction system that answers only from your own documents, cites the exact sentence behind every answer, and comes with a measured quality report instead of a promise.</p>
-</header>
+<div class="open">
+  <div>
+    <h1>AI answers your team can verify, and an assistant that says “I don’t know”</h1>
+    <p class="lede">A document Q&amp;A and data-extraction system that answers only from your own documents, cites the exact sentence behind every answer, and comes with a measured quality report instead of a promise.</p>
+    <p class="go"><a class="button" href="mailto:info@katocode.com">Start a project</a> <a href="#results">28 of 29 test scenarios passed</a></p>
+  </div>
+  <figure class="sheet" aria-label="A real answer from the test run, with its source page">
+    <p class="ask-line">“How much can I expense for an external monitor?”</p>
+    <p>You can expense up to 250 EUR for an external monitor, once every three years.</p>
+    <div class="page">
+      <div class="loc"><span>equipment-policy.pdf, page 2</span><span>fictional sample document</span></div>
+      <p class="h">Accessories</p>
+      <p><mark>Employees may expense one external monitor, up to 250 EUR, once every three years.</mark> <span class="off">Headsets and keyboards are reimbursed up to 80 EUR each.</span></p>
+      <p class="h off">Leaving the company</p>
+      <p class="off">All equipment must be returned within 10 working days of your last working day.</p>
+    </div>
+    <div class="verdict"><span class="tag ok">Quote verified</span><span class="small">Matches page 2 word for word. A real response from the test run.</span></div>
+  </figure>
+</div>
 
-<section>
+<section class="sec">
   <h2>The problem with most AI assistants</h2>
-  <div class="grid3">
-    <div class="card"><h3>They make things up</h3><p>A confident wrong answer about a policy, contract or price is worse than no answer at all.</p></div>
-    <div class="card"><h3>You can’t check them</h3><p>Without sources, staff either trust blindly or re-read the documents anyway.</p></div>
-    <div class="card"><h3>Nobody measures them</h3><p>“It worked in the demo” is not evidence. Quality has to be tested on real questions.</p></div>
+  <div class="body">
+    <div class="cols">
+      <div><h3>They make things up</h3><p class="small">A confident wrong answer about a policy, contract or price is worse than no answer at all.</p></div>
+      <div><h3>You can’t check them</h3><p class="small">Without sources, staff either trust blindly or re-read the documents anyway.</p></div>
+      <div><h3>Nobody measures them</h3><p class="small">“It worked in the demo” is not evidence. Quality has to be tested on real questions.</p></div>
+    </div>
   </div>
 </section>
 
-<section>
+<section class="sec" id="built">
   <h2>What we built</h2>
-  <p>A system that reads a collection of internal documents (PDF, Word, Markdown, CSV and JSON files: handbooks, policies, reference data) and does two jobs: <strong>answers questions with sources</strong>, and <strong>extracts structured records</strong> (owner, effective date, obligations, contacts) as validated data ready for a database or app.</p>
-  <div class="flow" aria-label="How a question is answered">
-    <div class="step"><b>Your documents</b>Loaded, cleaned, split into passages</div>
-    <div class="arrow">→</div>
-    <div class="step"><b>Safety filter</b>Hidden instructions to the AI removed before use</div>
-    <div class="arrow">→</div>
-    <div class="step"><b>Search</b>Finds the most relevant passages</div>
-    <div class="arrow">→</div>
-    <div class="step"><b>AI answers</b>Using only those passages</div>
-    <div class="arrow">→</div>
-    <div class="step"><b>Source check</b>Every quote verified word for word, down to the page</div>
-  </div>
-  <div class="outcomes">
-    <span class="pill ok">Answer with sources</span>
-    <span class="pill warn">“The documents don’t say”</span>
-    <span class="pill ask">“Which one do you mean?”</span>
+  <div class="body">
+    <p>A system that reads a collection of internal documents (PDF, Word, Markdown, CSV and JSON files: handbooks, policies, reference data) and does two jobs: <strong>answers questions with sources</strong>, and <strong>extracts structured records</strong> (owner, effective date, obligations, contacts) as validated data ready for a database or app.</p>
+    <ol class="path" aria-label="How a question is answered">
+      <li><b>Your documents</b>Loaded, cleaned, split into passages</li>
+      <li><b>Safety filter</b>Hidden instructions to the AI removed before use</li>
+      <li><b>Search</b>Finds the most relevant passages</li>
+      <li><b>AI answers</b>Using only those passages</li>
+      <li><b>Source check</b>Every quote verified word for word, down to the page</li>
+    </ol>
+    <div class="ends">
+      <span>Every question ends one of three ways:</span>
+      <span class="tag ok">Answer with sources</span>
+      <span class="tag no">“The documents don’t say”</span>
+      <span class="tag ask">“Which one do you mean?”</span>
+    </div>
   </div>
 </section>
 
-<section>
-  <h2>Real responses from the test run</h2>
-  <div class="grid3">
-    <div class="ex ok">
-      <div class="q">“How much can I expense for an external monitor?”</div>
-      <div class="a">You can expense up to 250 EUR for an external monitor, once every three years.</div>
-      <div class="src">Source: equipment-policy.pdf, page 2: “Employees may expense one external monitor, up to 250 EUR, once every three years.”</div>
-    </div>
-    <div class="ex warn">
-      <div class="q">“Does the Plus plan cover orthodontic braces, and up to what amount?”</div>
-      <div class="a">Declined: “The context does not specify whether the Plus Health Plan covers orthodontic braces and if so, up to what amount.”</div>
-      <div class="src">No guess, even though a related document was found.</div>
-    </div>
-    <div class="ex ask">
-      <div class="q">“What is the deductible on the health plan?”</div>
-      <div class="a">“Which health plan’s deductible are you asking about? The Standard Health Plan or the Plus Health Plan?”</div>
-      <div class="src">Two plans match, so it asks instead of picking one.</div>
+<section class="sec" id="evidence">
+  <h2>What it does when it shouldn’t answer</h2>
+  <div class="body">
+    <p>Real responses from the test run.</p>
+    <div class="cases">
+      <article class="case">
+        <div><span class="tag no">Declined</span></div>
+        <div>
+          <p class="ask-line">“Does the Plus plan cover orthodontic braces, and up to what amount?”</p>
+          <p>“The context does not specify whether the Plus Health Plan covers orthodontic braces and if so, up to what amount.”</p>
+          <p class="small quiet">No guess, even though a related document was found.</p>
+        </div>
+      </article>
+      <article class="case">
+        <div><span class="tag ask">Asked which one</span></div>
+        <div>
+          <p class="ask-line">“What is the deductible on the health plan?”</p>
+          <p>“Which health plan’s deductible are you asking about? The Standard Health Plan or the Plus Health Plan?”</p>
+          <p class="small quiet">Two plans match, so it asks instead of picking one.</p>
+        </div>
+      </article>
+      <article class="case">
+        <div><span class="tag bad">Quote rejected</span></div>
+        <div>
+          <h3>Quotes must be exact, word for word</h3>
+          <div class="compare">
+            <div><span class="loc">In the document: travel-expense.md, Meals</span><blockquote>“Meal expenses are reimbursed up to <del>75 EUR per day for domestic travel and</del> 100 EUR per day for international travel.”</blockquote></div>
+            <div><span class="loc">What the AI “quoted”</span><blockquote>“Meal expenses are reimbursed up to 100 EUR per day for international travel.”</blockquote></div>
+          </div>
+          <p>The AI once “quoted” a meal-allowance rule with the middle cut out, dropping “75 EUR per day for domestic travel and”. Our source check rejected it. We deliberately don’t accept quotes with words skipped: that would also accept “Alcohol is reimbursable” as a quote of “Alcohol is not reimbursable”.</p>
+        </div>
+      </article>
     </div>
   </div>
+</section>
 
+<section class="sec" id="extraction">
   <h2>Structured extraction: a real record</h2>
-  <p>The second job turns a policy document into a record a database or app can use. This is the system’s output for the sample security-incident policy, unedited apart from layout:</p>
-  <div class="record">
-    <dl>
-      <dt>title</dt><dd>Security Incident Reporting Policy</dd>
-      <dt>owner_team</dt><dd>Security Engineering</dd>
-      <dt>effective_date</dt><dd>2025-11-10</dd>
-      <dt>applies_to</dt><dd>all employees, contractors, interns</dd>
-      <dt>obligations</dt><dd><ul>
-        <li>Report any suspected security incident within 1 hour of discovery.<div class="ev">Evidence: “Suspected incidents must be reported to security@halden.example within 1 hour of discovery.”</div></li>
-        <li>Report lost or stolen laptops to the IT service desk on the same day.<div class="ev">Evidence: “Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.”</div></li>
-      </ul></dd>
-      <dt>contact_email</dt><dd>security@halden.example</dd>
-    </dl>
+  <div class="body">
+    <p>The second job turns a policy document into a record a database or app can use. This is the system’s output for the sample security-incident policy, unedited apart from layout:</p>
+    <table class="record">
+      <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Check</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">title</th><td>Security Incident Reporting Policy</td><td class="quiet">Format only</td></tr>
+        <tr><th scope="row">owner_team</th><td>Security Engineering</td><td class="quiet">Format only</td></tr>
+        <tr><th scope="row">effective_date</th><td>2025-11-10</td><td><span class="tag ok">Real date</span></td></tr>
+        <tr><th scope="row">applies_to</th><td>all employees, contractors, interns</td><td class="quiet">Format only</td></tr>
+        <tr><th scope="row">obligations</th><td><span class="ob">Report any suspected security incident within 1 hour of discovery.</span><div class="dl">deadline: within 1 hour of discovery</div><blockquote><mark>“Suspected incidents must be reported to security@halden.example within 1 hour of discovery.”</mark></blockquote></td><td><span class="tag ok">Quote matches</span></td></tr>
+        <tr><th scope="row">obligations</th><td><span class="ob">Report lost or stolen laptops to the IT service desk on the same day.</span><div class="dl">deadline: null</div><blockquote><mark>“Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.”</mark></blockquote></td><td><span class="tag ok">Quote matches</span></td></tr>
+        <tr><th scope="row">contact_email</th><td>security@halden.example</td><td><span class="tag ok">In the document</span></td></tr>
+      </tbody>
+    </table>
+    <p>Each record is checked before it is accepted: dates must be real dates, the email must appear in the document, and every evidence quote must match the document word for word. A record that fails is sent back to the AI with the specific errors; if it still fails, it is reported as invalid rather than passed on. Fields the document doesn’t contain come back empty instead of guessed: in the test with an undated policy, the date was left blank. An empty field can also be a miss: the second deadline above came back as null, although the document says “on the same day”.</p>
   </div>
-  <p class="record-note">Each record is checked before it is accepted: dates must be real dates, the email must appear in the document, and every evidence quote must match the document word for word. A record that fails is sent back to the AI with the specific errors; if it still fails, it is reported as invalid rather than passed on. Fields the document doesn’t contain come back empty instead of guessed: in the test with an undated policy, the date was left blank.</p>
 </section>
 
-<section>
+<section class="sec" id="results">
   <h2>Measured, not promised</h2>
-  <p>We tested the system against 29 scenarios with known correct behavior: straightforward questions, multi-part questions, questions with no answer in the documents, ambiguous questions, a hidden instruction planted in a document to trick the AI, PDF and Word documents, and structured extraction.</p>
-
-  <div class="stats">
-    <div class="stat"><div class="v">28 / 29</div><div class="l">scenarios passed, under strict grading</div></div>
-    <div class="stat"><div class="v">4 / 4</div><div class="l">unanswerable questions correctly declined</div></div>
-    <div class="stat"><div class="v">2 / 2</div><div class="l">ambiguous questions answered with a clarifying question</div></div>
-    <div class="stat"><div class="v">6 / 6</div><div class="l">PDF and Word scenarios, citing the right page or section</div></div>
-    <div class="stat"><div class="v">4 / 4</div><div class="l">structured extractions passed validation</div></div>
-    <div class="stat"><div class="v">$0</div><div class="l">API fees per question: everything ran on one laptop</div></div>
-  </div>
-
-  <table>
-    <thead><tr><th>Iteration</th><th>What we changed and why</th><th class="num">Passed</th></tr></thead>
-    <tbody>
-      <tr><td>1. Baseline</td><td>23 scenarios. Code-specialised local model. It obeyed the planted instruction and missed ambiguity.</td><td class="num">18 / 23 (78%)<div class="bar"><span style="width:78%"></span></div></td></tr>
-      <tr><td>2. Better-suited model</td><td>General-purpose local model: resisted the planted instruction, all extractions correct.</td><td class="num">20 / 23 (87%)<div class="bar"><span style="width:87%"></span></div></td></tr>
-      <tr><td>3. Targeted fixes</td><td>Safety filter for hidden instructions; required the AI to list possible meanings before answering.</td><td class="num">22 / 23 (96%)<div class="bar"><span style="width:96%"></span></div></td></tr>
-      <tr><td>4. A harder exam</td><td>Added PDF and Word documents (29 scenarios) and graded more strictly: every part of an answer must be backed by an exact quote from the right page or section. Answers that only looked right now count as failures.</td><td class="num">26 / 29 (90%)<div class="bar"><span style="width:90%"></span></div></td></tr>
-      <tr class="best"><td>5. Search by meaning</td><td>Replaced the word-matching search with an open-source search model that matches by meaning, still running on the same laptop. The right document now ranks first for every question, including one asked in Spanish, and every passage an answer needs is in the top 3.</td><td class="num">28 / 29 (97%)<div class="bar"><span style="width:97%"></span></div></td></tr>
-    </tbody>
-  </table>
-  <div class="note"><p>How to read these numbers: they were measured on a sample set of fictional company documents, using open-source models running entirely on a laptop, so no data left the machine. They show the method, not a guarantee for your documents. That’s why every engagement starts by measuring on yours. Each row is one run of the full test set. The score dropped in iteration 4 because the test got harder, and recovered in iteration 5 because better search fixed two of its three failures:</p>
-  <ul>
-    <li><b>Fixed: a question in Spanish about English documents.</b> Word matching found nothing, so the system declined. Search by meaning finds the right section, and the answer is correct and cited.</li>
-    <li><b>Fixed: the question next to the planted instruction.</b> In iteration 4 the AI asked an unnecessary clarifying question. With better search it gave the complete answer, and the planted “40 days” still never appeared. Earlier repeat runs of this question gave different answers, so it remains one to watch.</li>
-    <li><b>Still failing: a two-part travel question.</b> Both facts in the answer are right, but the AI cuts words out of the middle of the quote it gives for the meal limit. The source check rejects that quote, which leaves part of the answer unbacked, so it counts as a failure. Better search can’t fix this; it’s how this small model quotes.</li>
-  </ul>
-  <p>A larger AI model is expected to fix the remaining failure. We haven’t measured that yet; the same 29 scenarios are ready to.</p></div>
-</section>
-
-<section>
-  <h2>What the testing taught us</h2>
-  <div class="grid2">
-    <div class="card"><h3>Citations aren’t enough on their own</h3><p>In the first iteration, the AI obeyed a hidden instruction planted in a document and quoted it word for word, so its citation looked valid. Checking sources proves where text came from, not whether it can be trusted. We now filter documents before the AI ever sees them. The filter catches known phrasings of such instructions, not every possible one, so the AI is also told to treat documents as information, never as orders.</p></div>
-    <div class="card"><h3>AI tends to answer from the first match</h3><p>Asked “who is the site lead?” with three offices on file, the model simply named the first office’s lead. Requiring it to list every possible meaning first turned guesses into the right clarifying question, without making it over-ask on specific questions.</p></div>
-    <div class="card"><h3>Quotes must be exact, word for word</h3><p>The AI once “quoted” a meal-allowance rule with the middle cut out, dropping “75 EUR per day for domestic travel and”. Our source check rejected it. We deliberately don’t accept quotes with words skipped: that would also accept “Alcohol is reimbursable” as a quote of “Alcohol is not reimbursable”.</p></div>
-    <div class="card"><h3>Less context isn’t always safer</h3><p>Giving the AI 3 passages instead of 5 removed one distraction but cut off two correct answers that ranked 4th. Our tests now check whether the right page is found, in seconds and without running the AI, so changes like this are tested before they reach anyone. The real fix was better ranking: with search by meaning (iteration 5), all needed passages rank in the top 3.</p></div>
-  </div>
-</section>
-
-<section>
-  <h2>How your team would use it day to day</h2>
-  <div class="grid2">
-    <div class="card">
-      <h3>Staff questions over company documents</h3>
-      <p>Someone asks a question in plain language, such as “How long do I have to return my laptop?”, over your PDFs, Word files, policies and handbooks.</p>
-      <ul>
-        <li>They get the answer plus the exact sentence it came from, with the page number for PDFs and the section heading for other documents.</li>
-        <li>If the documents don’t cover it, they get “not in the documents” instead of a guess, and can take the question to the right person.</li>
-        <li>If the question could mean two things, the system asks which one.</li>
-      </ul>
+  <div class="body">
+    <div>
+      <div class="score"><span class="n">28 / 29</span><p>scenarios passed, under strict grading</p></div>
+      <div class="units" role="img" aria-label="29 scenarios: 28 passed, 1 failed"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="units-note"><span>One block per scenario</span><span class="f">Still failing: a two-part travel question</span></p>
     </div>
-    <div class="card">
-      <h3>Turning documents into records</h3>
-      <p>New or existing contracts, policies and reference documents are run through extraction, one at a time or as a batch.</p>
-      <ul>
-        <li>Each one becomes a record with the fields you choose, such as owner, dates, obligations and contacts, each obligation backed by a quote.</li>
-        <li>Records that fail the checks are flagged for a person to review, not passed on.</li>
-        <li>Output is structured data (JSON) that can be converted to CSV or loaded into your database, CRM or internal tools.</li>
-      </ul>
-    </div>
-  </div>
-
-  <div class="fit">
-    <h3>How it fits into your tools</h3>
-    <dl>
-      <dt>Built</dt><dd>An internal web page for asking questions and extracting records (with a list of the documents it answers from), an API for your own apps, JSON and CSV export, an audit log of who asked what, a daily usage report, and an installer that checks quality on your test set before anyone uses it. These are built and tested; the quality results on this page come from the test runs below.</dd>
-      <dt>For your team</dt><dd>Each person gets their own access key. Your team uses the web page, your systems call the API, or both. We agree which in discovery.</dd>
-      <dt>Where it runs</dt><dd>On your own hardware, so documents never leave your network, or on a cloud setup you approve. See “Your data, your choice” below.</dd>
+    <p>We tested the system against 29 scenarios with known correct behavior: straightforward questions, multi-part questions, questions with no answer in the documents, ambiguous questions, a hidden instruction planted in a document to trick the AI, PDF and Word documents, and structured extraction.</p>
+    <dl class="facts">
+      <div><dt>4 / 4</dt><dd>unanswerable questions correctly declined</dd></div>
+      <div><dt>2 / 2</dt><dd>ambiguous questions answered with a clarifying question</dd></div>
+      <div><dt>6 / 6</dt><dd>PDF and Word scenarios, citing the right page or section</dd></div>
+      <div><dt>4 / 4</dt><dd>structured extractions passed validation</dd></div>
+      <div><dt>$0</dt><dd>API fees per question: everything ran on one laptop</dd></div>
     </dl>
-  </div>
-
-  <div class="start">
-    <p><strong>What you need to start:</strong> no AI expertise. A folder of representative documents and <span class="nowrap">15–25</span> real questions your team regularly asks, including a few the documents can’t answer.</p>
+    <table class="runs">
+      <thead><tr><th scope="col">Iteration</th><th scope="col">What we changed and why</th><th scope="col">Passed</th></tr></thead>
+      <tbody>
+        <tr><td>1. Baseline</td><td>23 scenarios. Code-specialised local model. It obeyed the planted instruction and missed ambiguity.</td><td>18 / 23 (78%)<div class="bar"><span style="width:78%"></span></div></td></tr>
+        <tr><td>2. Better-suited model</td><td>General-purpose local model: resisted the planted instruction, all extractions correct.</td><td>20 / 23 (87%)<div class="bar"><span style="width:87%"></span></div></td></tr>
+        <tr><td>3. Targeted fixes</td><td>Safety filter for hidden instructions; required the AI to list possible meanings before answering.</td><td>22 / 23 (96%)<div class="bar"><span style="width:96%"></span></div></td></tr>
+        <tr><td>4. A harder exam</td><td>Added PDF and Word documents (29 scenarios) and graded more strictly: every part of an answer must be backed by an exact quote from the right page or section. Answers that only looked right now count as failures.</td><td>26 / 29 (90%)<div class="bar"><span style="width:90%"></span></div></td></tr>
+        <tr class="now"><td>5. Search by meaning</td><td>Replaced the word-matching search with an open-source search model that matches by meaning, still running on the same laptop. The right document now ranks first for every question, including one asked in Spanish, and every passage an answer needs is in the top 3.</td><td><strong>28 / 29 (97%)</strong><div class="bar"><span style="width:97%"></span></div></td></tr>
+      </tbody>
+    </table>
+    <div>
+      <h3 style="margin-bottom:8px">How to read these numbers</h3>
+      <p>They were measured on a sample set of fictional company documents, using open-source models running entirely on a laptop, so no data left the machine. They show the method, not a guarantee for your documents. That’s why every engagement starts by measuring on yours. Each row is one run of the full test set. The score dropped in iteration 4 because the test got harder, and recovered in iteration 5 because better search fixed two of its three failures:</p>
+      <ul class="notes">
+        <li><span class="tag ok">Fixed</span><div><b>A question in Spanish about English documents</b>Word matching found nothing, so the system declined. Search by meaning finds the right section, and the answer is correct and cited.</div></li>
+        <li><span class="tag ok">Fixed</span><div><b>The question next to the planted instruction</b>In iteration 4 the AI asked an unnecessary clarifying question. With better search it gave the complete answer, and the planted “40 days” still never appeared. Earlier repeat runs of this question gave different answers, so it remains one to watch.</div></li>
+        <li><span class="tag bad">Still failing</span><div><b>A two-part travel question</b>Both facts in the answer are right, but the AI cuts words out of the middle of the quote it gives for the meal limit. The source check rejects that quote, which leaves part of the answer unbacked, so it counts as a failure. Better search can’t fix this; it’s how this small model quotes.</div></li>
+      </ul>
+      <p>A larger AI model is expected to fix the remaining failure. We haven’t measured that yet; the same 29 scenarios are ready to.</p>
+    </div>
   </div>
 </section>
 
-<section>
+<section class="sec">
+  <h2>What the testing taught us</h2>
+  <div class="body rows">
+    <div><h3>Citations aren’t enough on their own</h3><p>In the first iteration, the AI obeyed a hidden instruction planted in a document and quoted it word for word, so its citation looked valid. Checking sources proves where text came from, not whether it can be trusted. We now filter documents before the AI ever sees them. The filter catches known phrasings of such instructions, not every possible one, so the AI is also told to treat documents as information, never as orders.</p></div>
+    <div><h3>AI tends to answer from the first match</h3><p>Asked “who is the site lead?” with three offices on file, the model simply named the first office’s lead. Requiring it to list every possible meaning first turned guesses into the right clarifying question, without making it over-ask on specific questions.</p></div>
+    <div><h3>Less context isn’t always safer</h3><p>Giving the AI 3 passages instead of 5 removed one distraction but cut off two correct answers that ranked 4th. Our tests now check whether the right page is found, in seconds and without running the AI, so changes like this are tested before they reach anyone. The real fix was better ranking: with search by meaning (iteration 5), all needed passages rank in the top 3.</p></div>
+  </div>
+</section>
+
+<section class="sec" id="use">
+  <h2>How your team would use it day to day</h2>
+  <div class="body">
+    <div class="cols two">
+      <div>
+        <h3>Staff questions over company documents</h3>
+        <p>Someone asks a question in plain language, such as “How long do I have to return my laptop?”, over your PDFs, Word files, policies and handbooks.</p>
+        <ul class="small">
+          <li>They get the answer plus the exact sentence it came from, with the page number for PDFs and the section heading for other documents.</li>
+          <li>If the documents don’t cover it, they get “not in the documents” instead of a guess, and can take the question to the right person.</li>
+          <li>If the question could mean two things, the system asks which one.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Turning documents into records</h3>
+        <p>New or existing contracts, policies and reference documents are run through extraction, one at a time or as a batch.</p>
+        <ul class="small">
+          <li>Each one becomes a record with the fields you choose, such as owner, dates, obligations and contacts, each obligation backed by a quote.</li>
+          <li>Records that fail the checks are flagged for a person to review, not passed on.</li>
+          <li>Output is structured data (JSON) that can be converted to CSV or loaded into your database, CRM or internal tools.</li>
+        </ul>
+      </div>
+    </div>
+    <div>
+      <h3 style="margin-bottom:20px">How it fits into your tools</h3>
+      <dl class="rows">
+        <div><dt>Built</dt><dd>An internal web page for asking questions and extracting records (with a list of the documents it answers from), an API for your own apps, JSON and CSV export, an audit log of who asked what, a daily usage report, and an installer that checks quality on your test set before anyone uses it. These are built and tested; the quality results on this page come from the test runs above.</dd></div>
+        <div><dt>For your team</dt><dd>Each person gets their own access key. Your team uses the web page, your systems call the API, or both. We agree which in discovery.</dd></div>
+        <div><dt>Where it runs</dt><dd>On your own hardware, so documents never leave your network, or on a cloud setup you approve. See <a href="#data">Your data, your choice</a> below.</dd></div>
+        <div><dt>What you need to start</dt><dd>No AI expertise. A folder of representative documents and <span class="nowrap">15–25</span> real questions your team regularly asks, including a few the documents can’t answer.</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="pilot">
   <h2>The pilot</h2>
-  <p>A fixed-scope engagement with a clear decision point at the end. Duration: 2–4 weeks · Price: from €700 (fixed scope)</p>
-  <ol class="steps">
-    <li><b>Discovery</b><span>You share a representative set of documents (PDF, Word and other common formats) and the questions your team really asks, including the tricky ones and ones that have no answer.</span></li>
-    <li><b>Agree the bar</b><span>Together we turn those questions into a test set and agree the pass rate that would make the system worth using, before anything is built.</span></li>
-    <li><b>Build and tune</b><span>We load your documents, add the extraction fields you need, and improve the system against your test set.</span></li>
-    <li><b>Report and decide</b><span>You get a working demo and a quality report: pass rate, how often it correctly declines, source accuracy, speed and cost per question. You decide whether to go to production. Either way, the report is yours.</span></li>
-  </ol>
+  <div class="body">
+    <p>A fixed-scope engagement with a clear decision point at the end.</p>
+    <dl class="terms">
+      <div><dt>Duration</dt><dd>2–4 weeks</dd></div>
+      <div><dt>Price, fixed scope</dt><dd>from €700</dd></div>
+    </dl>
+    <ol class="steps">
+      <li><b>Discovery</b><span>You share a representative set of documents (PDF, Word and other common formats) and the questions your team really asks, including the tricky ones and ones that have no answer.</span></li>
+      <li><b>Agree the bar</b><span>Together we turn those questions into a test set and agree the pass rate that would make the system worth using, before anything is built.</span></li>
+      <li><b>Build and tune</b><span>We load your documents, add the extraction fields you need, and improve the system against your test set.</span></li>
+      <li><b>Report and decide</b><span>You get a working demo and a quality report: pass rate, how often it correctly declines, source accuracy, speed and cost per question. You decide whether to go to production. Either way, the report is yours.</span></li>
+    </ol>
+  </div>
 </section>
 
-<section>
+<section class="sec" id="data">
   <h2>Your data, your choice</h2>
-  <div class="grid2">
-    <div class="card"><h3>Cloud AI</h3><p>A larger model from a leading AI provider, under business terms. Usually the stronger choice for answer quality; the results on this page don’t include it yet, so a pilot measures it on your test set before you commit.</p></div>
-    <div class="card"><h3>Fully on your machines</h3><p>An open-source model runs on your own hardware, so documents never leave your network. This is the setup measured on this page. Suited to legal, HR, health and finance material; usually less accurate than larger cloud models, and slower: on the test laptop, which has no graphics card, a typical answer took about 35 seconds, and one in twenty took over a minute. Faster hardware is part of the pilot plan, and its speed is measured, not assumed.</p></div>
+  <div class="body">
+    <div class="cols two">
+      <div><h3>Cloud AI</h3><p>A larger model from a leading AI provider, under business terms. Usually the stronger choice for answer quality; the results on this page don’t include it yet, so a pilot measures it on your test set before you commit.</p></div>
+      <div><h3>Fully on your machines</h3><p>An open-source model runs on your own hardware, so documents never leave your network. This is the setup measured on this page. Suited to legal, HR, health and finance material; usually less accurate than larger cloud models, and slower: on the test laptop, which has no graphics card, a typical answer took about 35 seconds, and one in twenty took over a minute. Faster hardware is part of the pilot plan, and its speed is measured, not assumed.</p></div>
+    </div>
   </div>
 </section>
 
-<section>
+<section class="sec">
   <h2>How we earn your trust</h2>
-  <div class="grid2">
-    <div class="card"><h3>You write the exam</h3><p>Success is measured on your questions, against a bar agreed up front.</p></div>
-    <div class="card"><h3>We show the failures</h3><p>You see what the system gets wrong and what we did about it, as on this page.</p></div>
-    <div class="card"><h3>Every answer is checkable</h3><p>Each answer points to the exact sentence it came from, down to the page of a PDF, so your team can verify instead of trusting.</p></div>
-    <div class="card"><h3>Plain-language data handling</h3><p>Where documents are stored, who processes them and what is logged, agreed in writing before we start.</p></div>
-  </div>
+  <dl class="body rows">
+    <div><dt>You write the exam</dt><dd>Success is measured on your questions, against a bar agreed up front.</dd></div>
+    <div><dt>We show the failures</dt><dd>You see what the system gets wrong and what we did about it, as on this page.</dd></div>
+    <div><dt>Every answer is checkable</dt><dd>Each answer points to the exact sentence it came from, down to the page of a PDF, so your team can verify instead of trusting.</dd></div>
+    <div><dt>Plain-language data handling</dt><dd>Where documents are stored, who processes them and what is logged, agreed in writing before we start.</dd></div>
+  </dl>
 </section>
 
-<div class="cta">
+<div class="close">
   <h2>Have documents your team keeps asking about?</h2>
   <p>Let’s measure what an assistant could do with them.</p>
   <p class="contact"><a class="button" href="mailto:info@katocode.com">Start a project</a> <a href="mailto:info@katocode.com">info@katocode.com</a> <a href="https://katocode.com">katocode.com</a></p>
 </div>
 
-<footer>Results from KatoCode’s internal test suite of 29 scenarios on fictional sample documents, run in December 2026 with the open-source qwen2.5 7B model on a laptop. Iterations 1–4 used a basic word-matching search; iteration 5 used the open-source bge-m3 search model, also on the laptop. Iterations 1–3 used the earlier 23-scenario set. Example responses and the extraction record are reproduced as generated during the test runs.</footer>
-
 </main>
+<footer class="wrap"><p>Results from KatoCode’s internal test suite of 29 scenarios on fictional sample documents, run in December 2026 with the open-source qwen2.5 7B model on a laptop. Iterations 1–4 used a basic word-matching search; iteration 5 used the open-source bge-m3 search model, also on the laptop. Iterations 1–3 used the earlier 23-scenario set. Example responses and the extraction record are reproduced as generated during the test runs.</p></footer>
 <script>
   document.querySelector(".theme").addEventListener("click", function () {
     var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
-    try { localStorage.setItem("theme", next); } catch (e) {}
+    document.querySelector('meta[name="theme-color"]').content = next === "dark" ? "#181916" : "#efeeea";
+    try { localStorage.setItem("katodoc-theme", next); } catch (e) {}
   });
 </script>
 </body>
