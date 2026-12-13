@@ -52,7 +52,7 @@ Use the custom properties. Never write a raw colour in a component.
 - **One semantic colour.** `--fail` is for rejected quotes, invalid fields and failed cases. A decline or a clarifying question is a correct outcome, so neither is coloured as a warning.
 - **Contrast:** body and secondary text at least 4.5:1 on both `--ground` and `--sheet`, and ink at least 4.5:1 on `--mark`, in both themes. Status never depends on colour alone.
 
-**Forbidden:** purple, violet or indigo anywhere; gradients; neon or glow; box shadows on surfaces; glass or backdrop blur; navy-and-cyan "tech" palettes.
+**Forbidden:** purple, violet or indigo anywhere; colour gradients (a single-colour `linear-gradient` used to draw a mark is fine); neon or glow; box shadows on surfaces; glass or backdrop blur; navy-and-cyan "tech" palettes.
 
 ## 3. Type
 
@@ -98,10 +98,20 @@ Use the custom properties. Never write a raw colour in a component.
 - Spacing comes from 4, 8, 12, 16, 24, 32, 48, 72. Tight inside an object, generous between sections.
 - Number only real sequences.
 - **Phone (from 360px):** no sideways scroll, tables become labelled rows, touch targets at least 44px, evidence stays readable without zooming.
-- **Motion:** colour changes on hover and focus only. Nothing moves, floats, bounces or fades in on scroll.
 - Keyboard: a skip link, visible focus (2px ink outline, 2px offset), logical order. Print must work, because people file these pages.
 
-## 6. Words and facts
+## 6. Motion
+
+Motion shows a check being made: a page found, a quote marked, skipped words struck out, a case counted. If it doesn't show that, or help someone see what changed, leave it out.
+
+- **Text never waits.** Only marks move: highlights, strikes, tags, rules, bars, blocks. No text fades or slides in on scroll. The one exception is the opening sheet, where real sample documents turn over for under two seconds before the cited page; the question and answer stay visible throughout.
+- **The CSS is the finished state.** Scripts animate from an earlier state towards it, so the page is complete without JavaScript, with reduced motion and in print.
+- **Drawn like a pen.** Highlights and strikes run along the line, then the tag appears. Evidence first, verdict second, as in the product.
+- **Timing:** hover and focus 140ms, small changes 220–260ms, a drawn mark 800–950ms, a whole scene under 4 seconds. Ease out, no overshoot. Each scene plays once; a longer one gets a replay button.
+- **Never:** loops, parallax, particles, floating objects, bouncing, counting numbers up (it shows figures that aren't true), scroll hijacking.
+- **No animation library by default.** CSS and the Web Animations API are enough for flat paper. Use WebGL or three.js only if a real subject needs three dimensions.
+
+## 7. Words and facts
 
 - State what happens and show it. No "revolutionary", "seamless", "unlock", "AI-powered", no exclamation marks, no emoji.
 - Numbers, quotes, records and responses come only from eval results, sample documents or the code. Never round up, invent or illustrate with made-up ones.
@@ -109,11 +119,11 @@ Use the custom properties. Never write a raw colour in a component.
 - Verbatim means verbatim. If a quote is shortened for layout, it isn't a quote any more.
 - Failures stay visible. They are the strongest evidence on the page.
 
-## 7. Check before shipping
+## 8. Check before shipping
 
 1. Does every element help someone scan, verify or act? Remove the ones that don't.
 2. Is the accent only on checked things, and red only on failures?
 3. Is mono only on evidence, fields, locators and tags?
 4. Could this pass for katocode.com, or for a generic AI landing page? If so, it isn't finished.
 5. Do all figures and quotes match their source files?
-6. 360, 768 and 1280px; light and dark; keyboard only; print.
+6. 360, 768 and 1280px; light and dark; keyboard only; reduced motion; print.
