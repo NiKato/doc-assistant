@@ -88,6 +88,8 @@ Use the custom properties. Never write a raw colour in a component.
 
 **Measure.** One unit per test case, passed units filled, failed ones outlined and named. Don't replace counts with a lone percentage, and always print the count.
 
+**Pick a question.** A list of questions beside one source sheet; on a phone each answer opens under its question. The answers are recorded, never live, and the page says so. They come from `scripts/site/answers.json` (copied from the accepted test run), keep the time each one took, and always include a refusal, a clarifying question and the case that still fails. Don't fake typing or waiting.
+
 **Button.** Ink fill, sheet text, 2px radius, no shadow. One primary action per view. Everything else is an underlined link.
 
 ## 5. Layout
