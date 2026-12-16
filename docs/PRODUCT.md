@@ -40,6 +40,7 @@ Each step has a visible result for the user: the Documents tab (what it knows), 
 - Retrieval check: the right document ranked first for 20 of 20 answerable questions; every passage an answer needs was in the top 3.
 - Speed on that laptop: typical answer 35 s, slowest 5% 71 s (p50 34.9 s, p95 70.9 s). Too slow for daily use; faster hardware is estimated, not measured.
 - Example client set: 5 / 5; the Docker install ran end to end and passed its eval gate.
+- **Known limit of the local 7B model (accepted 2026-12-16):** in the KatoCode pilot set (`evals/clients/katocode/`, documents written from the case-study page), it can answer a question with a related fact instead of declining: "What are the payment terms for the pilot?" got the price. Two fixes, an extra instruction and two extra output fields ("what exactly is asked", "is that stated"), were tested outside the code on 8 questions; neither changed this answer and both shifted others, so neither shipped. The case stays in the set as a failure. A larger model is the expected fix and is not measured. The same model twice stated "costs €700" for "from €700"; the claim check can't see this, because 700 is in the quote.
 
 **Built and tested** (unit and API tests, plus live trials): web page, HTTP API, batch extraction to JSON/CSV, document list with removed hidden instructions, per-answer check details, audit log (full / hashed / off), daily report with alerts, eval baseline comparison, Docker install with pinned model versions.
 
