@@ -9,11 +9,18 @@ export interface ChunkOptions {
  * Structure-first chunking: never cross a section boundary (keeps headings meaningful
  * as metadata), pack paragraphs → sentences → words greedily up to maxChars, and
  * carry trailing units forward as overlap so facts split across a boundary survive.
+ *
+ * A long list (3+ items, 400+ characters) also gets one extra passage per item. Its search vector
+ * otherwise blends every item, so a question about one step ("what's in the final report?") can
+ * lose to a shorter passage that merely mentions the same words. The whole list stays as well,
+ * for questions about all of it.
  */
 export function chunkDocument(doc: NormalizedDocument, opts: ChunkOptions): Chunk[] {
   const chunks: Chunk[] = [];
   for (const section of doc.sections) {
-    for (const text of packUnits(splitUnits(section.text, opts.maxChars), opts)) {
+    const texts = packUnits(splitUnits(section.text, opts.maxChars), opts);
+    for (const item of listItems(section.text)) if (item.length <= opts.maxChars && !texts.includes(item)) texts.push(item);
+    for (const text of texts) {
       const chunkIndex = chunks.length;
       chunks.push({
         id: `${doc.source}#${chunkIndex}`,
@@ -32,6 +39,31 @@ export function chunkDocument(doc: NormalizedDocument, opts: ChunkOptions): Chun
 export function embeddingText(chunk: Chunk): string {
   const header = [chunk.title, chunk.section].filter(Boolean).join(" — ");
   return header ? `${header}\n${chunk.text}` : chunk.text;
+}
+
+const LIST_ITEM = /^\s*(?:\d{1,3}[.)]|[-*•])\s+\S/;
+export const LIST_MIN_ITEMS = 3;
+export const LIST_MIN_CHARS = 400;
+
+/** The items of each long list in a section, a list being consecutive lines that start with a number or bullet. */
+export function listItems(text: string): string[] {
+  const out: string[] = [];
+  let list: string[] = [];
+  const flush = () => {
+    if (list.length >= LIST_MIN_ITEMS && list.join("\n").length >= LIST_MIN_CHARS) out.push(...list);
+    list = [];
+  };
+  // Loaders drop indentation, so a line straight after an item continues it; a blank line may separate items.
+  let gap = false;
+  for (const line of text.split("\n")) {
+    if (LIST_ITEM.test(line)) list.push(line.trim());
+    else if (!line.trim()) { gap = true; continue; }
+    else if (list.length && !gap) list[list.length - 1] += ` ${line.trim()}`;
+    else flush();
+    gap = false;
+  }
+  flush();
+  return out;
 }
 
 function splitUnits(text: string, maxChars: number): string[] {

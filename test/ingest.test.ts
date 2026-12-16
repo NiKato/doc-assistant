@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chunkDocument } from "../src/ingest/chunker";
+import { chunkDocument, listItems } from "../src/ingest/chunker";
 import { parseCsv, parseDocument } from "../src/ingest/loaders";
 import { canonicalForMatch, normalizeText } from "../src/ingest/normalize";
 import { SAMPLE_MD } from "./helpers";
@@ -68,5 +68,35 @@ describe("chunker", () => {
     expect(chunks[1]!.text.startsWith(lastOfFirst)).toBe(true);
     // nothing lost
     for (const s of sentences) expect(chunks.some((c) => c.text.includes(s))).toBe(true);
+  });
+
+  it("adds a passage per item for a long list, and keeps the whole list", () => {
+    const steps = [
+      "1. Discovery. You share a representative set of documents and the questions your team really asks.",
+      "2. Agree the bar. Together we turn those questions into a test set and agree the pass rate.",
+      "3. Build and tune. We load your documents, add the extraction fields you need,",
+      "   and improve the system against your test set.",
+      "4. Report and decide. You get a working demo and a quality report: pass rate, speed and cost per question.",
+    ];
+    const md = `# Pilot\n## Steps\n${steps.join("\n")}\n## Contact\nEmail us.`;
+    const chunks = chunkDocument(parseDocument(md, "p.md", "markdown"), { maxChars: 1200, overlapChars: 150 });
+    const inSteps = chunks.filter((c) => c.section === "Steps").map((c) => c.text);
+    expect(inSteps).toHaveLength(5);
+    expect(inSteps[0]).toContain("1. Discovery");
+    expect(inSteps[0]).toContain("4. Report and decide");
+    // A wrapped item stays one item, and every item is text from the section, so quotes from it still verify.
+    expect(inSteps[3]).toBe("3. Build and tune. We load your documents, add the extraction fields you need, and improve the system against your test set.");
+    expect(inSteps[4]).toBe(steps[4]);
+    expect(chunks.at(-1)!.section).toBe("Contact");
+    expect(new Set(chunks.map((c) => c.id)).size).toBe(chunks.length);
+  });
+
+  it("leaves short lists and plain text as they were", () => {
+    expect(listItems("- Logo as an SVG file\n- Brand colours and fonts\n- Photos")).toEqual([]);
+    expect(listItems("1. One\n2. Two")).toEqual([]);
+    expect(listItems("Plain text with no list. ".repeat(40))).toEqual([]);
+    // Items separated by blank lines are still one list; a paragraph after it ends the list.
+    const long = ["1. " + "a".repeat(140), "2. " + "b".repeat(140), "3. " + "c".repeat(140)];
+    expect(listItems(long.join("\n\n") + "\n\nAfterwards.")).toEqual(long);
   });
 });

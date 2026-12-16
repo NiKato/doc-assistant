@@ -62,6 +62,26 @@ describe("citation verification under pressure", () => {
     expect(issues[0]!.problem).toBe("quote_not_found");
   });
 
+  it("recovers a shortened passage id only when exactly one sent passage fits it and holds the quote", () => {
+    const hit = (id: string, text: string) => ({ chunk: { id, source: id.split("#")[0]!, title: "t", section: null, chunkIndex: 0, text }, score: 0.6 });
+    const hits = [
+      hit("what-it-does.md#3", "Each person gets their own access key."),
+      hit("handbook/time-off.md#1", "Full-time employees receive 22 days of paid vacation."),
+      hit("pilot-offer.md#3", "Discovery. You share a representative set of documents."),
+    ];
+    const check = (chunk_id: string, quote: string) => verifyCitations([{ chunk_id, quote }], hits);
+    // "#3" fits two passages; the quote says which.
+    expect(check("#3", "Each person gets their own access key.").valid[0]!.chunkId).toBe("what-it-does.md#3");
+    expect(check("3", "their own access key").valid[0]!.chunkId).toBe("what-it-does.md#3");
+    expect(check("time-off.md#1", "22 days of paid vacation").valid[0]!.chunkId).toBe("handbook/time-off.md#1");
+    // Still rejected: a made-up id, a short id whose passage doesn't hold the quote, and a one-word quote.
+    for (const [id, quote] of [["made-up#9", "22 days of paid vacation"], ["#1", "Each person gets their own access key."], ["e.md#3", "their own access key"], ["#3", "Discovery"]] as const) {
+      const { valid, issues } = check(id, quote);
+      expect(valid, `${id} ${quote}`).toHaveLength(0);
+      expect(issues).toHaveLength(1);
+    }
+  });
+
   it("keeps the answer but reports the unverified quote when only some citations check out", async () => {
     const { retriever } = await buildRetriever();
     const llm = new FakeLlm([

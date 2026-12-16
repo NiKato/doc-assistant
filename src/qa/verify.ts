@@ -6,6 +6,10 @@ import type { CitationIssue, QaModelOutput, VerifiedCitation } from "./schema";
  * Deterministic grounding check. A citation counts only if (1) it points at a chunk we
  * actually sent and (2) its quote appears in that chunk. This catches hallucinated
  * ids and paraphrased "quotes" — it does not prove the answer follows from the quote.
+ *
+ * Small models sometimes shorten an id ("#3" for "what-it-does.md#3"). Such a citation is kept only if
+ * exactly one chunk we sent has an id ending that way and contains the quote word for word; it is
+ * recorded under that chunk's real id. Any other unknown id stays an unknown chunk.
  */
 export function verifyCitations(
   citations: QaModelOutput["citations"],
@@ -17,12 +21,12 @@ export function verifyCitations(
   const seen = new Set<string>();
 
   for (const c of citations) {
-    const chunk = byId.get(c.chunk_id);
+    const quote = canonicalForMatch(stripEdges(c.quote));
+    const chunk = byId.get(c.chunk_id) ?? resolveShortId(c.chunk_id, quote, hits);
     if (!chunk) {
       issues.push({ chunkId: c.chunk_id, quote: c.quote, problem: "unknown_chunk" });
       continue;
     }
-    const quote = canonicalForMatch(stripEdges(c.quote));
     // One word or number ("22") matches almost any passage and proves nothing. Real answers in our runs
     // cite at least two words (shortest seen: "headcount: 214").
     if (quote.split(/\s+/).filter(Boolean).length < 2) {
@@ -39,6 +43,16 @@ export function verifyCitations(
     valid.push({ chunkId: chunk.id, source: chunk.source, section: chunk.section, quote: c.quote });
   }
   return { valid, issues };
+}
+
+function resolveShortId(id: string, quote: string, hits: RetrievalHit[]) {
+  const short = id.trim().replace(/^(\d+)$/, "#$1");
+  if (!/#\d+$/.test(short) || quote.split(/\s+/).filter(Boolean).length < 2) return undefined;
+  // "#3" may stand for any document's third chunk; "time-off.md#1" for "handbook/time-off.md#1". Nothing else.
+  const fits = hits
+    .map((h) => h.chunk)
+    .filter((ch) => (short.startsWith("#") ? ch.id.endsWith(short) : ch.id.endsWith(`/${short}`)) && canonicalForMatch(ch.text).includes(quote));
+  return fits.length === 1 ? fits[0] : undefined;
 }
 
 /**
