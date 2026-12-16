@@ -17,10 +17,10 @@ KatoDoc looks like a workbench for verifying, citation-auditing and extracting. 
 
 | Voice | Looks like | Used for |
 |---|---|---|
-| Narrative | Plex Sans, ink | explanation |
-| Source | Plex Mono, verbatim, with a locator | text copied from a document |
+| Narrative | Atkinson Next, ink | explanation |
+| Source | Atkinson Mono, verbatim, with a locator | text copied from a document |
 | Status | tag (section 4) | the outcome of a check |
-| Structured output | Plex Mono field names in a ruled table | records, schema fields, JSON |
+| Structured output | Atkinson Mono field names in a ruled table | records, schema fields, JSON |
 
 - **Distinct from katocode.com.** Don't use its slate palette, dark default, Bricolage Grotesque, Instrument Sans, uppercase wordmark, centred 900px column or offset-shadow button. KatoDoc credits KatoCode in plain text and links to it.
 
@@ -58,9 +58,12 @@ Use the custom properties. Never write a raw colour in a component.
 
 | Role | Font | Setting |
 |---|---|---|
-| Headings | Archivo, width 88%, weight 700 | tight line height (1.04–1.15), sentence case |
-| Text | IBM Plex Sans, 400 and 600 | 17px/1.6, at most 68 characters a line |
-| Evidence | IBM Plex Mono, 400 and 600 | 14–15px, never below 13px |
+| Headings | Atkinson Hyperlegible Next, weight 700 | tight line height (1.04–1.15), sentence case |
+| Text | Atkinson Hyperlegible Next, 400 and 600 | 17px/1.6, at most 68 characters a line |
+| Evidence | Atkinson Hyperlegible Mono, 400 and 600 | 14–15px, never below 13px |
+
+- **Why Atkinson Hyperlegible:** made by the Braille Institute for readers with low vision, so letters that are easy to confuse (I l 1, O 0, rn m) are drawn to look different. A product about checking quotes exactly should be read exactly. It also keeps KatoDoc away from the fonts most AI product pages use (Inter, Geist, Space Grotesk, IBM Plex). Both are variable fonts (weights 200–800), about 52 KB together.
+- **The zero is slashed** in both, on purpose, and the served subset has no plain zero. Keep it.
 
 - **Mono is reserved** for page and section markers, verbatim quotes, JSON and schema fields, and status tags. Not for eyebrows, navigation, buttons, body text or "technical" flavour.
 - Figures that are compared use `font-variant-numeric: tabular-nums`.
@@ -69,7 +72,7 @@ Use the custom properties. Never write a raw colour in a component.
 
 ## 4. Components
 
-**Status tag.** Plex Mono 600, 13px, sentence case, square. Shape and words carry the meaning:
+**Status tag.** Atkinson Mono 600, 13px, sentence case, square. Shape and words carry the meaning:
 
 | State | Tag | Why |
 |---|---|---|
@@ -78,7 +81,7 @@ Use the custom properties. Never write a raw colour in a component.
 | Clarification needed | dashed ink outline | still open |
 | Rejected, invalid, failed | `--fail` outline and text | the only red |
 
-**Locator.** Where a quote comes from: `equipment-policy.pdf, page 2`. Plex Mono, always next to the quote. Pages for PDFs, section headings for everything else.
+**Locator.** Where a quote comes from: `equipment-policy.pdf, page 2`. Atkinson Mono, always next to the quote. Pages for PDFs, section headings for everything else.
 
 **Source sheet.** A `--sheet` surface with a 1px ink border: locator on top, the passage with its real surrounding text, the quoted words in `<mark>`. Say when the document is fictional.
 

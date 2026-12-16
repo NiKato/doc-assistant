@@ -18,7 +18,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const mix = (a, b, t) => a + (b - a) * t;
 
 export async function createScene(host) {
-  await Promise.all(['400 30px "IBM Plex Mono"', '600 30px "IBM Plex Mono"', '400 30px "IBM Plex Sans"', '600 30px "IBM Plex Sans"'].map((f) => document.fonts.load(f)));
+  await Promise.all(['400 30px "Atkinson Hyperlegible Mono"', '600 30px "Atkinson Hyperlegible Mono"', '400 30px "Atkinson Hyperlegible Next"', '600 30px "Atkinson Hyperlegible Next"'].map((f) => document.fonts.load(f)));
 
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
@@ -91,12 +91,12 @@ export async function createScene(host) {
   const drawDoc = (s, doc, { mark = 0, cut = 0 } = {}) => {
     const g = s.g, x = 48, width = TW - 96;
     g.fillStyle = c.sheet; g.fillRect(0, 0, TW, TH);
-    g.font = '400 25px "IBM Plex Mono"'; g.fillStyle = c["ink-2"];
+    g.font = '400 25px "Atkinson Hyperlegible Mono"'; g.fillStyle = c["ink-2"];
     g.fillText(doc.file, x, 66);
     g.fillStyle = c.rule; g.fillRect(x, 92, width, 2);
     let y = 146;
     for (const [kind, text] of doc.body) {
-      g.font = `${kind === "h" ? 600 : 400} 27px "IBM Plex Mono"`;
+      g.font = `${kind === "h" ? 600 : 400} 27px "Atkinson Hyperlegible Mono"`;
       g.fillStyle = kind === "h" || text === QUOTE ? c.ink : c["ink-2"];
       if (text === PLANTED) g.fillStyle = c.fail;
       y = write(g, text, x, y, width, 40, { mark: text === QUOTE ? mark : 0, cut: text === PLANTED ? cut : 0 }) + (kind === "h" ? 2 : 24);
@@ -108,13 +108,13 @@ export async function createScene(host) {
   const drawCard = (s, verified) => {
     const g = s.g;
     g.fillStyle = c.sheet; g.fillRect(0, 0, CTW, CTH);
-    g.fillStyle = c.ink; g.font = '600 36px "IBM Plex Sans"';
+    g.fillStyle = c.ink; g.font = '600 36px "Atkinson Hyperlegible Next"';
     let y = write(g, QUESTION, 44, 78, CTW - 88, 46) + 20;
     g.fillStyle = c.rule; g.fillRect(0, y - 36, CTW, 2);
-    g.fillStyle = c.ink; g.font = '400 36px "IBM Plex Sans"';
+    g.fillStyle = c.ink; g.font = '400 36px "Atkinson Hyperlegible Next"';
     y = write(g, ANSWER, 44, y + 24, CTW - 88, 50);
     g.fillStyle = c.rule; g.fillRect(0, CTH - 122, CTW, 2);
-    g.font = '600 29px "IBM Plex Mono"';
+    g.font = '600 29px "Atkinson Hyperlegible Mono"';
     const label = verified ? "Quote verified" : "Quote not checked yet", w = g.measureText(label).width + 36;
     if (verified) { g.fillStyle = c.mark; g.fillRect(44, CTH - 92, w, 60); }
     else { g.strokeStyle = c.ink; g.lineWidth = 2; g.setLineDash([8, 6]); g.strokeRect(44, CTH - 92, w, 60); g.setLineDash([]); }
