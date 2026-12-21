@@ -155,7 +155,7 @@ table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 
 th, td { text-align: left; vertical-align: top; padding: 13px 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 thead th { font-size: 14px; font-weight: 600; color: var(--ink-2); border-top: 0; padding-block: 10px; overflow-wrap: normal; }
 .sheet > table { padding: 0; }
-.sheet th:first-child { padding-left: 22px; }
+.sheet th:first-child, .sheet .duty td:first-child { padding-left: 22px; }
 .sheet td:last-child, .sheet th:last-child { padding-right: 22px; }
 .sheet > ul { list-style: none; }
 .record .problem { margin-top: 6px; }
@@ -165,6 +165,17 @@ thead th { font-size: 14px; font-weight: 600; color: var(--ink-2); border-top: 0
 .record .due { font: 400 14px/1.6 var(--mono); color: var(--ink-2); }
 .record li { list-style: none; }
 .record li + li { margin-top: 16px; }
+.duty td:last-child { width: 200px; }
+.duty .quote { font-size: 14px; line-height: 1.65; margin-top: 6px; }
+.duty .loc { margin-top: 2px; }
+.check-line { margin-top: 10px; }
+.sheet details > ul { list-style: none; margin-top: 4px; }
+.sheet details > p { margin-top: 10px; }
+#duties-run:not(:empty) { margin-bottom: 24px; }
+#duties-filters { display: grid; gap: 8px; justify-items: start; }
+#duties-filters .check { margin: 0; }
+#duties-filters .link { margin-left: -4px; }
+#duties-admin { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
 .plain { border-block: 1px solid var(--rule); }
 .plain th:first-child, .plain td:first-child { padding-left: 0; }
 .plain th:last-child, .plain td:last-child { padding-right: 0; }
@@ -207,6 +218,9 @@ pre { margin: 0; max-height: 320px; overflow: auto; font: 400 13px/1.6 var(--mon
   .record tr > * { padding: 0 !important; }
   .record tbody th { color: var(--ink-2); }
   .record td:last-child:not(:first-child) { margin-top: 6px; }
+  .duty tr { padding: 14px 16px; }
+  .duty tr > * { padding: 0 !important; }
+  .duty td:last-child { width: auto; margin-top: 6px; }
   td[data-label]::before { content: attr(data-label) ": "; color: var(--ink-2); }
   .plain .link { margin: 0 16px 0 -4px; }
   .audit summary { grid-template-columns: minmax(0, 1fr) auto; }

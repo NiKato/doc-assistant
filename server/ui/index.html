@@ -41,6 +41,7 @@
     <div class="bench">
       <nav class="tabs" role="tablist" aria-label="Sections">
         <button role="tab" id="tab-ask" aria-controls="ask" aria-selected="true">Ask a question</button>
+        <button role="tab" id="tab-duties" aria-controls="duties" aria-selected="false">Obligations</button>
         <button role="tab" id="tab-extract" aria-controls="extract" aria-selected="false">Extract records</button>
         <button role="tab" id="tab-docs" aria-controls="docs" aria-selected="false">Documents</button>
         <button role="tab" id="tab-audit" aria-controls="audit" aria-selected="false" class="admin-only" hidden>Audit log</button>
@@ -71,6 +72,29 @@
         </div>
         <div id="found"></div>
         <div id="answer" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section id="duties" role="tabpanel" aria-labelledby="tab-duties" class="panel" hidden>
+      <div class="side">
+        <h2>Obligations</h2>
+        <p>Who must do what, by when, according to which document. Every line has a quote that matches its document word for word.</p>
+        <div id="duties-filters" hidden>
+          <label for="duties-text">Find</label>
+          <input id="duties-text" type="text" maxlength="200" placeholder="e.g. laptop, 30 days">
+          <label for="duties-doc">Document</label>
+          <select id="duties-doc"></select>
+          <label class="check"><input id="duties-deadline" type="checkbox"> Only with a deadline</label>
+          <label class="check"><input id="duties-binding" type="checkbox"> Hide permissions and benefits</label>
+          <label class="check"><input id="duties-flagged" type="checkbox"> Only lines to check</label>
+          <button id="duties-csv" type="button" class="link">Download all as CSV</button>
+        </div>
+        <div id="duties-admin" class="admin-only" hidden></div>
+        <p class="quiet small">The AI can miss an obligation. Under each document you see the sentences that sound like a duty but have no line, and the sections nothing was taken from.</p>
+      </div>
+      <div class="out">
+        <div id="duties-run" aria-live="polite"></div>
+        <div id="duties-list"></div>
       </div>
     </section>
 

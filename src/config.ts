@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { AppError } from "./errors";
 
@@ -43,6 +44,8 @@ const EnvSchema = z.object({
   DOCS_DIR: z.string().default("data/docs"),
   INGEST_SANITIZE: z.enum(["true", "false"]).default("true"),
   INDEX_PATH: z.string().default("data/index/index.json"),
+  /** The saved obligations register. Default: obligations.json beside the index. */
+  REGISTER_PATH: optionalString,
   CHUNK_MAX_CHARS: intWithDefault(1200),
   CHUNK_OVERLAP_CHARS: z
     .string()
@@ -118,6 +121,7 @@ export interface AppConfig {
     | { provider: "local" };
   docsDir: string;
   indexPath: string;
+  registerPath: string;
   chunking: { maxChars: number; overlapChars: number };
   sanitizeOnIngest: boolean;
   retrieval: { topK: number; minScore: number | undefined };
@@ -211,6 +215,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     embeddings,
     docsDir: e.DOCS_DIR,
     indexPath: e.INDEX_PATH,
+    registerPath: e.REGISTER_PATH ?? join(dirname(e.INDEX_PATH), "obligations.json"),
     chunking: { maxChars: e.CHUNK_MAX_CHARS, overlapChars: e.CHUNK_OVERLAP_CHARS },
     sanitizeOnIngest: e.INGEST_SANITIZE === "true",
     retrieval: { topK: e.RETRIEVAL_TOP_K, minScore: e.RETRIEVAL_MIN_SCORE },

@@ -5,6 +5,7 @@
  *   GET  /health                 200 when the index loads and the model server answers (details and role need a key)
  *   GET  /documents              what the assistant answers from: id, version, passages, removed hidden instructions,
  *                                plus archived documents
+ *   GET  /obligations?format=json|csv   the obligations register: lines read from each document, with their checks
  *   POST /ask                    {"question": "...", "fresh"?: true} → QaResult; with Accept: application/x-ndjson,
  *                                one JSON event per line while there is a wait: queued, passages, then result
  *   GET  /extract/kinds          record types and their fields (policy, contract, invoice, custom)
@@ -18,6 +19,9 @@
  *   POST   /admin/documents/archive            {"source"}: stop answering from it, keep the file; then sync
  *   POST   /admin/documents/restore            {"source"}: bring an archived document back; then sync
  *   DELETE /admin/documents?source=a/b.pdf     delete the file for good; then sync
+ *   POST   /admin/obligations                  {"sources"?: [...]}: read documents into the register in the background
+ *                                              (default: new and changed ones); progress is in GET /obligations
+ *   DELETE /admin/obligations                  stop after the document being read now
  *   GET    /admin/audit?since=&until=&type=&status=&user=&limit=   audit records, newest first
  *   GET    /admin/evals                        test sets, recent runs, past results
  *   POST   /admin/evals                        {"dataset", "mode": "retrieval-only"|"full"} → a run (one at a time)
@@ -37,7 +41,9 @@ import { describeKinds, resolveSpec } from "../src/extraction/schemas";
 import { readAuditRecords, type AuditRecord } from "../src/observability/audit";
 import type { ExtractionRequest, KnowledgeService } from "../src/service";
 import type { ApiKey, ServerConfig } from "./config";
+import { registerToCsv } from "../src/register/register";
 import { EvalJobs } from "./evalJobs";
+import { RegisterRun } from "./registerRun";
 
 /**
  * The page, script, stylesheet and fonts: read once at start-up, served from memory. A fixed map, so no
@@ -160,6 +166,7 @@ export function createApiHandler(deps: ApiDeps) {
   const { service, app, server } = deps;
   const limiter = new Limiter(server.llmConcurrency, server.maxQueue);
   const evals = deps.evals ?? new EvalJobs({ evalsDir: server.evalsDir, indexDir: server.evalIndexDir });
+  const registerRun = new RegisterRun(service, (fn) => limiter.run(fn));
   const log = deps.log ?? ((line) => console.log(JSON.stringify(line)));
   const checkLlm =
     deps.checkLlm ??
@@ -240,6 +247,28 @@ export function createApiHandler(deps: ApiDeps) {
       needs("GET");
       requireUser();
       return send(res, 200, await service.documents());
+    }
+
+    if (path === "/obligations") {
+      needs("GET");
+      requireUser();
+      const documents = await service.obligations();
+      if (url.searchParams.get("format") === "csv") {
+        res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "cache-control": "no-store", "content-disposition": 'attachment; filename="obligations.csv"' });
+        return res.end(registerToCsv(documents));
+      }
+      return send(res, 200, { documents, run: registerRun.state });
+    }
+
+    if (path === "/admin/obligations") {
+      requireAdmin();
+      if (req.method === "DELETE") return send(res, 200, { run: registerRun.stop() });
+      needs("POST");
+      const { sources } = ((await readJson(req, server.maxBodyBytes)) ?? {}) as { sources?: unknown };
+      if (sources !== undefined && !(Array.isArray(sources) && sources.length && sources.every((x) => typeof x === "string"))) {
+        throw new HttpError(400, "INPUT", '"sources" must be a list of paths as in GET /documents, or left out for all new and changed documents');
+      }
+      return send(res, 202, { run: await registerRun.start(sources as string[] | undefined, ctx().userId) });
     }
 
     if (path === "/ask") {

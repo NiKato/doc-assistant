@@ -123,6 +123,7 @@ for (const tab of document.querySelectorAll("[role=tab]")) {
       t.setAttribute("aria-selected", String(selected));
       $(t.getAttribute("aria-controls")).hidden = !selected;
       if (selected && t.id === "tab-docs") loadDocuments();
+      if (selected && t.id === "tab-duties") loadDuties();
       if (selected && t.id === "tab-audit") loadAudit();
       if (selected && t.id === "tab-evals") loadEvals();
     }
@@ -623,6 +624,214 @@ $("upload-form").addEventListener("submit", async (e) => {
   loadDocuments();
 });
 
+// ------------------------------------------------------------ obligations
+
+let duties = { documents: [], run: null };
+let dutiesPoll = null;
+const isReading = (run) => !!run && (run.status === "running" || run.status === "stopping");
+const toRead = (d) => d.byDefault && (d.state !== "current" || d.error);
+
+async function loadDuties() {
+  clearTimeout(dutiesPoll);
+  try {
+    const res = await api("/obligations");
+    const body = await res.json();
+    if (!res.ok) return $("duties-list").replaceChildren(errorBox(describeError(body)));
+    const before = duties;
+    duties = body;
+    renderDutiesSide();
+    renderRun(body.run);
+    // While documents are being read, redraw the list only when one finished: an open row stays open.
+    if (!$("duties-list").childElementCount || isReading(before.run) !== isReading(body.run) || JSON.stringify(before.documents) !== JSON.stringify(body.documents)) renderDuties();
+    if (isReading(body.run)) dutiesPoll = setTimeout(() => $("duties").hidden || loadDuties(), 3000);
+  } catch (err) {
+    if (err.message !== "unauthorized") $("duties-list").replaceChildren(errorBox("Could not reach the server."));
+  }
+}
+
+function renderDutiesSide() {
+  const { documents, run } = duties;
+  const read = documents.filter((d) => d.state !== "unread");
+  $("duties-filters").hidden = !read.some((d) => d.lines.length);
+  const chosen = $("duties-doc").value;
+  $("duties-doc").replaceChildren(el("option", { value: "" }, "All"), ...read.map((d) => el("option", { value: d.source }, d.title)));
+  $("duties-doc").value = read.some((d) => d.source === chosen) ? chosen : "";
+  const due = documents.filter(toRead).length;
+  const reading = isReading(run);
+  $("duties-admin").replaceChildren(
+    due || reading
+      ? el("button", { type: "button", class: "button", disabled: reading ? "" : null, onclick: () => readDuties() }, reading ? "Reading" : `Read ${plural(due, "document")}`)
+      : el("p", { class: "small" }, "Every document has been read, and none has changed since."),
+    due && !reading ? el("p", { class: "quiet small" }, "New and changed documents, one at a time. It can take a minute or more each on a computer without a graphics card, and answers are slower meanwhile.") : "",
+  );
+}
+
+function renderRun(run) {
+  if (!run) return $("duties-run").replaceChildren();
+  const failures = run.failures.map((f) => el("p", { class: "small problem" }, `${f.source}: ${f.message}`));
+  if (!isReading(run) && !failures.length) return $("duties-run").replaceChildren();
+  $("duties-run").replaceChildren(
+    el(
+      "div",
+      { class: "sheet found" },
+      el(
+        "div",
+        { class: "head" },
+        el(
+          "div",
+          {},
+          el("strong", {}, isReading(run) ? `Reading document ${Math.min(run.done + 1, run.total)} of ${run.total}` : `${plural(run.failures.length, "document")} could not be read`),
+          run.current ? el("p", { class: "loc" }, run.current) : null,
+        ),
+        run.status === "stopping" ? el("span", { class: "small quiet" }, "Stops after this one") : run.status === "running" && isAdmin ? el("button", { type: "button", class: "link", onclick: stopDuties }, "Stop") : null,
+      ),
+      failures.length ? el("div", {}, ...failures) : null,
+    ),
+  );
+}
+
+async function readDuties(sources) {
+  await dutiesAction({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sources ? { sources } : {}) });
+}
+const stopDuties = () => dutiesAction({ method: "DELETE" });
+
+async function dutiesAction(init) {
+  try {
+    const res = await api("/admin/obligations", init);
+    if (!res.ok) return $("duties-run").replaceChildren(errorBox(describeError(await res.json())));
+    loadDuties();
+  } catch (err) {
+    if (err.message !== "unauthorized") $("duties-run").replaceChildren(errorBox("Could not reach the server."));
+  }
+}
+
+function renderDuties() {
+  const text = $("duties-text").value.trim().toLowerCase();
+  const only = $("duties-doc").value;
+  const deadline = $("duties-deadline").checked;
+  const binding = $("duties-binding").checked;
+  const flagged = $("duties-flagged").checked;
+  const filtering = !!(text || only || deadline || binding || flagged);
+  const matches = (l) => (!deadline || l.deadline) && (!binding || l.kind === "duty") && (!flagged || l.flags.length) && (!text || `${l.requirement} ${l.deadline || ""} ${l.quote}`.toLowerCase().includes(text));
+
+  const read = duties.documents.filter((d) => d.state !== "unread" && (!only || d.source === only));
+  const shown = read.map((d) => ({ d, lines: d.lines.filter(matches) })).filter((x) => x.lines.length || !filtering || (only && !text && !deadline && !binding && !flagged));
+  const all = duties.documents.flatMap((d) => d.lines || []);
+  const total = all.length;
+  const permissions = all.filter((l) => l.kind === "permission").length;
+  const uncovered = duties.documents.reduce((n, d) => n + (d.uncovered || []).length, 0);
+  const count = shown.reduce((n, x) => n + x.lines.length, 0);
+  const unread = duties.documents.filter((d) => d.state === "unread");
+  fill(
+    $("duties-list"),
+    total ? el("p", { class: "note" }, el("strong", {}, filtering ? `${count} of ${plural(total, "line")}` : `${plural(total - permissions, "obligation")}${permissions ? ` and ${plural(permissions, "permission or benefit", "permissions or benefits")}` : ""} from ${plural(read.filter((d) => d.lines.length).length, "document")}.`), uncovered && !filtering ? el("span", { class: "small" }, ` ${plural(uncovered, "more sentence")} to check, listed under ${uncovered === 1 ? "its document" : "their documents"}.`) : null) : null,
+    ...shown.map((x) => renderDutyDocument(x.d, x.lines, filtering)),
+    filtering && !count ? el("p", { class: "quiet" }, "Nothing matches these filters.") : null,
+    !read.length && !filtering && !isReading(duties.run)
+      ? el("p", {}, isAdmin ? "No document has been read for obligations yet. Start with the button on the left, or pick one below." : "No document has been read for obligations yet. Ask your administrator to start.")
+      : null,
+    unread.length && !filtering ? el("h3", {}, "Not read yet") : null,
+    unread.length && !filtering
+      ? el(
+          "table",
+          { class: "plain" },
+          el(
+            "tbody",
+            {},
+            ...unread.map((d) =>
+              el(
+                "tr",
+                {},
+                el("td", {}, el("strong", {}, d.title), el("p", { class: "loc" }, d.source)),
+                el("td", { class: "small quiet" }, d.byDefault ? "" : "Data table: read only if you ask"),
+                canRead() ? el("td", { class: "actions" }, readButton(d, "Read")) : null,
+              ),
+            ),
+          ),
+        )
+      : null,
+  );
+}
+
+/** One run at a time, so no "Read" while one is going. */
+const canRead = () => isAdmin && !isReading(duties.run);
+const readButton = (d, words) => el("button", { type: "button", class: "link", "aria-label": `${words} ${d.title}`, onclick: () => readDuties([d.source]) }, words);
+const FLAG = {
+  deadline: (f) => `The deadline “${f.detail}” is not in the quote.`,
+  number: (f) => `“${f.detail}” is not in the quote.`,
+  negation: () => "A “not” claim the quote doesn’t make.",
+};
+
+function renderDutyDocument(d, lines, filtering) {
+  const current = d.state === "current";
+  const changed = d.state === "changed";
+  return el(
+    "div",
+    { class: "sheet", "data-state": d.error ? "bad" : changed ? "ask" : lines.length ? "ok" : "no" },
+    el(
+      "div",
+      { class: "head" },
+      el("div", {}, el("strong", {}, d.title), el("p", { class: "loc" }, d.source), el("p", { class: "small quiet" }, `${d.owner ? `Owner: ${d.owner}. ` : ""}Read ${new Date(d.readAt).toLocaleDateString()}.`)),
+      el("div", { class: "row" }, d.error ? tag("bad", "Could not be read") : changed ? tag("ask", "Changed since") : lines.length ? tag("ok", lines.length === 1 ? "Quote matches" : "Quotes match") : tag("no", "No obligations found"), canRead() ? readButton(d, "Read again") : null),
+    ),
+    d.error ? el("p", { class: "small" }, describeError(d.error)) : null,
+    changed ? el("p", { class: "small" }, "The document has changed since these lines were read. They may be out of date until it is read again.") : null,
+    lines.length
+      ? el(
+          "table",
+          { class: "duty" },
+          el("thead", {}, el("tr", {}, el("th", {}, "Obligation"), el("th", {}, "Deadline"))),
+          el(
+            "tbody",
+            {},
+            ...lines.map((l) =>
+              el(
+                "tr",
+                {},
+                el(
+                  "td",
+                  {},
+                  el("strong", {}, l.requirement),
+                  quote(l.quote, current),
+                  l.section ? el("p", { class: "loc" }, l.section) : null,
+                  l.kind === "permission" ? el("p", { class: "small quiet" }, "Permission or benefit, by its wording: not a duty.") : null,
+                  l.flags.length ? el("div", { class: "check-line" }, tag("bad", "Not in the quote"), ...l.flags.map((f) => el("p", { class: "small problem" }, FLAG[f.reason](f)))) : null,
+                ),
+                el("td", { "data-label": "Deadline" }, l.deadline || el("span", { class: "quiet" }, "None stated")),
+              ),
+            ),
+          ),
+        )
+      : null,
+    filtering || !d.uncovered.length
+      ? null
+      : el(
+          "details",
+          {},
+          el("summary", {}, `${plural(d.uncovered.length, "sentence")} to check: ${d.uncovered.length === 1 ? "sounds" : "sound"} like a duty, no line`),
+          ...d.uncovered.map((u) => el("div", { class: "check-line" }, quote(u.sentence, false), u.section ? el("p", { class: "loc" }, u.section) : null)),
+        ),
+    filtering || !(d.rejected.length || d.sectionsWithout.length)
+      ? null
+      : el(
+          "details",
+          {},
+          el("summary", {}, [d.rejected.length && `${plural(d.rejected.length, "line")} left out`, d.sectionsWithout.length && `nothing taken from ${plural(d.sectionsWithout.length, "section")}`].filter(Boolean).join(", ").replace(/^n/, "N")),
+          d.rejected.length ? el("p", { class: "small" }, "Left out because the quote isn’t in the document:") : null,
+          ...d.rejected.map((r) => el("div", { class: "check-line" }, tag("bad", "Quote rejected"), el("p", {}, r.requirement), quote(r.quote, false))),
+          d.sectionsWithout.length ? el("p", { class: "small" }, "Sections with no line and no sentence that sounds like a duty:") : null,
+          d.sectionsWithout.length ? el("ul", { class: "loc" }, ...d.sectionsWithout.map((x) => el("li", {}, x))) : null,
+        ),
+  );
+}
+
+for (const id of ["duties-text", "duties-doc", "duties-deadline", "duties-binding", "duties-flagged"]) $(id).addEventListener("input", renderDuties);
+
+$("duties-csv").addEventListener("click", async () => {
+  const res = await api("/obligations?format=csv");
+  if (res.ok) save(await res.blob(), "obligations.csv");
+});
+
 // ------------------------------------------------------------ audit (admin)
 
 const AUDIT_STATUS = {
@@ -908,7 +1117,11 @@ function download(body, format) {
     format === "json"
       ? new Blob([JSON.stringify(body.items, null, 2)], { type: "application/json" })
       : new Blob([body.csv], { type: "text/csv" });
-  const a = el("a", { href: URL.createObjectURL(blob), download: `records.${format}` });
+  save(blob, `records.${format}`);
+}
+
+function save(blob, name) {
+  const a = el("a", { href: URL.createObjectURL(blob), download: name });
   document.body.append(a);
   a.click();
   a.remove();

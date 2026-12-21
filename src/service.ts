@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { AppConfig } from "./config";
@@ -18,10 +19,13 @@ import { JsonlTraceSink, Trace, type TraceSink } from "./observability/trace";
 import { answerQuestion } from "./qa/answer";
 import { AnswerMemory } from "./qa/reuse";
 import type { FoundPassage, QaResult } from "./qa/schema";
+import { buildEntry, ObligationRegister, type RegisterDocument, type RegisterEntry } from "./register/register";
 import { Retriever } from "./retrieval/retriever";
 import { JsonVectorStore } from "./store/vectorStore";
 import { OllamaEmbedder } from "./embeddings/ollama";
-import { DocumentLibrary } from "./library/library";
+import type { PolicyRecord } from "./extraction/schemas";
+import { sanitizeText } from "./ingest/sanitize";
+import { DocumentLibrary, safeSource } from "./library/library";
 import type { DocumentAuditRecord } from "./observability/audit";
 
 export function createEmbedder(cfg: AppConfig["embeddings"]): Embedder {
@@ -98,6 +102,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     return { chunks: store.size, createdAt: store.createdAt };
   };
 
+  const register = new ObligationRegister(config.registerPath);
   const library = new DocumentLibrary(config.docsDir);
 
   /**
@@ -266,7 +271,39 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
 
     /** Delete the file for good (from the folder or the archive). */
     deleteDocument(source: string, ctx: AuditContext = CLI) {
-      return changeDocuments("delete", source, ctx, () => library.remove(source));
+      return changeDocuments("delete", source, ctx, async () => {
+        const done = await library.remove(source);
+        // Deleted for good: the lines read from it hold its text, so they go too.
+        if (!(await library.listArchived()).some((a) => a.source === done.source)) await register.remove(done.source);
+        return done;
+      });
+    },
+
+    /** The obligations register: every searchable document, with the lines read from it. */
+    async obligations(): Promise<RegisterDocument[]> {
+      await getRetriever();
+      return register.view(currentStore!.files ?? []);
+    },
+
+    /**
+     * Read one document's obligations into the register, replacing what was read before. Uses the file as it
+     * is now, with the same removal of planted instructions as the search index. If the model can't be
+     * reached, the earlier lines stay and the result carries the error.
+     */
+    async readObligations(input: string, ctx: AuditContext = CLI): Promise<RegisterEntry> {
+      const source = safeSource(input);
+      await getRetriever();
+      if (!currentStore!.files?.some((f) => f.source === source)) throw new AppError("NOT_FOUND", `No document ${source}.`);
+      const started = performance.now();
+      const bytes = await readFile(join(config.docsDir, source));
+      const doc = await parseDocumentBytes(bytes, source);
+      if (config.sanitizeOnIngest) doc.sections = doc.sections.map((s) => ({ ...s, text: sanitizeText(s.text).text })).filter((s) => s.text.trim());
+      const result = (await runExtraction("policy", documentText(doc))) as ExtractionResult<PolicyRecord>;
+      await audit.extraction(ctx, result, { kind: "policy", model: modelId, latencyMs: Math.round(performance.now() - started), file: { name: source, bytes } });
+      const entry = buildEntry(doc, result, { sha256: createHash("sha256").update(bytes).digest("hex"), model: modelId });
+      // A failed try must not wipe lines that were read and checked earlier.
+      if (!entry.error || !(await register.get(source))?.lines.length) await register.put(entry);
+      return entry;
     },
 
     /**

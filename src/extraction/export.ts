@@ -61,8 +61,11 @@ export function extractionResultsToCsv(items: BatchItem[]): string {
 
   const columns: string[] = [];
   for (const row of rows) for (const k of Object.keys(row)) if (!columns.includes(k)) columns.push(k);
-  const lines = [columns, ...rows.map((r) => columns.map((c) => r[c] ?? ""))].map((cells) => cells.map(csvCell).join(","));
-  return `${lines.join("\r\n")}\r\n`;
+  return csvTable(columns, rows.map((r) => columns.map((c) => r[c] ?? "")));
+}
+
+export function csvTable(columns: string[], rows: Scalar[][]): string {
+  return `${[columns, ...rows].map((cells) => cells.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
