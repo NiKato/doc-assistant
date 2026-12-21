@@ -333,8 +333,19 @@ describe("web page", () => {
     expect(await page.text()).toContain('<script src="/ui/app.js" defer></script>');
     expect((await call("/ui/app.js")).headers.get("content-type")).toMatch(/javascript/);
     expect((await call("/ui/app.css")).headers.get("content-type")).toMatch(/text\/css/);
+    for (const [, url] of (await (await call("/ui/app.css")).text()).matchAll(/url\((.+?)\)/g)) {
+      expect((await call(url!)).headers.get("content-type")).toBe("font/woff2");
+    }
     expect((await call("/ui/../config.ts")).status).toBe(404);
     expect((await call("/ui/other.js")).status).toBe(404);
+  });
+
+  it("uses the same font files as the public page", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const root = join(import.meta.dirname, "..");
+    for (const f of ["atkinson-hyperlegible-next-latin.woff2", "atkinson-hyperlegible-mono-latin.woff2"]) {
+      expect((await readFile(join(root, "server/ui/fonts", f))).equals(await readFile(join(root, "site/fonts", f)))).toBe(true);
+    }
   });
 
   it("never inserts server text as HTML", async () => {

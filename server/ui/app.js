@@ -37,6 +37,28 @@ async function api(path, init = {}) {
   return res;
 }
 
+// ------------------------------------------------------------ theme
+
+const THEME_STORE = "docassist.theme";
+const setTheme = (t) => (document.documentElement.dataset.theme = t);
+if (localStorage.getItem(THEME_STORE) === "dark") setTheme("dark");
+$("theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  setTheme(next);
+  localStorage.setItem(THEME_STORE, next);
+});
+
+// ------------------------------------------------------------ shared pieces
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Outcome of a check: "ok" passed, "no" declined, "ask" still open, "bad" failed. The words carry it, not only the look. */
+const tag = (state, text) => el("span", { class: `tag ${state}` }, text);
+const locator = (source, section) => el("p", { class: "loc" }, source + (section ? `, ${section}` : ""));
+/** Document text. Marked only if it was matched against the document. */
+const quote = (text, checked) => el("blockquote", { class: "quote" }, checked ? el("mark", {}, `“${text}”`) : `“${text}”`);
+/** One result. `now` plays its arrival once. */
+const sheet = (state, ...children) => el("div", { class: "sheet now", "data-state": state }, ...children);
+
 // ------------------------------------------------------------ sign-in
 
 async function connect() {
@@ -44,14 +66,13 @@ async function connect() {
   const body = await res.json();
   const ok = body.status === "ok";
   $("status").textContent = ok ? "Ready" : "Some parts are unavailable; answers may fail";
-  $("status").className = `status ${ok ? "ok" : "warn"}`;
+  $("status").className = ok ? "status" : "status warn";
   const loc = body.dataLocation;
   if (loc) {
     $("where").textContent =
       loc.mode === "cloud"
         ? `Cloud models: questions and passages are sent to ${loc.processors.join(" and ")}`
         : `Self-hosted: documents and questions stay on your servers (${loc.processors.join(", ")})`;
-    $("where").className = `where-badge ${loc.mode}`;
     $("where").hidden = false;
   }
   isAdmin = body.role === "admin";
@@ -121,7 +142,7 @@ function waiting(target, label) {
 }
 
 function errorBox(message) {
-  return el("div", { class: "result error-box" }, el("strong", {}, "Something went wrong. "), message);
+  return sheet("bad", el("div", {}, tag("bad", "Something went wrong"), el("p", {}, message)));
 }
 
 const ERROR_TEXT = {
@@ -149,6 +170,7 @@ $("ask-form").addEventListener("submit", (e) => {
 /** Ask, showing what is known so far: place in the queue, then the passages found, then the checked answer. */
 async function ask(question, fresh = false) {
   $("ask-btn").disabled = true;
+  $("ask-empty").hidden = true;
   $("answer").replaceChildren();
   $("found").replaceChildren();
   let done = waiting($("ask-wait"), "Searching the documents");
@@ -205,15 +227,19 @@ async function* events(res) {
 function renderFound(passages) {
   return el(
     "div",
-    { class: "result found" },
-    el("p", { class: "label" }, "Found in your documents"),
-    el("p", { class: "small muted" }, "The closest passages, while the answer is being written and checked. They may or may not contain the answer."),
+    { class: "sheet found" },
+    el(
+      "div",
+      {},
+      tag("", "Found, not checked yet"),
+      el("p", { class: "small quiet" }, "The closest passages, while the answer is being written and checked. They may or may not contain the answer."),
+    ),
     ...passages.map((p, i) =>
       el(
         "details",
         i === 0 ? { open: "" } : {},
-        el("summary", { class: "where" }, p.source + (p.section ? ` · ${p.section}` : "")),
-        el("blockquote", { class: "passage" }, p.text),
+        el("summary", { class: "loc" }, p.source + (p.section ? `, ${p.section}` : "")),
+        el("blockquote", { class: "quote" }, p.text),
       ),
     ),
   );
@@ -224,9 +250,9 @@ function reusedNote(reused, question) {
   const when = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : at.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   return el(
     "div",
-    { class: "row reused" },
-    el("span", { class: "small muted" }, `Same question, answered at ${when}. The documents haven’t changed since.`),
-    el("button", { type: "button", class: "secondary", onclick: () => ask(question, true) }, "Ask again"),
+    { class: "row after" },
+    el("span", { class: "small quiet" }, `Same question, answered at ${when}. The documents haven’t changed since.`),
+    el("button", { type: "button", class: "link", onclick: () => ask(question, true) }, "Ask again"),
   );
 }
 
@@ -235,46 +261,39 @@ $("question").addEventListener("keydown", (e) => {
 });
 
 function renderAnswer(r) {
+  const asked = el("p", { class: "asked" }, `“${r.question}”`);
   if (r.status === "answered") {
-    return el(
-      "div",
-      { class: "result answered" },
-      el("p", { class: "label" }, "Answer"),
-      el("p", { class: "answer-text" }, r.answer),
-      el("p", { class: "label" }, r.citations.length === 1 ? "Source" : "Sources"),
+    const rejected = r.citationIssues || [];
+    const claims = r.unsupportedClaims || [];
+    return sheet(
+      rejected.length || claims.length ? "bad" : "ok",
+      asked,
+      el("p", { class: "said" }, r.answer),
       el(
-        "ul",
-        { class: "sources" },
-        ...r.citations.map((c) =>
-          el(
-            "li",
-            {},
-            el("span", { class: "where" }, c.source + (c.section ? ` · ${c.section}` : "")),
-            el("blockquote", {}, `“${c.quote}”`),
-          ),
-        ),
+        "div",
+        { class: "verdict" },
+        ...r.citations.map((c) => el("div", { class: "source" }, locator(c.source, c.section), quote(c.quote, true))),
+        tag("ok", r.citations.length === 1 ? "Quote verified" : `${r.citations.length} quotes verified`),
       ),
-      r.citationIssues && r.citationIssues.length
+      rejected.length
         ? el(
             "div",
-            { class: "unverified" },
-            el("p", { class: "label" }, "Not found in the documents"),
+            { class: "flagged" },
+            tag("bad", rejected.length === 1 ? "Quote rejected" : "Quotes rejected"),
             el("p", { class: "small" }, "The assistant cited these words, but they don’t appear in the documents. Treat the part of the answer they support as unverified."),
-            el("ul", {}, ...r.citationIssues.map((i) => el("li", {}, `“${i.quote}”`))),
+            el("ul", {}, ...rejected.map((i) => el("li", {}, quote(i.quote, false)))),
           )
         : null,
-      r.unsupportedClaims && r.unsupportedClaims.length
+      claims.length
         ? el(
             "div",
-            { class: "unverified" },
-            el("p", { class: "label" }, "Check before relying on this"),
+            { class: "flagged" },
+            tag("bad", "Not in the quotes"),
             el("p", { class: "small" }, "These parts of the answer say something the quoted sentences don’t contain. They may still be right, but nothing shown here backs them."),
             el(
               "ul",
-              {},
-              ...r.unsupportedClaims.map((u) =>
-                el("li", {}, u.reason === "number" ? `“${u.detail}” is not in the quotes: ` : "A “not” claim the quotes don’t make: ", el("span", { class: "muted" }, u.sentence)),
-              ),
+              { class: "small" },
+              ...claims.map((u) => el("li", {}, u.reason === "number" ? `“${u.detail}” is not in the quotes: ` : "A “not” claim the quotes don’t make: ", el("span", { class: "quiet" }, u.sentence))),
             ),
           )
         : null,
@@ -282,35 +301,44 @@ function renderAnswer(r) {
     );
   }
   if (r.status === "insufficient_context") {
-    return el(
-      "div",
-      { class: "result declined" },
-      el("p", { class: "label" }, "Not in the documents"),
-      el("p", {}, "The documents don’t answer this, so the assistant won’t guess."),
-      r.decidedBy === "retrieval" ? null : el("p", { class: "muted small" }, r.reason),
-      el("p", { class: "muted small" }, "If you think this should be covered, ask the team that owns the policy."),
+    const withheld = r.decidedBy === "verification";
+    return sheet(
+      "no",
+      asked,
+      el(
+        "div",
+        { class: "verdict" },
+        tag("no", withheld ? "Answer withheld" : "Not in the documents"),
+        el("p", {}, withheld ? "An answer was drafted, but none of its quotes matched the documents, so it isn’t shown." : "The documents don’t answer this, so the assistant won’t guess."),
+        r.decidedBy !== "model" ? null : el("p", { class: "quiet small" }, r.reason),
+        el("p", { class: "quiet small" }, "If you think this should be covered, ask the team that owns the policy."),
+      ),
       howChecked(r),
     );
   }
   if (r.status === "needs_clarification") {
-    return el(
-      "div",
-      { class: "result clarify" },
-      el("p", { class: "label" }, "Which one do you mean?"),
-      el("p", {}, r.clarifyingQuestion),
+    return sheet(
+      "ask",
+      asked,
       el(
-        "button",
-        {
-          type: "button",
-          class: "secondary",
-          onclick: () => {
-            const q = $("question");
-            q.value = `${q.value.trim()} `;
-            q.focus();
-            q.setSelectionRange(q.value.length, q.value.length);
+        "div",
+        { class: "verdict" },
+        tag("ask", "Which one do you mean?"),
+        el("p", { class: "said" }, r.clarifyingQuestion),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "link",
+            onclick: () => {
+              const q = $("question");
+              q.value = `${q.value.trim()} `;
+              q.focus();
+              q.setSelectionRange(q.value.length, q.value.length);
+            },
           },
-        },
-        "Add detail to my question",
+          "Add detail to my question",
+        ),
       ),
     );
   }
@@ -411,7 +439,7 @@ $("extract-form").addEventListener("submit", async (e) => {
 
 function renderBatch(body) {
   const { ok, incomplete = 0, invalid, error } = body.counts;
-  const summary = [ok && `${ok} extracted`, incomplete && `${incomplete} incomplete`, invalid && `${invalid} need review`, error && `${error} failed`]
+  const summary = [ok && `${ok} passed checks`, incomplete && `${incomplete} incomplete`, invalid && `${invalid} need${invalid === 1 ? "s" : ""} review`, error && `${error} failed`]
     .filter(Boolean)
     .join(", ");
   return el(
@@ -419,10 +447,14 @@ function renderBatch(body) {
     {},
     el(
       "div",
-      { class: "row" },
-      el("p", { class: "label" }, summary),
-      el("button", { type: "button", class: "secondary", onclick: () => download(body, "json") }, "Download JSON"),
-      el("button", { type: "button", class: "secondary", onclick: () => download(body, "csv") }, "Download CSV"),
+      { class: "head top-line" },
+      el("h3", {}, `${plural(body.items.length, "document")}: ${summary}`),
+      el(
+        "div",
+        {},
+        el("button", { type: "button", class: "link", onclick: () => download(body, "csv") }, "Download CSV"),
+        el("button", { type: "button", class: "link", onclick: () => download(body, "json") }, "Download JSON"),
+      ),
     ),
     ...body.items.map(renderRecord),
   );
@@ -456,16 +488,16 @@ function howChecked(r) {
     { class: "checked" },
     el("summary", {}, "How this was checked"),
     ...steps.map((s) => el("p", { class: "small" }, s)),
-    el("p", { class: "small muted" }, `Passages searched, most relevant first${cut !== null ? ` (relevance needed: ${cut.toFixed(2)})` : ""}:`),
+    el("p", { class: "small quiet" }, `Passages searched, most relevant first${cut !== null ? ` (relevance needed: ${cut.toFixed(2)})` : ""}:`),
     el(
       "ol",
-      { class: "searched" },
+      {},
       ...r.retrieved.map((h) =>
         el(
           "li",
           { class: cut !== null && h.score < cut ? "below" : "" },
-          el("span", { class: "score" }, h.score.toFixed(2)),
-          ` ${h.source || h.chunkId}${h.section ? ` · ${h.section}` : ""}`,
+          el("span", {}, h.score.toFixed(2)),
+          el("span", {}, `${h.source || h.chunkId}${h.section ? `, ${h.section}` : ""}`),
         ),
       ),
     ),
@@ -473,7 +505,7 @@ function howChecked(r) {
 }
 
 async function loadDocuments() {
-  $("doclist").replaceChildren(el("p", { class: "muted small" }, "Loading…"));
+  $("doclist").replaceChildren(el("p", { class: "quiet small" }, "Loading…"));
   try {
     const res = await api("/documents");
     const body = await res.json();
@@ -483,15 +515,18 @@ async function loadDocuments() {
     }
     const removed = body.files.reduce((n, f) => n + f.removedPassages.length, 0);
     const archived = body.archived || [];
+    const action = (name, source) => el("button", { type: "button", class: "link", "aria-label": `${name} ${source}`, onclick: () => docAction(name.toLowerCase(), source) }, name);
+    const nameCell = (title, source) => el("td", {}, el("strong", {}, title), el("p", { class: "loc" }, source));
+    const version = (v) => (v ? `v${v}` : "–");
     fill(
       $("doclist"),
-      el("p", { class: "small muted" }, `${body.files.length} documents, ${body.chunks} passages · index built ${new Date(body.indexVersion).toLocaleString()}`),
+      el("p", { class: "note" }, el("strong", {}, `${plural(body.files.length, "document")}, ${plural(body.chunks, "passage")}`), el("span", { class: "small quiet" }, ` Index built ${new Date(body.indexVersion).toLocaleString()}`)),
       removed
-        ? el("p", { class: "small" }, `${removed} passage${removed === 1 ? " was" : "s were"} removed because ${removed === 1 ? "it" : "they"} looked like instructions to the AI rather than content.`)
+        ? el("p", { class: "small note" }, `${removed} passage${removed === 1 ? " was" : "s were"} removed because ${removed === 1 ? "it" : "they"} looked like instructions to the AI rather than content.`)
         : null,
       el(
         "table",
-        { class: "docs" },
+        { class: "plain" },
         el(
           "thead",
           {},
@@ -504,49 +539,32 @@ async function loadDocuments() {
             el(
               "tr",
               {},
-              el("td", {}, el("div", {}, f.title), el("div", { class: "small muted" }, f.source)),
-              el("td", { class: "small" }, f.version ? `v${f.version}` : "—", el("div", { class: "muted" }, new Date(f.indexedAt).toLocaleDateString())),
-              el("td", {}, String(f.chunks)),
-              el("td", { class: "small" }, f.removedPassages.length ? `${f.removedPassages.length} hidden instruction${f.removedPassages.length === 1 ? "" : "s"} removed` : ""),
-              isAdmin
-                ? el(
-                    "td",
-                    { class: "actions" },
-                    el("button", { type: "button", class: "secondary", onclick: () => docAction("archive", f.source) }, "Archive"),
-                    el("button", { type: "button", class: "secondary danger", onclick: () => docAction("delete", f.source) }, "Delete"),
-                  )
-                : null,
+              nameCell(f.title, f.source),
+              el("td", { class: "num", "data-label": "Version" }, `${version(f.version)}, ${new Date(f.indexedAt).toLocaleDateString()}`),
+              el("td", { class: "num", "data-label": "Passages" }, String(f.chunks)),
+              el("td", { class: "small" }, f.removedPassages.length ? `${plural(f.removedPassages.length, "hidden instruction")} removed` : ""),
+              isAdmin ? el("td", { class: "actions" }, action("Archive", f.source), action("Delete", f.source)) : null,
             ),
           ),
         ),
       ),
+      archived.length ? el("h3", {}, "Archived, not used for answers") : null,
       archived.length
         ? el(
-            "div",
-            {},
-            el("p", { class: "label" }, "Archived (not used for answers)"),
+            "table",
+            { class: "plain" },
+            el("thead", {}, el("tr", {}, el("th", {}, "Document"), el("th", {}, "Version"), el("th", {}, "Archived"), isAdmin ? el("th", {}, "") : null)),
             el(
-              "table",
-              { class: "docs" },
-              el(
-                "tbody",
-                {},
-                ...archived.map((a) =>
-                  el(
-                    "tr",
-                    {},
-                    el("td", {}, el("div", {}, a.title || a.source), el("div", { class: "small muted" }, a.source)),
-                    el("td", { class: "small" }, a.version ? `v${a.version}` : "—"),
-                    el("td", { class: "small muted" }, `archived ${new Date(a.archivedAt).toLocaleDateString()}`),
-                    isAdmin
-                      ? el(
-                          "td",
-                          { class: "actions" },
-                          el("button", { type: "button", class: "secondary", onclick: () => docAction("restore", a.source) }, "Restore"),
-                          el("button", { type: "button", class: "secondary danger", onclick: () => docAction("delete", a.source) }, "Delete"),
-                        )
-                      : null,
-                  ),
+              "tbody",
+              {},
+              ...archived.map((a) =>
+                el(
+                  "tr",
+                  {},
+                  nameCell(a.title || a.source, a.source),
+                  el("td", { class: "num", "data-label": "Version" }, version(a.version)),
+                  el("td", { class: "num", "data-label": "Archived" }, new Date(a.archivedAt).toLocaleDateString()),
+                  isAdmin ? el("td", { class: "actions" }, action("Restore", a.source), action("Delete", a.source)) : null,
                 ),
               ),
             ),
@@ -561,7 +579,7 @@ async function loadDocuments() {
 async function docAction(action, source) {
   if (action === "delete" && !confirm(`Delete ${source} for good? This removes the file and can’t be undone from here.`)) return;
   if (action === "archive" && !confirm(`Archive ${source}? Answers stop using it; the file is kept and can be restored.`)) return;
-  $("upload-result").replaceChildren(el("p", { class: "muted small" }, "Updating the index…"));
+  $("upload-result").replaceChildren(el("p", { class: "quiet small" }, "Updating the index…"));
   try {
     const res =
       action === "delete"
@@ -608,13 +626,13 @@ $("upload-form").addEventListener("submit", async (e) => {
 // ------------------------------------------------------------ audit (admin)
 
 const AUDIT_STATUS = {
-  answered: "answered",
-  insufficient_context: "not in the documents",
-  needs_clarification: "asked which one",
-  error: "error",
-  ok: "ok",
-  incomplete: "incomplete",
-  invalid: "needs review",
+  answered: ["ok", "Answered"],
+  insufficient_context: ["no", "Not in the documents"],
+  needs_clarification: ["ask", "Asked which one"],
+  error: ["bad", "Error"],
+  ok: ["ok", "Passed checks"],
+  incomplete: ["ask", "Incomplete"],
+  invalid: ["bad", "Needs review"],
 };
 
 $("audit-form").addEventListener("submit", (e) => {
@@ -626,15 +644,15 @@ async function loadAudit() {
   const q = new URLSearchParams({ since: $("audit-since").value, until: $("audit-until").value, limit: "200" });
   if ($("audit-type").value) q.set("type", $("audit-type").value);
   if ($("audit-status").value) q.set("status", $("audit-status").value);
-  $("auditlist").replaceChildren(el("p", { class: "muted small" }, "Loading…"));
+  $("auditlist").replaceChildren(el("p", { class: "quiet small" }, "Loading…"));
   try {
     const res = await api(`/admin/audit?${q}`);
     const body = await res.json();
     if (!res.ok) return $("auditlist").replaceChildren(errorBox(describeError(body)));
     if (body.mode === "off") return $("auditlist").replaceChildren(el("p", {}, "The audit log is turned off on this server (AUDIT_LOG_CONTENT=off)."));
-    if (!body.records.length) return $("auditlist").replaceChildren(el("p", { class: "muted" }, "No entries for these filters."));
+    if (!body.records.length) return $("auditlist").replaceChildren(el("p", { class: "quiet" }, "No entries for these filters."));
     $("auditlist").replaceChildren(
-      el("p", { class: "small muted" }, `${body.count} entries, newest first${body.mode === "hashed" ? " · text is stored as hashes on this server" : ""}`),
+      el("p", { class: "small quiet note" }, `${plural(body.count, "entry", "entries")}, newest first${body.mode === "hashed" ? ". Text is stored as hashes on this server." : ""}`),
       el("ol", { class: "audit" }, ...body.records.map(renderAuditRecord)),
     );
   } catch (err) {
@@ -643,34 +661,45 @@ async function loadAudit() {
 }
 
 function renderAuditRecord(r) {
-  const when = new Date(r.at).toLocaleString();
   let what;
+  let outcome = AUDIT_STATUS[r.status] || ["", r.status];
   let detail = [];
+  const bad = (text, words) => el("div", {}, tag("bad", text), " ", words);
   if (r.type === "qa") {
-    what = `Question · ${AUDIT_STATUS[r.status] || r.status}${r.decidedBy ? ` (${r.decidedBy})` : ""}`;
+    what = r.content === "hashed" ? "Question (stored as a hash)" : r.question;
+    if (r.status === "answered" && (r.rejectedCitations.length || (r.unsupportedClaims || []).length)) outcome = ["bad", "Answered, flagged"];
+    const readable = r.content !== "hashed";
     detail = [
-      el("p", {}, el("strong", {}, "Q: "), r.question),
-      r.answer ? el("p", {}, el("strong", {}, "A: "), r.answer) : null,
-      ...r.citations.map((c) => el("p", { class: "small" }, `↳ ${c.source}${c.section ? ` · ${c.section}` : ""}: “${c.quote}”`)),
-      ...r.rejectedCitations.map((c) => el("p", { class: "small problem" }, `✗ not in the documents (${c.problem}): “${c.quote}”`)),
-      ...(r.unsupportedClaims || []).map((u) => el("p", { class: "small problem" }, `⚑ not backed by the quotes (${u.reason} “${u.detail}”): ${u.sentence}`)),
-      r.clarifyingQuestion ? el("p", { class: "small" }, `Asked back: ${r.clarifyingQuestion}`) : null,
-      r.declineReason ? el("p", { class: "small" }, `Declined: ${r.declineReason}`) : null,
+      r.answer ? el("p", {}, r.answer) : null,
+      ...r.citations.map((c) => el("div", {}, locator(c.source, c.section), quote(c.quote, readable))),
+      ...r.rejectedCitations.map((c) => el("div", {}, tag("bad", c.problem === "quote_too_short" ? "Quote too short" : c.problem === "unknown_chunk" ? "Unknown source" : "Quote rejected"), quote(c.quote, false))),
+      ...(r.unsupportedClaims || []).map((u) => bad("Not in the quotes", `${u.sentence} (${u.reason === "number" ? "" : "“not” claim: "}${u.detail})`)),
+      r.clarifyingQuestion ? el("p", {}, `Asked back: ${r.clarifyingQuestion}`) : null,
+      r.declineReason ? el("p", {}, `Declined: ${r.declineReason}`) : null,
     ];
   } else if (r.type === "extract") {
-    what = `Extraction (${r.kind}) · ${AUDIT_STATUS[r.status] || r.status}`;
-    detail = [
-      el("p", { class: "small" }, r.file ? `${r.file.name} · ${r.attempts} attempt${r.attempts === 1 ? "" : "s"}` : `text input · ${r.attempts} attempts`),
-      ...r.issues.map((i) => el("p", { class: "small problem" }, i)),
-    ];
+    what = `Extraction, ${r.kind}: ${r.file ? r.file.name : "text input"}`;
+    detail = [el("p", { class: "small" }, plural(r.attempts, "attempt")), ...r.issues.map((i) => el("p", { class: "small problem" }, i))];
   } else {
-    what = `Document ${r.action} · ${r.source}${r.status === "error" ? " · failed" : ""}`;
+    what = `Document ${r.action}: ${r.source}`;
+    // A document change has no check to pass: only a failure gets a tag.
+    outcome = r.status === "error" ? AUDIT_STATUS.error : null;
   }
   if (r.error) detail.push(el("p", { class: "small problem" }, `${r.error.code}: ${r.error.message}`));
   return el(
     "li",
     {},
-    el("details", {}, el("summary", {}, el("span", { class: "muted small" }, `${when} · ${r.userId} · `), what), ...detail, el("p", { class: "small muted" }, `trace ${r.traceId} · ${r.latencyMs} ms${r.reusedFrom ? ` · repeats the answer of trace ${r.reusedFrom}` : ""}`)),
+    el(
+      "details",
+      {},
+      el("summary", {}, el("time", { datetime: r.at }, new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })), el("span", { class: "quiet" }, r.userId), el("span", { class: "what" }, what), outcome ? tag(...outcome) : null),
+      el(
+        "div",
+        { class: "detail" },
+        ...detail,
+        el("p", { class: "loc" }, `trace ${r.traceId}, ${r.latencyMs} ms${r.reusedFrom ? `, repeats the answer of trace ${r.reusedFrom}` : ""}`),
+      ),
+    ),
   );
 }
 
@@ -691,14 +720,19 @@ async function loadEvals() {
       ...body.datasets.map((d) =>
         el(
           "div",
-          { class: "result" },
-          el("p", { class: "label" }, `${d.id} · ${d.cases} cases`),
+          { class: "set" },
           el(
             "div",
-            { class: "row" },
-            el("button", { type: "button", disabled: running ? "" : null, onclick: () => startEval(d.id, "retrieval-only") }, "Check search (fast)"),
-            el("button", { type: "button", class: "secondary", disabled: running ? "" : null, onclick: () => startEval(d.id, "full") }, "Full check (slow)"),
+            { class: "head" },
+            el("h3", {}, setName(d.id)),
+            el(
+              "div",
+              {},
+              el("button", { type: "button", class: "link", disabled: running ? "" : null, onclick: () => startEval(d.id, "retrieval-only") }, "Check search (fast)"),
+              el("button", { type: "button", class: "link", disabled: running ? "" : null, onclick: () => startEval(d.id, "full") }, "Full check (slow)"),
+            ),
           ),
+          el("p", { class: "small quiet" }, plural(d.cases, "case")),
           renderHistory(body.history[d.id] || []),
         ),
       ),
@@ -715,14 +749,17 @@ function runTime(file) {
   return m ? new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}Z`).toLocaleString() : file;
 }
 
-const pct = (v) => (typeof v === "number" ? `${Math.round(v * 1000) / 10}%` : "—");
+/** Always the count, never a lone percentage. */
+const passed = (s) => (typeof s.passRate === "number" ? `${Math.round(s.passRate * s.cases)} / ${s.cases}` : "–");
+const setName = (id) => (id === "dataset.jsonl" ? "Main test set" : id);
+const MODE = { "retrieval-only": "Search only", full: "Full" };
 
 function renderHistory(list) {
-  if (!list.length) return el("p", { class: "small muted" }, "No runs yet.");
+  if (!list.length) return el("p", { class: "small quiet" }, "No runs yet.");
   return el(
     "table",
-    { class: "docs" },
-    el("thead", {}, el("tr", {}, el("th", {}, "Run"), el("th", {}, "Mode"), el("th", {}, "Cases"), el("th", {}, "Passed"), el("th", {}, "Regressions"))),
+    { class: "plain" },
+    el("thead", {}, el("tr", {}, el("th", {}, "Run"), el("th", {}, "Check"), el("th", {}, "Passed"), el("th", {}, "Passed before, fail now"))),
     el(
       "tbody",
       {},
@@ -730,11 +767,10 @@ function renderHistory(list) {
         el(
           "tr",
           {},
-          el("td", { class: "small" }, runTime(h.file)),
-          el("td", { class: "small" }, h.summary ? h.summary.mode : "—"),
-          el("td", {}, h.summary ? String(h.summary.cases) : "—"),
-          el("td", {}, h.summary ? pct(h.summary.passRate) : "—"),
-          el("td", {}, h.regressions === null ? "no baseline" : String(h.regressions)),
+          el("td", { class: "num" }, runTime(h.file)),
+          el("td", {}, h.summary ? MODE[h.summary.mode] || h.summary.mode : "–"),
+          el("td", { class: "num", "data-label": "Passed" }, h.summary ? passed(h.summary) : "–"),
+          el("td", { class: h.regressions ? "problem" : "", "data-label": "Passed before, fail now" }, h.regressions === null ? "no baseline" : String(h.regressions)),
         ),
       ),
     ),
@@ -768,98 +804,103 @@ function watchEval(id) {
 function renderJob(job) {
   const s = job.summary;
   const broken = job.comparison && Array.isArray(job.comparison.broken) ? job.comparison.broken : null;
-  const state =
-    job.status === "running"
-      ? `running since ${new Date(job.startedAt).toLocaleTimeString()}`
-      : job.status === "passed"
-        ? "finished"
-        : `stopped (exit code ${job.exitCode})`;
+  const failed = job.status === "failed";
+  const running = job.status === "running";
   return el(
     "div",
-    { class: `result ${job.status === "failed" ? "error-box" : "answered"}` },
-    el("p", { class: "label" }, `${job.dataset} · ${job.mode} · ${state}`),
-    s ? el("p", {}, `${s.cases} cases · passed ${pct(s.passRate)}`) : null,
-    broken ? el("p", { class: broken.length ? "problem" : "small" }, broken.length ? `Passed in the baseline, fail now: ${broken.join(", ")}` : "No case that passed in the baseline fails now.") : null,
-    el("pre", { class: "output" }, (job.output || []).slice(-40).join("\n")),
+    { class: "sheet", ...(running ? {} : { "data-state": failed || (broken && broken.length) ? "bad" : "ok" }) },
+    el(
+      "div",
+      { class: "head" },
+      el("strong", {}, `${setName(job.dataset)}, ${(MODE[job.mode] || job.mode).toLowerCase()}`),
+      running ? tag("", `Running since ${new Date(job.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`) : failed ? tag("bad", `Stopped, exit code ${job.exitCode}`) : tag(broken && broken.length ? "bad" : "ok", `${s ? passed(s) : ""} passed`),
+    ),
+    broken ? el("p", { class: broken.length ? "problem" : "" }, broken.length ? `Passed in the baseline, fail now: ${broken.join(", ")}` : "No case that passed in the baseline fails now.") : null,
+    el("pre", {}, (job.output || []).slice(-40).join("\n")),
   );
 }
+
+const RECORD_STATE = { ok: ["ok", "Passed checks"], incomplete: ["ask", "Incomplete"], invalid: ["bad", "Needs review"], error: ["bad", "Failed"] };
 
 function renderRecord({ file, result }) {
-  const cls = result.status === "ok" ? "answered" : result.status === "error" ? "error-box" : "clarify";
-  const after = result.attempts > 1 ? ` after ${result.attempts} attempts` : "";
-  const state =
-    result.status === "ok"
-      ? `extracted · passed checks${after}`
-      : result.status === "incomplete"
-        ? `incomplete · required fields not in the document: ${result.missing.join(", ")}`
-        : result.status === "invalid"
-          ? `needs review · failed checks after ${result.attempts} attempts`
-          : "failed";
-  const title = el("p", { class: "label" }, `${file} · ${state}`);
-  if (result.status === "error") return el("div", { class: `result ${cls}` }, title, el("p", {}, describeError(result)));
-  return el(
-    "div",
-    { class: `result ${cls}` },
-    title,
-    result.status === "invalid" && !result.fields ? el("ul", { class: "issues" }, ...result.issues.map((i) => el("li", {}, i))) : null,
-    result.fields ? renderFieldTable(result.data, result.fields) : renderFields(result.data),
+  const [state, words] = RECORD_STATE[result.status];
+  const head = el("div", { class: "head" }, el("p", { class: "loc" }, file), tag(state, words));
+  if (result.status === "error") return sheet(state, head, el("p", {}, describeError(result)));
+  const issues = result.status === "invalid" && !result.fields ? result.issues : [];
+  const loose = issues.filter((i) => !Object.keys(result.data || {}).some((name) => issueOf(i, name)));
+  const why =
+    result.status === "incomplete"
+      ? el("p", { class: "small" }, "Required but not in the document: ", el("code", {}, result.missing.join(", ")))
+      : loose.length
+        ? el("ul", { class: "small problem" }, ...loose.map((i) => el("li", {}, i)))
+        : null;
+  const rows = result.fields ? fieldRows(result.data, result.fields) : policyRows(result.data, result.status === "ok", issues);
+  return sheet(
+    state,
+    head,
+    result.attempts > 1 ? el("p", { class: "small quiet" }, `The first version failed its checks; this is attempt ${result.attempts}.`) : null,
+    why,
+    el("table", { class: "record" }, el("thead", {}, el("tr", {}, el("th", {}, "Field"), el("th", {}, "Value"), el("th", {}, "Check"))), el("tbody", {}, ...rows)),
   );
 }
 
-const FIELD_STATE = { ok: "checked", missing: "missing (required)", empty: "not in document", invalid: "invalid" };
+const isEmpty = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
 
-/** Field-based records: each value with its quote and its own check result. */
-function renderFieldTable(data, report) {
-  return el(
-    "table",
-    { class: "docs fields-table" },
-    el("thead", {}, el("tr", {}, el("th", {}, "Field"), el("th", {}, "Value"), el("th", {}, "Evidence"), el("th", {}, "Check"))),
-    el(
-      "tbody",
+/** Field-based records: each value with its quote and its own check result (src/extraction/fields.ts). */
+function fieldRows(data, report) {
+  return report.map((f) => {
+    const { value, evidence } = data[f.name] || {};
+    const passedCheck = f.status === "ok";
+    const quotes = isEmpty(evidence) ? [] : [].concat(evidence);
+    return el(
+      "tr",
       {},
-      ...report.map((f) => {
-        const fv = data[f.name] || { value: null, evidence: null };
-        const value = fv.value === null || fv.value === undefined ? "—" : Array.isArray(fv.value) ? fv.value.join("; ") : String(fv.value);
-        const ev = fv.evidence === null || fv.evidence === undefined ? "" : Array.isArray(fv.evidence) ? fv.evidence.map((q) => `“${q}”`).join(" ") : `“${fv.evidence}”`;
-        return el(
-          "tr",
-          { class: `field-${f.status}` },
-          el("td", {}, label(f.name) + (f.required ? " *" : "")),
-          el("td", {}, value),
-          el("td", { class: "evidence small" }, ev),
-          el("td", { class: "small" }, FIELD_STATE[f.status], ...f.problems.map((p) => el("div", { class: "problem" }, p))),
-        );
-      }),
-    ),
-  );
-}
-
-function renderFields(data) {
-  const rows = [];
-  for (const [k, v] of Object.entries(data)) {
-    let value;
-    if (Array.isArray(v) && v.length && typeof v[0] === "object") {
-      value = el(
-        "ol",
+      el("th", { scope: "row" }, f.name),
+      el("td", {}, isEmpty(value) ? el("span", { class: "quiet" }, "Not in the document") : [].concat(value).join("; "), ...(isEmpty(value) ? [] : quotes.map((q) => quote(q, passedCheck)))),
+      el(
+        "td",
         {},
-        ...v.map((item) =>
-          el(
-            "li",
-            {},
-            ...Object.entries(item).map(([ik, iv]) =>
-              el("div", { class: ik === "evidence" ? "evidence" : "" }, ik === "evidence" ? `“${iv}”` : `${label(ik)}: ${iv ?? "—"}`),
-            ),
-          ),
-        ),
-      );
-    } else if (Array.isArray(v)) value = v.join(", ") || "—";
-    else value = v === null || v === "" ? "—" : String(v);
-    rows.push(el("dt", {}, label(k)), el("dd", {}, value));
-  }
-  return el("dl", { class: "fields" }, ...rows);
+        passedCheck ? tag("ok", quotes.length > 1 ? "Quotes match" : "Quote matches") : f.status === "missing" ? tag("ask", "Required") : f.status === "invalid" ? tag("bad", "Check failed") : null,
+        ...f.problems.map((p) => el("p", { class: "small problem" }, p)),
+      ),
+    );
+  });
 }
 
-const label = (k) => k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+/**
+ * The policy record. Its checks run on the record as a whole (src/extraction/schemas.ts), so they are only
+ * named once it passed: a real date, an email that is in the document, a quote for every obligation. The
+ * other fields are held to a format and nothing more, and say so.
+ */
+const POLICY_CHECKS = { effective_date: "Real date", contact_email: "In the document", obligations: "Quotes match" };
+
+/** "effective_date …" and "obligations[0].evidence …" belong to the field they start with. */
+const issueOf = (issue, name) => issue.startsWith(name) && /^\W/.test(issue.slice(name.length));
+
+function policyRows(data, allPassed, issues) {
+  return Object.entries(data).map(([name, v]) => {
+    let value;
+    if (isEmpty(v)) value = el("span", { class: "quiet" }, "Not in the document");
+    else if (Array.isArray(v) && typeof v[0] === "object") {
+      value = el(
+        "ul",
+        {},
+        ...v.map((o) => el("li", {}, el("strong", {}, o.requirement), el("p", { class: "due" }, `deadline: ${o.deadline || "none stated"}`), quote(o.evidence, allPassed))),
+      );
+    } else value = Array.isArray(v) ? v.join(", ") : String(v);
+    const check = POLICY_CHECKS[name];
+    const failed = issues.filter((i) => issueOf(i, name));
+    return el(
+      "tr",
+      {},
+      el("th", { scope: "row" }, name),
+      el("td", {}, value),
+      failed.length
+        ? el("td", {}, tag("bad", "Check failed"), ...failed.map((i) => el("p", { class: "small problem" }, i)))
+        : el("td", {}, isEmpty(v) || !allPassed ? null : check ? tag("ok", check) : el("span", { class: "quiet" }, "Format only")),
+    );
+  });
+}
 
 /** Downloads the results already shown; no second extraction. */
 function download(body, format) {

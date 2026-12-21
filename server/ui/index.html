@@ -1,113 +1,151 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Document assistant</title>
+<title>KatoDoc document assistant</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/ui/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/ui/app.css">
 <script src="/ui/app.js" defer></script>
 </head>
 <body>
-<header class="bar">
-  <h1>Document assistant</h1>
-  <p id="where" class="where-badge" hidden></p>
-  <p id="status" class="status" role="status">Not connected</p>
-  <button id="signout" class="link" type="button" hidden>Sign out</button>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <h1 class="name">KatoDoc</h1>
+    <p class="by">Document assistant</p>
+    <p id="status" class="status" role="status">Not connected</p>
+    <button id="signout" class="link" type="button" hidden>Sign out</button>
+    <button id="theme" class="theme" type="button" aria-label="Switch between light and dark mode">
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>
+    </button>
+  </div>
 </header>
 
-<main>
-  <section id="signin" class="panel" hidden>
+<main id="main" class="wrap">
+  <section id="signin" class="signin" hidden>
     <h2>Sign in</h2>
-    <p class="muted">Paste the access key you were given. It stays in this browser tab only, unless you tick the box.</p>
+    <p class="quiet">Paste the access key you were given. It stays in this browser tab only, unless you tick the box.</p>
     <form id="signin-form">
       <label for="key">Access key</label>
       <input id="key" type="password" autocomplete="off" required minlength="24">
       <label class="check"><input id="remember" type="checkbox"> Remember on this device</label>
-      <button type="submit">Sign in</button>
-      <p id="signin-error" class="error" role="alert"></p>
+      <button class="button" type="submit">Sign in</button>
+      <p id="signin-error" class="problem" role="alert"></p>
     </form>
   </section>
 
   <div id="app" hidden>
-    <nav class="tabs" role="tablist">
-      <button role="tab" id="tab-ask" aria-controls="ask" aria-selected="true">Ask a question</button>
-      <button role="tab" id="tab-extract" aria-controls="extract" aria-selected="false">Extract records</button>
-      <button role="tab" id="tab-docs" aria-controls="docs" aria-selected="false">Documents</button>
-      <button role="tab" id="tab-audit" aria-controls="audit" aria-selected="false" class="admin-only" hidden>Audit log</button>
-      <button role="tab" id="tab-evals" aria-controls="evals" aria-selected="false" class="admin-only" hidden>Quality checks</button>
-    </nav>
+    <div class="bench">
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button role="tab" id="tab-ask" aria-controls="ask" aria-selected="true">Ask a question</button>
+        <button role="tab" id="tab-extract" aria-controls="extract" aria-selected="false">Extract records</button>
+        <button role="tab" id="tab-docs" aria-controls="docs" aria-selected="false">Documents</button>
+        <button role="tab" id="tab-audit" aria-controls="audit" aria-selected="false" class="admin-only" hidden>Audit log</button>
+        <button role="tab" id="tab-evals" aria-controls="evals" aria-selected="false" class="admin-only" hidden>Quality checks</button>
+      </nav>
+      <p id="where" class="where" hidden></p>
+    </div>
 
+    <!-- Every tab has the same two parts: what you do on the left, what comes back on the right. -->
     <section id="ask" role="tabpanel" aria-labelledby="tab-ask" class="panel">
-      <form id="ask-form">
-        <label for="question">Your question</label>
-        <textarea id="question" rows="3" maxlength="2000" required placeholder="e.g. How long do I have to return my laptop when I leave?"></textarea>
+      <form id="ask-form" class="side">
+        <h2><label for="question">Your question</label></h2>
+        <textarea id="question" rows="4" maxlength="2000" required placeholder="e.g. How long do I have to return my laptop when I leave?"></textarea>
         <div class="row">
-          <button type="submit" id="ask-btn">Ask</button>
-          <span id="ask-wait" class="muted" aria-live="polite"></span>
+          <button type="submit" id="ask-btn" class="button">Ask</button>
+          <span id="ask-wait" class="wait" aria-live="polite"></span>
         </div>
+        <p class="quiet small">Answers come only from your organization’s documents. Each one shows the exact sentence it’s based on, so you can check it.</p>
       </form>
-      <div id="found"></div>
-      <div id="answer" aria-live="polite"></div>
-      <p class="muted small">Answers come only from your organization’s documents. Each one shows the exact sentence it’s based on, so you can check it.</p>
-    </section>
-
-    <section id="docs" role="tabpanel" aria-labelledby="tab-docs" class="panel" hidden>
-      <p class="muted">Answers come only from these documents. If something is missing here, the assistant will say it isn’t in the documents.</p>
-      <form id="upload-form" class="admin-only inline-form" hidden>
-        <label for="upload-files">Add or replace documents</label>
-        <input id="upload-files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
-        <label for="upload-folder">Folder (optional, e.g. policies)</label>
-        <input id="upload-folder" type="text" maxlength="200" placeholder="leave empty for the top folder">
-        <div class="row">
-          <button type="submit" id="upload-btn">Upload</button>
-          <span id="upload-wait" class="muted" aria-live="polite"></span>
+      <div class="out">
+        <div id="ask-empty" class="empty">
+          <p>Every question ends one of three ways:</p>
+          <dl class="ends">
+            <div><dt><span class="tag ok">Answer with sources</span></dt><dd>Each quote is matched word for word against the document.</dd></div>
+            <div><dt><span class="tag no">Not in the documents</span></dt><dd>It says so instead of guessing.</dd></div>
+            <div><dt><span class="tag ask">Which one do you mean?</span></dt><dd>More than one thing matches, so it asks.</dd></div>
+          </dl>
         </div>
-        <p class="muted small">A file with the same name and folder replaces the current one and becomes a new version. Answers use the change as soon as the upload finishes.</p>
-        <div id="upload-result" aria-live="polite"></div>
-      </form>
-      <div id="doclist" aria-live="polite"></div>
-    </section>
-
-    <section id="audit" role="tabpanel" aria-labelledby="tab-audit" class="panel" hidden>
-      <form id="audit-form" class="filters">
-        <label>From <input id="audit-since" type="date" required></label>
-        <label>To <input id="audit-until" type="date" required></label>
-        <label>Type
-          <select id="audit-type"><option value="">All</option><option value="qa">Questions</option><option value="extract">Extractions</option><option value="document">Document changes</option></select>
-        </label>
-        <label>Outcome
-          <select id="audit-status"><option value="">All</option><option value="answered">Answered</option><option value="insufficient_context">Not in the documents</option><option value="needs_clarification">Asked which one</option><option value="error">Error</option><option value="ok">Extraction ok</option><option value="incomplete">Extraction incomplete</option><option value="invalid">Extraction needs review</option></select>
-        </label>
-        <button type="submit">Show</button>
-      </form>
-      <div id="auditlist" aria-live="polite"></div>
-    </section>
-
-    <section id="evals" role="tabpanel" aria-labelledby="tab-evals" class="panel" hidden>
-      <p class="muted">Runs a saved test set: questions with known answers, questions the documents can’t answer, and ambiguous ones. Every run is compared case by case with the accepted baseline.</p>
-      <p class="muted small">The search check takes seconds. The full check asks the model every question (on a laptop CPU, 30–90 s each) and slows answers for everyone while it runs.</p>
-      <div id="evallist" aria-live="polite"></div>
-      <div id="evalrun" aria-live="polite"></div>
+        <div id="found"></div>
+        <div id="answer" aria-live="polite"></div>
+      </div>
     </section>
 
     <section id="extract" role="tabpanel" aria-labelledby="tab-extract" class="panel" hidden>
-      <form id="extract-form">
-        <label for="files">Documents (PDF, Word, Markdown, text, CSV, JSON)</label>
+      <form id="extract-form" class="side">
+        <h2>Extract records</h2>
+        <label for="files">Documents</label>
         <input id="files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
+        <p class="quiet small">PDF, Word, Markdown, text, CSV or JSON. Up to 15 MB at a time.</p>
         <label for="kind">Record type</label>
         <select id="kind"></select>
-        <p id="kind-help" class="muted small"></p>
+        <p id="kind-help" class="quiet small"></p>
         <div id="custom-box" hidden>
-          <label for="custom-fields">Your fields, one per line: <code>name: type</code>, optionally <code>, required</code> and <code>— description</code></label>
-          <textarea id="custom-fields" rows="5" placeholder="client_name: string, required — the customer&#39;s company name&#10;start_date: date&#10;monthly_fee: number&#10;services: list"></textarea>
-          <p class="muted small">Types: string, number, date, email, boolean, list.</p>
+          <label for="custom-fields">Your fields, one per line</label>
+          <textarea id="custom-fields" class="mono" rows="5" placeholder="client_name: string, required — the customer&#39;s company name&#10;start_date: date&#10;monthly_fee: number&#10;services: list"></textarea>
+          <p class="quiet small">Write <code>name: type</code>, then optionally <code>, required</code> and <code>— description</code>. Types: string, number, date, email, boolean, list.</p>
         </div>
         <div class="row">
-          <button type="submit" id="extract-btn">Extract</button>
-          <span id="extract-wait" class="muted" aria-live="polite"></span>
+          <button type="submit" id="extract-btn" class="button">Extract</button>
+          <span id="extract-wait" class="wait" aria-live="polite"></span>
         </div>
       </form>
-      <div id="records" aria-live="polite"></div>
+      <div class="out">
+        <div id="records" aria-live="polite"><p class="empty quiet">Records appear here: every field, its value, and the check it passed or failed.</p></div>
+      </div>
+    </section>
+
+    <section id="docs" role="tabpanel" aria-labelledby="tab-docs" class="panel" hidden>
+      <div class="side">
+        <h2>Documents</h2>
+        <p>Answers come only from these documents. If something is missing here, the assistant will say it isn’t in the documents.</p>
+        <form id="upload-form" class="admin-only" hidden>
+          <h3>Add or replace</h3>
+          <label for="upload-files">Files</label>
+          <input id="upload-files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
+          <label for="upload-folder">Folder (optional)</label>
+          <input id="upload-folder" type="text" maxlength="200" placeholder="e.g. policies">
+          <div class="row">
+            <button type="submit" id="upload-btn" class="button">Upload</button>
+            <span id="upload-wait" class="wait" aria-live="polite"></span>
+          </div>
+          <p class="quiet small">A file with the same name and folder replaces the current one and becomes a new version. Answers use the change as soon as the upload finishes.</p>
+        </form>
+        <div id="upload-result" aria-live="polite"></div>
+      </div>
+      <div class="out" id="doclist" aria-live="polite"></div>
+    </section>
+
+    <section id="audit" role="tabpanel" aria-labelledby="tab-audit" class="panel" hidden>
+      <form id="audit-form" class="side">
+        <h2>Audit log</h2>
+        <p>Who asked what, what came back, and from which sources.</p>
+        <div class="pair">
+          <div><label for="audit-since">From</label><input id="audit-since" type="date" required></div>
+          <div><label for="audit-until">To</label><input id="audit-until" type="date" required></div>
+        </div>
+        <label for="audit-type">Type</label>
+        <select id="audit-type"><option value="">All</option><option value="qa">Questions</option><option value="extract">Extractions</option><option value="document">Document changes</option></select>
+        <label for="audit-status">Outcome</label>
+        <select id="audit-status"><option value="">All</option><option value="answered">Answered</option><option value="insufficient_context">Not in the documents</option><option value="needs_clarification">Asked which one</option><option value="error">Error</option><option value="ok">Extraction passed checks</option><option value="incomplete">Extraction incomplete</option><option value="invalid">Extraction needs review</option></select>
+        <div class="row"><button type="submit" class="button">Show</button></div>
+      </form>
+      <div class="out" id="auditlist" aria-live="polite"></div>
+    </section>
+
+    <section id="evals" role="tabpanel" aria-labelledby="tab-evals" class="panel" hidden>
+      <div class="side">
+        <h2>Quality checks</h2>
+        <p>Runs a saved test set: questions with known answers, questions the documents can’t answer, and ambiguous ones. Every run is compared case by case with the accepted baseline.</p>
+        <p class="quiet small">The search check takes seconds. The full check asks the model every question (on a laptop CPU, 30–90 s each) and slows answers for everyone while it runs.</p>
+      </div>
+      <div class="out">
+        <div id="evalrun" aria-live="polite"></div>
+        <div id="evallist" aria-live="polite"></div>
+      </div>
     </section>
   </div>
 </main>

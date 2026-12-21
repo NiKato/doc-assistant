@@ -95,6 +95,18 @@ Use the custom properties. Never write a raw colour in a component.
 
 **Button.** Ink fill, sheet text, 2px radius, no shadow. One primary action per view. Everything else is an underlined link.
 
+### The app (`server/ui/`)
+
+Same palette, type, tags and sheets as the public page, arranged as a workbench:
+
+- **Two parts on every tab:** what you do on the left (320px), what comes back on the right. Below 1000px they stack.
+- **A result is a sheet** with its outcome on the top edge: marked, solid, dashed or red. The verdict tag sits directly under the evidence it is about, never after an unrelated failure.
+- **Unchecked text is never marked.** Passages shown while the model is writing carry the plain tag "Found, not checked yet".
+- **Records name the check that ran** on each field ("Real date", "Quote matches", "Format only"), and a failed check sits on its field.
+- **One filled button per tab.** Everything else, Delete included, is an underlined word: red is for failed checks, not for risky actions.
+- **Motion plays once, when a result arrives.** There is no scroll engine here.
+- Colours, sizes and spacing come from classes: the page's security policy blocks inline styles and any outside request.
+
 ## 5. Layout
 
 - Width up to 1180px. Sections are ruled by a 1px ink line, with the heading in a left margin column (about 260px) and the content to its right. Below 1000px the heading moves above.

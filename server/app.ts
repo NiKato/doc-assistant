@@ -1,7 +1,7 @@
 /**
  * HTTP API over the service, on node:http (no framework).
  *
- *   GET  /                       the web page for staff (server/ui/), plus /ui/app.js and /ui/app.css
+ *   GET  /                       the web page for staff (server/ui/), plus its script, styles and fonts under /ui/
  *   GET  /health                 200 when the index loads and the model server answers (details and role need a key)
  *   GET  /documents              what the assistant answers from: id, version, passages, removed hidden instructions,
  *                                plus archived documents
@@ -40,14 +40,17 @@ import type { ApiKey, ServerConfig } from "./config";
 import { EvalJobs } from "./evalJobs";
 
 /**
- * The page, script and stylesheet: read once at start-up, served from memory. A fixed map, so no
+ * The page, script, stylesheet and fonts: read once at start-up, served from memory. A fixed map, so no
  * request path ever reaches the file system.
  */
 const UI_DIR = join(import.meta.dirname, "ui");
-const UI_FILES: Record<string, { file: string; type: string }> = {
+const FONT = { type: "font/woff2", cache: "public, max-age=604800" };
+const UI_FILES: Record<string, { file: string; type: string; cache?: string }> = {
   "/": { file: "index.html", type: "text/html; charset=utf-8" },
   "/ui/app.js": { file: "app.js", type: "text/javascript; charset=utf-8" },
   "/ui/app.css": { file: "app.css", type: "text/css; charset=utf-8" },
+  "/ui/fonts/atkinson-hyperlegible-next-latin.woff2": { file: "fonts/atkinson-hyperlegible-next-latin.woff2", ...FONT },
+  "/ui/fonts/atkinson-hyperlegible-mono-latin.woff2": { file: "fonts/atkinson-hyperlegible-mono-latin.woff2", ...FONT },
 };
 
 /**
@@ -56,7 +59,7 @@ const UI_FILES: Record<string, { file: string; type: string }> = {
  */
 const PAGE_HEADERS = {
   "content-security-policy":
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; " +
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; " +
     "form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
   "referrer-policy": "no-referrer",
   "x-frame-options": "DENY",
@@ -169,7 +172,7 @@ export function createApiHandler(deps: ApiDeps) {
       }
     });
   const ui = Object.fromEntries(
-    Object.entries(UI_FILES).map(([path, f]) => [path, { body: readFileSync(join(UI_DIR, f.file)), type: f.type }]),
+    Object.entries(UI_FILES).map(([path, f]) => [path, { body: readFileSync(join(UI_DIR, f.file)), type: f.type, cache: f.cache ?? "no-cache" }]),
   );
   const userKeys = server.keys.map((k) => ({ ...k, admin: false, digest: digest(k.key) }));
   const adminKeys = server.adminKeys.map((k) => ({ ...k, admin: true, digest: digest(k.key) }));
@@ -201,7 +204,7 @@ export function createApiHandler(deps: ApiDeps) {
     const page = ui[url.pathname];
     if (page) {
       needs("GET");
-      res.writeHead(200, { "content-type": page.type, "cache-control": "no-cache", ...PAGE_HEADERS });
+      res.writeHead(200, { "content-type": page.type, "cache-control": page.cache, ...PAGE_HEADERS });
       return res.end(page.body);
     }
 
