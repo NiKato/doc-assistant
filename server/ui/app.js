@@ -587,6 +587,8 @@ $("extract-form").addEventListener("submit", async (e) => {
       return;
     }
   }
+  if (!records.saved && !confirm("Your changes to the records on this page haven’t been downloaded. Extract again and lose them?")) return;
+  records = { ...records, saved: true };
   $("extract-btn").disabled = true;
   $("records").replaceChildren();
   $("extract-empty").hidden = true;
@@ -611,7 +613,8 @@ $("extract-form").addEventListener("submit", async (e) => {
       $("records").replaceChildren(errorBox(describeError(body)));
       return;
     }
-    $("records").replaceChildren(renderBatch(body));
+    records = { original: body, shown: body, changes: [], editing: null, saved: true };
+    showRecords();
   } catch (err) {
     if (err.message !== "unauthorized") $("records").replaceChildren(errorBox("Could not reach the server."));
   } finally {
@@ -620,11 +623,107 @@ $("extract-form").addEventListener("submit", async (e) => {
   }
 });
 
+/**
+ * The records on the page. `original` is what the extraction gave; a person's changes are applied to it on the server
+ * (POST /extract/review), so undoing one is leaving it out. Nothing is stored: the download is the result.
+ */
+let records = { original: null, shown: null, changes: [], editing: null, saved: true };
+window.addEventListener("beforeunload", (e) => !records.saved && e.preventDefault());
+
+const showRecords = () => $("records").replaceChildren(renderBatch(records.shown));
+const fieldNode = (item, name) => document.querySelector(`#records [data-field="${item}/${name}"]`);
+
+/** Puts one change in place of any earlier one for that field; `change` null takes it back. */
+async function changeField(item, name, change) {
+  const changes = records.changes.filter((c) => c.item !== item || c.field !== name);
+  if (change) changes.push({ item, field: name, ...change });
+  const problem = fieldNode(item, name).querySelector(".form-problem");
+  try {
+    const res = await api("/extract/review", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ items: records.original.items, changes }),
+    });
+    const body = await res.json();
+    if (!res.ok) return problem.replaceChildren(el("p", { class: "small problem" }, describeError(body)));
+    records = { ...records, shown: body, changes, editing: null, saved: !changes.length };
+    showRecords();
+    focusField(item, name);
+  } catch (err) {
+    if (err.message !== "unauthorized") problem.replaceChildren(el("p", { class: "small problem" }, "Could not reach the server."));
+  }
+}
+
+function editField(item, name) {
+  const back = records.editing;
+  records.editing = name ? `${item}/${name}` : null;
+  showRecords();
+  if (name) fieldNode(item, name).querySelector("form input, form select, form textarea").focus();
+  else if (back) document.querySelector(`#records [data-field="${back}"] .line-actions button`)?.focus();
+}
+
+function focusField(item, name) {
+  const row = fieldNode(item, name);
+  row.setAttribute("tabindex", "-1");
+  row.focus({ preventScroll: true });
+}
+
+function fieldForm(item, f, value) {
+  const id = "edit-field";
+  const attrs = { id, "aria-describedby": "edit-field-help" };
+  let input;
+  let help = "Leave it empty if the document doesn’t state it.";
+  let read = () => input.value.trim() || null;
+  if (f.type === "boolean") {
+    input = el("select", attrs, el("option", { value: "" }, "Not stated"), el("option", { value: "true" }, "true"), el("option", { value: "false" }, "false"));
+    input.value = isEmpty(value) ? "" : String(value);
+    help = "";
+    read = () => (input.value ? input.value === "true" : null);
+  } else if (f.type === "list") {
+    input = el("textarea", { ...attrs, rows: "4" });
+    input.value = [].concat(value || []).join("\n");
+    help = "One per line. Leave it empty if the document doesn’t state any.";
+    read = () => input.value.split("\n").map((x) => x.trim()).filter(Boolean);
+  } else {
+    input = el("input", { ...attrs, type: { number: "number", date: "date" }[f.type] || "text", ...(f.type === "number" ? { step: "any" } : {}), maxlength: "2000" });
+    input.value = isEmpty(value) ? "" : String(value);
+    if (f.type === "number") read = () => (input.value === "" ? null : Number(input.value));
+  }
+  return el(
+    "form",
+    {
+      class: "line-form",
+      onsubmit: (e) => {
+        e.preventDefault();
+        changeField(item, f.name, { value: read() });
+      },
+      onkeydown: (e) => e.key === "Escape" && editField(item, null),
+    },
+    el("label", { for: id }, `Right value for ${f.name}`),
+    input,
+    el("p", { class: "small quiet", id: "edit-field-help" }, help),
+    el("div", { class: "row" }, el("button", { type: "submit", class: "button" }, "Save"), el("button", { type: "button", class: "link", onclick: () => editField(item, null) }, "Cancel")),
+  );
+}
+
+/** What a person can do with a field: settle a flagged value, or put in the right one. */
+function fieldActions(item, f, value) {
+  const settle = !f.person && !isEmpty(value) && (f.compare || f.status === "invalid");
+  return el(
+    "div",
+    { class: "line-actions" },
+    settle ? action("Confirm", f.name, () => changeField(item, f.name, { confirm: true })) : null,
+    action(isEmpty(value) ? "Add" : "Correct", f.name, () => editField(item, f.name)),
+    f.person ? action("Undo", f.name, () => changeField(item, f.name, null)) : null,
+  );
+}
+
 function renderBatch(body) {
   const { incomplete = 0, invalid, error } = body.counts;
   const compare = body.items.filter((i) => i.result.status === "ok" && toCompare(i.result)).length;
-  const ok = body.counts.ok - compare;
-  const summary = [ok && `${ok} passed checks`, compare && `${compare} to compare`, incomplete && `${incomplete} incomplete`, invalid && `${invalid} need${invalid === 1 ? "s" : ""} review`, error && `${error} failed`]
+  const mine = body.items.filter((i) => i.result.status === "ok" && !toCompare(i.result) && byPerson(i.result)).length;
+  const ok = body.counts.ok - compare - mine;
+  const summary = [ok && `${ok} passed checks`, mine && `${mine} checked by you`, compare && `${compare} to compare`, incomplete && `${incomplete} incomplete`, invalid && `${invalid} need${invalid === 1 ? "s" : ""} review`, error && `${error} failed`]
     .filter(Boolean)
     .join(", ");
   return el(
@@ -1378,11 +1477,12 @@ function renderJob(job) {
 const RECORD_STATE = { ok: ["ok", "Passed checks"], incomplete: ["ask", "Incomplete"], invalid: ["bad", "Needs review"], error: ["bad", "Failed"] };
 
 /** Values whose quote is real but doesn't say them word for word. */
+const byPerson = (result) => (result.fields || []).some((f) => f.person);
 const toCompare = (result) => (result.fields || []).filter((f) => f.compare).length;
 
-function renderRecord({ file, result }) {
+function renderRecord({ file, result }, item) {
   const compare = toCompare(result);
-  const [state, words] = result.status === "ok" && compare ? ["ask", `${compare} to compare`] : RECORD_STATE[result.status];
+  const [state, words] = result.status === "ok" && compare ? ["ask", `${compare} to compare`] : result.status === "ok" && byPerson(result) ? ["ok", "Checked by you"] : RECORD_STATE[result.status];
   const head = el("div", { class: "head" }, el("p", { class: "loc" }, file), tag(state, words));
   if (result.status === "error") return sheet(state, head, el("p", {}, describeError(result)));
   const issues = result.status === "invalid" && !result.fields ? result.issues : [];
@@ -1393,7 +1493,7 @@ function renderRecord({ file, result }) {
       : loose.length
         ? el("ul", { class: "small problem" }, ...loose.map((i) => el("li", {}, i)))
         : null;
-  const rows = result.fields ? fieldRows(result.data, result.fields) : policyRows(result.data, result.status === "ok", issues);
+  const rows = result.fields ? fieldRows(result.data, result.fields, item) : policyRows(result.data, result.status === "ok", issues);
   return sheet(
     state,
     head,
@@ -1406,22 +1506,25 @@ function renderRecord({ file, result }) {
 const isEmpty = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
 
 /** Field-based records: each value with its quote and its own check result (src/extraction/fields.ts). */
-function fieldRows(data, report) {
+function fieldRows(data, report, item) {
   return report.map((f) => {
     const { value, evidence } = data[f.name] || {};
     const passedCheck = f.status === "ok";
     const quotes = isEmpty(evidence) ? [] : [].concat(evidence);
+    const editing = records.editing === `${item}/${f.name}`;
+    const was = f.person === "corrected" ? el("p", { class: "small quiet" }, isEmpty(f.was) ? "The model found nothing." : `The model had: ${[].concat(f.was).join("; ")}`) : null;
     return el(
       "tr",
-      {},
+      { "data-field": `${item}/${f.name}` },
       el("th", { scope: "row" }, f.name),
-      el("td", {}, isEmpty(value) ? el("span", { class: "quiet" }, "Not found") : [].concat(value).join("; "), f.seen ? el("p", { class: "small" }, `Also in the document, not used: ${f.seen.join("; ")}. Check whether it belongs here.`) : null, ...(isEmpty(value) ? [] : quotes.map((q) => quote(q, passedCheck)))),
+      el("td", {}, isEmpty(value) ? el("span", { class: "quiet" }, "Not found") : [].concat(value).join("; "), f.seen ? el("p", { class: "small" }, `Also in the document, not used: ${f.seen.join("; ")}. Check whether it belongs here.`) : null, ...(isEmpty(value) ? [] : quotes.map((q) => quote(q, passedCheck))), was, editing ? fieldForm(item, f, value) : null, el("div", { class: "form-problem", "aria-live": "polite" })),
       el(
         "td",
         {},
-        f.compare ? tag("ask", "Compare") : passedCheck ? tag("ok", quotes.length > 1 ? "Quotes match" : "Quote matches") : f.status === "missing" ? tag("ask", "Required") : f.status === "invalid" ? tag("bad", "Check failed") : null,
+        f.person ? el("p", {}, f.person === "confirmed" ? "Confirmed by you" : isEmpty(value) ? "Left empty by you" : "Corrected by you") : f.compare ? tag("ask", "Compare") : passedCheck ? tag("ok", quotes.length > 1 ? "Quotes match" : "Quote matches") : f.status === "missing" ? tag("ask", "Required") : f.status === "invalid" ? tag("bad", "Check failed") : null,
         f.compare ? el("p", { class: "small" }, "The quote is in the document, but doesn’t say this word for word.") : null,
         ...f.problems.map((p) => el("p", { class: "small problem" }, p)),
+        editing ? null : fieldActions(item, f, value),
       ),
     );
   });
@@ -1469,6 +1572,7 @@ function download(body, format) {
       ? new Blob([JSON.stringify(body.items, null, 2)], { type: "application/json" })
       : new Blob([body.csv], { type: "text/csv" });
   save(blob, `records.${format}`);
+  records.saved = true;
 }
 
 function save(blob, name) {

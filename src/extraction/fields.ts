@@ -39,6 +39,7 @@ export type FieldStatus = "ok" | "missing" | "invalid" | "empty";
 /** Per-field outcome, so a reviewer sees exactly which values are checked and which aren't. */
 export interface FieldReport {
   name: string;
+  type: FieldDef["type"];
   required: boolean;
   /** ok: value with verified evidence · missing: required but not found · empty: optional, not found · invalid: see problems */
   status: FieldStatus;
@@ -47,6 +48,9 @@ export interface FieldReport {
   compare?: true;
   /** For an empty date or email field: those the document has and no field uses. The model may have missed one. */
   seen?: string[];
+  /** Set when a person decided this value (review.ts); `was` is what the model had, if they changed it. */
+  person?: "confirmed" | "corrected";
+  was?: unknown;
 }
 
 type FieldValue = { value: unknown; evidence: string | string[] | null };
@@ -175,6 +179,42 @@ function unused(type: "date" | "email", fields: FieldDef[], data: CustomRecord, 
   return [...new Set(free.map((x) => x.replace(/\s+/g, " ")))].slice(0, 5);
 }
 
+/** Why a value doesn't fit its field's type, or null. */
+export function typeProblem(type: FieldDef["type"], v: unknown): string | null {
+  switch (type) {
+    case "number":
+      return typeof v === "number" && Number.isFinite(v) ? null : "must be a number";
+    case "boolean":
+      return typeof v === "boolean" ? null : "must be true or false";
+    case "list":
+      return Array.isArray(v) && v.every((x) => typeof x === "string") ? null : "must be a list of texts";
+    case "date":
+      return typeof v === "string" && isRealDate(v) ? null : `"${String(v)}" is not a valid YYYY-MM-DD date`;
+    case "email":
+      return typeof v === "string" && EMAIL.test(v) ? null : `"${String(v)}" is not a valid email`;
+    case "string":
+      return typeof v === "string" ? null : "must be text";
+  }
+}
+
+function isRealDate(v: string): boolean {
+  const d = new Date(`${v}T00:00:00Z`);
+  return ISO_DATE.test(v) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+const numberInQuote = (v: number, quote: string) => {
+  const whole = digits(String(Math.trunc(Math.abs(v))));
+  return !whole || digits(quote).includes(whole);
+};
+
+/** Does this one quote state the value? Lists and yes/no answers can't be told this way: false. */
+export function quoteStates(type: FieldDef["type"], v: unknown, quote: unknown): boolean {
+  if (typeof quote !== "string" || !quote.trim()) return false;
+  if (type === "number") return numberInQuote(v as number, quote);
+  if (type === "date") return dateInQuote(v as string, quote);
+  return (type === "string" || type === "email") && textInQuote(v as string, quote);
+}
+
 /** Format and evidence problems per field. Missing values are not problems here: see `fieldReport`. */
 export function checkFields(fields: FieldDef[], data: CustomRecord, sourceText: string): Map<string, string[]> {
   const src = canonicalForMatch(sourceText);
@@ -186,10 +226,7 @@ export function checkFields(fields: FieldDef[], data: CustomRecord, sourceText: 
     const v = fv.value;
     const empty = v === null || v === undefined || (Array.isArray(v) && v.length === 0) || (typeof v === "string" && v.trim() === "");
     if (!empty) {
-      if (f.type === "date" && typeof v === "string") {
-        const d = new Date(`${v}T00:00:00Z`);
-        if (!ISO_DATE.test(v) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) problems.push(`"${v}" is not a valid YYYY-MM-DD date`);
-      }
+      if (f.type === "date" && typeof v === "string" && !isRealDate(v)) problems.push(`"${v}" is not a valid YYYY-MM-DD date`);
       if (f.type === "email" && typeof v === "string") {
         if (!EMAIL.test(v)) problems.push(`"${v}" is not a valid email`);
         else if (!src.includes(v.toLowerCase())) problems.push(`"${v}" does not appear in the document`);
@@ -206,8 +243,7 @@ export function checkFields(fields: FieldDef[], data: CustomRecord, sourceText: 
         if (!ev.trim()) problems.push("evidence quote is missing");
         else if (!inDoc(ev)) problems.push(`evidence is not an exact quote from the document: "${ev.slice(0, 80)}"`);
         else if (f.type === "number" && typeof v === "number") {
-          const whole = digits(String(Math.trunc(Math.abs(v))));
-          if (whole && !digits(ev).includes(whole)) problems.push(`${v} does not appear in its evidence quote`);
+          if (!numberInQuote(v, ev)) problems.push(`${v} does not appear in its evidence quote`);
         } else if (f.type === "date" && typeof v === "string" && ISO_DATE.test(v) && !dateInQuote(v, ev)) {
           problems.push(`the date ${v} is not stated in its evidence quote`);
         }
@@ -242,7 +278,7 @@ export function fieldReport(fields: FieldDef[], data: CustomRecord, sourceText: 
     const p = problems.get(f.name) ?? [];
     const status: FieldStatus = p.length ? "invalid" : empty ? (f.required ? "missing" : "empty") : "ok";
     const seen = (status === "missing" || status === "empty") && (f.type === "date" || f.type === "email") ? unused(f.type, fields, data, sourceText) : [];
-    return { name: f.name, required: f.required, status, problems: p, ...(seen.length ? { seen } : {}), ...(status === "ok" && needsCompare(f, data[f.name]!) ? { compare: true as const } : {}) };
+    return { name: f.name, type: f.type, required: f.required, status, problems: p, ...(seen.length ? { seen } : {}), ...(status === "ok" && needsCompare(f, data[f.name]!) ? { compare: true as const } : {}) };
   });
 }
 

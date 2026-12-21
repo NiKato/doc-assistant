@@ -14,6 +14,7 @@
  *   POST /extract                JSON: {"kind", "text"} or {"kind", "filename", "base64"}; kind "custom" adds "fields"
  *   POST /extract/batch?format=json|csv   {"kind": "policy", "fields"?: [...], "files": [...]}; each file is {"filename", "base64"},
  *                                {"source"} (a document already in the app), {"text"} or {"example"} (see /extract/kinds)
+ *   POST /extract/review         {"items": [...from a batch], "changes": [{"item": 0, "field": "total", "value": 5} or {..., "confirm": true}]}
  *
  * Admin key only:
  *   POST   /admin/reindex                      sync the documents folder and swap in the new index
@@ -46,6 +47,7 @@ import type { AppConfig } from "../src/config";
 import { AppError } from "../src/errors";
 import { extractionResultsToCsv, type BatchItem } from "../src/extraction/export";
 import { extractionExamples, readExample } from "../src/extraction/examples";
+import { applyReview, ReviewRequest } from "../src/extraction/review";
 import { describeKinds, resolveSpec } from "../src/extraction/schemas";
 import { readAuditRecords, type AuditRecord } from "../src/observability/audit";
 import type { ExtractionRequest, KnowledgeService } from "../src/service";
@@ -420,10 +422,18 @@ export function createApiHandler(deps: ApiDeps) {
         res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="extraction.csv"' });
         return res.end(extractionResultsToCsv(items));
       }
-      const counts = { ok: 0, incomplete: 0, invalid: 0, error: 0 };
-      for (const it of items) counts[it.result.status] += 1;
+      const counts = countByStatus(items);
       // csv=1 adds the CSV export to the JSON response, so a UI can offer both downloads from one run.
       return send(res, 200, url.searchParams.get("csv") === "1" ? { counts, items, csv: extractionResultsToCsv(items) } : { counts, items });
+    }
+
+    if (path === "/extract/review") {
+      needs("POST");
+      requireUser();
+      const body = ReviewRequest.safeParse(await readJson(req, server.maxBodyBytes));
+      if (!body.success) throw new HttpError(400, "INPUT", body.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+      const items = applyReview(body.data);
+      return send(res, 200, { counts: countByStatus(items), items, csv: extractionResultsToCsv(items) });
     }
 
     if (path === "/admin/reindex") {
@@ -592,6 +602,12 @@ async function readBody(req: IncomingMessage, max: number): Promise<Buffer> {
     chunks.push(chunk as Buffer);
   }
   return Buffer.concat(chunks);
+}
+
+function countByStatus(items: BatchItem[]) {
+  const counts = { ok: 0, incomplete: 0, invalid: 0, error: 0 };
+  for (const it of items) counts[it.result.status] += 1;
+  return counts;
 }
 
 async function readJson(req: IncomingMessage, max: number): Promise<unknown> {

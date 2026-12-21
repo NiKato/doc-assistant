@@ -291,6 +291,17 @@ describe("/extract", () => {
     for (const e of examples) expect((await readExample(e.id)).bytes.toString()).toContain("fictional");
   });
 
+  it("applies a person's changes to key holders' records only, and refuses bad ones", async () => {
+    await start();
+    const field = { name: "total", type: "number", required: true, status: "missing", problems: [] };
+    const items = [{ file: "a.txt", result: { status: "incomplete", data: { total: { value: null, evidence: null } }, missing: ["total"], attempts: 1, traceId: "t", fields: [field] } }];
+    const ok = await postJson("/extract/review", { items, changes: [{ item: 0, field: "total", value: 5 }] });
+    expect(await json(ok)).toMatchObject({ counts: { ok: 1, incomplete: 0 }, items: [{ result: { status: "ok", data: { total: { value: 5 } } } }], csv: expect.stringContaining("corrected by a person: total") });
+    expect((await postJson("/extract/review", { items, changes: [{ item: 0, field: "total", value: "five" }] })).status).toBe(400);
+    expect((await postJson("/extract/review", { items: "x" })).status).toBe(400);
+    expect((await call("/extract/review", { method: "POST", body: "{}" })).status).toBe(401);
+  });
+
   it("limits batch size", async () => {
     await start({ API_MAX_BATCH_FILES: "1" });
     const f = { filename: "a.md", base64: "eA==" };
