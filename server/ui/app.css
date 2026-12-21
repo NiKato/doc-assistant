@@ -169,7 +169,12 @@ thead th { font-size: 14px; font-weight: 600; color: var(--ink-2); border-top: 0
 .duty .quote { font-size: 14px; line-height: 1.65; margin-top: 6px; }
 .duty .loc { margin-top: 2px; }
 .check-line { margin-top: 10px; }
+.check-line + .small { margin-top: 10px; }
 .check-line + .check-line { margin-top: 16px; }
+.version { display: grid; grid-template-columns: 60px minmax(0, 1fr); align-items: baseline; }
+.version s { color: var(--ink-2); }
+.version strong { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.check-line .version + .loc { margin-left: 60px; }
 .line-actions { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 4px 0 -8px -4px; }
 .line-form { display: grid; gap: 8px; margin-top: 12px; max-width: 520px; }
 .line-form label { margin-top: 4px; }

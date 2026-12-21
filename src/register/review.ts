@@ -28,12 +28,15 @@ export interface Decision {
   at: string;
   /** Whether the quote was in the document when it was last read. */
   found: boolean;
+  /** The sentence that took the quote's place, when the quote is gone and one resembles it. */
+  replacement?: { quote: string; section: string | null } | undefined;
 }
 
 export interface ReviewedLine extends ObligationLine {
   id: string;
   /** False when a confirmed line's quote is no longer in the document. */
   found: boolean;
+  replacement?: Decision["replacement"];
   /** Who confirmed the line, or null when nobody has looked at it. */
   checked: { by: string; at: string } | null;
 }
@@ -56,7 +59,7 @@ export interface Reviewed {
 
 const idOf = (source: string, quote: string, requirement: string) =>
   createHash("sha256").update(JSON.stringify([source, canonicalForMatch(quote), canonicalForMatch(requirement)])).digest("hex").slice(0, 16);
-const overlap = (a: string, b: string) => {
+export const overlap = (a: string, b: string) => {
   const [x, y] = [canonicalForMatch(a), canonicalForMatch(b)];
   return x.includes(y) || y.includes(x);
 };
@@ -89,6 +92,7 @@ export function applyDecisions(entry: RegisterEntry, decisions: Decision[]): Rev
     section: d.section,
     flags: flagsFor(d.requirement, d.deadline, d.quote),
     found: d.found,
+    ...(d.replacement ? { replacement: d.replacement } : {}),
     checked: { by: d.by, at: d.at },
   });
   const lines: ReviewedLine[] = [];
@@ -100,10 +104,11 @@ export function applyDecisions(entry: RegisterEntry, decisions: Decision[]): Rev
   // Confirmed by a person, not read by the AI this time: it stays.
   for (const d of open) if (d.verdict === "confirmed") lines.push(confirmed(d));
 
-  const kept = lines.filter((l) => l.checked);
+  // A quote that is gone covers nothing: its other sentences may still be in the document, without a line.
+  const kept = lines.filter((l) => l.checked).flatMap((l) => (l.found ? [l.quote] : l.replacement ? [l.replacement.quote] : []));
   const uncovered: OpenSentence[] = [];
   for (const u of entry.uncovered) {
-    if (kept.some((l) => overlap(l.quote, u.sentence))) continue;
+    if (kept.some((q) => overlap(q, u.sentence))) continue;
     // Only a decision on the sentence itself closes it: a removed line may have shared it with another duty.
     const closed = [...open].find((d) => d.verdict === "removed" && d.onSentence && canonicalForMatch(d.quote) === canonicalForMatch(u.sentence));
     if (closed) gone(closed);

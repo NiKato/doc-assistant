@@ -22,7 +22,7 @@
  *   POST   /admin/obligations                  {"sources"?: [...]}: read documents into the register in the background
  *                                              (default: new and changed ones); progress is in GET /obligations
  *   DELETE /admin/obligations                  stop after the document being read now
- *   POST   /admin/obligations/review           {"source","id","verdict":"confirmed"|"removed","requirement"?,"deadline"?,"kind"?}:
+ *   POST   /admin/obligations/review           {"source","id","verdict":"confirmed"|"removed","requirement"?,"deadline"?,"kind"?,"useReplacement"?}:
  *                                              a person's decision on a line, or on a sentence without one
  *   DELETE /admin/obligations/review?source=&id=   take the decision back
  *   GET    /admin/audit?since=&until=&type=&status=&user=&limit=   audit records, newest first
@@ -162,6 +162,7 @@ const Review = z.object({
   requirement: z.string().trim().min(1).max(1000).optional(),
   deadline: z.string().max(200).nullable().optional(),
   kind: z.enum(["duty", "permission"]).optional(),
+  useReplacement: z.boolean().optional(),
 });
 
 export interface ApiDeps {

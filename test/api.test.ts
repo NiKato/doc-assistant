@@ -360,9 +360,10 @@ describe("/obligations", () => {
     const log = await json(await call("/admin/audit?type=register", { key: ADMIN }));
     expect(log.records.map((r: { action: string }) => r.action)).toEqual(["undo", "confirm"]);
 
-    await call("/admin/documents?filename=desk.md", { method: "POST", key: ADMIN, body: `${POLICY_TEXT} New.` });
+    await call("/admin/documents?filename=desk.md", { method: "POST", key: ADMIN, body: `${POLICY_TEXT}\n\nLeaving the office is fine.` });
     expect((await decide({ verdict: "confirmed" })).status).toBe(409); // read the new version first
-    expect(find(await json(await call("/obligations", { key: USER })))).toMatchObject({ state: "changed" });
+    // What changed is there before the model has read anything.
+    expect(find(await json(await call("/obligations", { key: USER })))).toMatchObject({ state: "changed", changes: { items: [{ type: "new", after: "Leaving the office is fine." }] } });
 
     // Can't be read now (no scripted output left): the earlier lines stay.
     await postJson("/admin/obligations", { sources: ["desk.md"] }, ADMIN);

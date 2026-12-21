@@ -9,17 +9,18 @@
  * The model misses duties. `uncovered` lists the sentences that sound like one but that no line quotes, and
  * `sectionsWithout` the other parts nothing came from, so a person knows where to look. Neither is complete.
  */
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import type { ExtractionResult } from "../extraction/extract";
 import { csvTable } from "../extraction/export";
 import type { PolicyRecord } from "../extraction/schemas";
 import { canonicalForMatch } from "../ingest/normalize";
 import { findUnsupportedClaims } from "../qa/claims";
-import { kindOf, uncoveredDuties, type LineKind, type UncoveredSentence } from "./duties";
+import { compareSentences, type SentenceChange } from "./changes";
+import { kindOf, sentencesIn, uncoveredDuties, type DocumentSentence, type LineKind } from "./duties";
 import { AppError } from "../errors";
 import type { NormalizedDocument } from "../types";
-import { applyDecisions, type Decision, type OpenSentence, type RemovedLine, type ReviewedLine } from "./review";
+import { applyDecisions, overlap, type Decision, type OpenSentence, type RemovedLine, type ReviewedLine } from "./review";
 
 export interface ObligationLine {
   requirement: string;
@@ -48,17 +49,27 @@ export interface RegisterEntry {
   /** Lines left out because their quote isn't in the document. Kept for review, never part of the register. */
   rejected: { requirement: string; quote: string }[];
   /** Sentences that sound like a duty but have no line. */
-  uncovered: UncoveredSentence[];
+  uncovered: DocumentSentence[];
   /** Sections with neither a line nor an uncovered sentence. */
   sectionsWithout: string[];
+  /** The text that was read, to compare the next version with. Entries from before 2026-12-21 lack it. */
+  sentences?: DocumentSentence[];
+  /** What was different from the version read before this one. */
+  changes?: DocumentChanges | undefined;
   /** Set when the document could not be read; there are no lines then. */
   error: { code: string; message: string } | null;
+}
+
+export interface DocumentChanges {
+  /** When the earlier version was read. */
+  since: string;
+  items: SentenceChange[];
 }
 
 /** unread: never read · current: the file is the one that was read · changed: it has changed since */
 export type RegisterState = "unread" | "current" | "changed";
 
-export interface RegisterDocument extends Partial<Omit<RegisterEntry, "lines" | "uncovered">> {
+export interface RegisterDocument extends Partial<Omit<RegisterEntry, "lines" | "uncovered" | "sentences">> {
   source: string;
   title: string;
   state: RegisterState;
@@ -76,6 +87,8 @@ export interface ReviewInput {
   requirement?: string;
   deadline?: string | null;
   kind?: LineKind;
+  /** Take the sentence that replaced the line's missing quote as its quote. */
+  useReplacement?: boolean;
 }
 
 const words = (s: string) => canonicalForMatch(s).split(" ").filter(Boolean).length;
@@ -101,6 +114,7 @@ export function buildEntry(
     readAt: meta.readAt ?? new Date().toISOString(),
     model: meta.model,
     traceId: result.traceId,
+    sentences: sentencesIn(doc),
   };
   if (result.status === "error") {
     return { ...base, owner: null, lines: [], rejected: [], uncovered: [], sectionsWithout: [], error: { code: result.code, message: result.message } };
@@ -142,6 +156,25 @@ export function buildEntry(
   };
 }
 
+/** What is different in `now` from the version an entry was read from; undefined when that text wasn't kept. */
+export function changesSince(before: RegisterEntry | undefined, now: DocumentSentence[] | undefined): DocumentChanges | undefined {
+  return before?.sentences && now ? { since: before.readAt, items: compareSentences(before.sentences, now) } : undefined;
+}
+
+interface Saved {
+  entries: RegisterEntry[];
+  /** Absent in files from before people could review lines. */
+  decisions?: Decision[];
+}
+
+const BACKUPS_KEPT = 30;
+
+async function replaceFile(path: string, content: object): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(`${path}.tmp`, JSON.stringify(content, null, 1), { mode: 0o600 });
+  await rename(`${path}.tmp`, path);
+}
+
 /** The register on disk: one JSON file, replaced in one step. It holds document text, like the index beside it. */
 export class ObligationRegister {
   private entries: Map<string, RegisterEntry> | undefined;
@@ -155,12 +188,14 @@ export class ObligationRegister {
       let list: RegisterEntry[] = [];
       let decisions: Decision[] = [];
       try {
-        const saved = JSON.parse(await readFile(this.path, "utf8")) as { entries: RegisterEntry[]; decisions?: Decision[] };
+        const saved = JSON.parse(await readFile(this.path, "utf8")) as Saved;
         list = saved.entries;
         decisions = saved.decisions ?? [];
       } catch (err) {
         // No file yet is normal. A damaged one must not be silently replaced by an empty register.
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw new AppError("CONFIG", `The obligations register can't be read (${this.path}). Nothing was changed. Put back the latest copy from ${this.backupDir}.`, { cause: err });
+        }
       }
       if (!this.entries) {
         this.entries = new Map(list.map((e) => [e.source, e]));
@@ -176,10 +211,23 @@ export class ObligationRegister {
 
   /** Save what was read. `doc`, the text it was read from, tells which confirmed quotes are still there. */
   async put(entry: RegisterEntry, doc?: NormalizedDocument): Promise<void> {
-    (await this.load()).set(entry.source, entry);
+    const entries = await this.load();
+    const before = entries.get(entry.source);
+    const changes = before?.sha256 === entry.sha256 ? before.changes : changesSince(before, entry.sentences);
+    entries.set(entry.source, { ...entry, ...(changes ? { changes } : {}) });
     if (doc && !entry.error) {
       const whole = wholeText(doc);
-      this.decisions = this.decisions.map((d) => (d.source === entry.source ? { ...d, found: whole.includes(canonicalForMatch(d.quote)) } : d));
+      const has = (quote: string) => whole.includes(canonicalForMatch(quote));
+      this.decisions = this.decisions.map((d) => {
+        if (d.source !== entry.source) return d;
+        if (has(d.quote)) return { ...d, found: true, replacement: undefined };
+        const last = d.replacement?.quote ?? d.quote;
+        const reworded = changes?.items.filter((c) => c.type === "reworded" && overlap(c.before!, last)) ?? [];
+        if (!reworded.length) return { ...d, found: false, replacement: d.replacement && has(d.replacement.quote) ? d.replacement : undefined };
+        // Of a quote with several sentences, keep the ones that didn't change, if the result is still in the document.
+        const updated = reworded.reduce((q, c) => q.replace(c.before!, () => c.after!), last);
+        return { ...d, found: false, replacement: { quote: has(updated) ? updated : reworded[0]!.after!, section: reworded[0]!.section } };
+      });
     }
     await this.save();
   }
@@ -191,6 +239,12 @@ export class ObligationRegister {
     if (!had && kept.length === this.decisions.length) return;
     this.decisions = kept;
     await this.save();
+    await this.queue(async () => {
+      for (const file of await this.backups()) {
+        const saved = JSON.parse(await readFile(file, "utf8")) as Saved;
+        await replaceFile(file, { ...saved, entries: saved.entries.filter((e) => e.source !== source), decisions: saved.decisions?.filter((d) => d.source !== source) ?? [] });
+      }
+    });
   }
 
   /** Record a person's decision on a line or an open sentence, replacing their earlier one. */
@@ -201,7 +255,9 @@ export class ObligationRegister {
     const open = now?.uncovered.find((u) => u.id === id);
     if (!line && !open) throw new AppError("NOT_FOUND", "This line is not in the register any more. Reload the page and look again.");
     const earlier = this.decisions.find((d) => d.source === source && d.id === id);
-    const quote = line?.quote ?? open!.sentence;
+    const replacement = input.useReplacement ? line?.replacement : undefined;
+    if (input.useReplacement && !replacement) throw new AppError("CONFLICT", "There is no new wording for this line any more. Reload the page and look again.");
+    const quote = replacement?.quote ?? line?.quote ?? open!.sentence;
     const requirement = (input.requirement ?? line?.requirement ?? open!.sentence).trim();
     if (!requirement) throw new AppError("INPUT", "The obligation can't be empty.");
     const decision: Decision = {
@@ -210,14 +266,15 @@ export class ObligationRegister {
       verdict: input.verdict,
       onSentence: earlier?.onSentence ?? !line,
       quote,
-      section: line?.section ?? open?.section ?? null,
+      section: replacement?.section ?? line?.section ?? open?.section ?? null,
       requirement,
       deadline: (input.deadline === undefined ? (line?.deadline ?? null) : input.deadline)?.trim() || null,
       // Added from a sentence on purpose: a duty, unless the person says otherwise.
       kind: input.kind ?? line?.kind ?? "duty",
       by,
       at: new Date().toISOString(),
-      found: line?.found ?? true,
+      found: replacement ? true : (line?.found ?? true),
+      ...(!replacement && line?.replacement ? { replacement: line.replacement } : {}),
     };
     this.decisions = [...this.decisions.filter((d) => d !== earlier), decision];
     await this.save();
@@ -239,14 +296,43 @@ export class ObligationRegister {
   }
 
   private save(): Promise<void> {
-    const run = this.writing.then(async () => {
-      await mkdir(dirname(this.path), { recursive: true });
-      const tmp = `${this.path}.tmp`;
-      await writeFile(tmp, JSON.stringify({ version: 1, entries: [...this.entries!.values()], decisions: this.decisions }, null, 1), { mode: 0o600 });
-      await rename(tmp, this.path);
+    return this.queue(async () => {
+      await this.backUp();
+      await replaceFile(this.path, { version: 1, entries: [...this.entries!.values()], decisions: this.decisions });
     });
+  }
+
+  /** One file operation at a time, in order. */
+  private queue(work: () => Promise<void>): Promise<void> {
+    const run = this.writing.then(work);
     this.writing = run.catch(() => undefined);
     return run;
+  }
+
+  private get backupDir() {
+    return join(dirname(this.path), "register-backups");
+  }
+
+  /** Oldest first: names sort by date. */
+  private async backups(): Promise<string[]> {
+    const names = await readdir(this.backupDir).catch(() => [] as string[]);
+    return names.filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().map((n) => join(this.backupDir, n));
+  }
+
+  /** Before the first change of a day, keep the register as it was: people's decisions can't be made again by the AI. */
+  private async backUp(): Promise<void> {
+    const file = join(this.backupDir, `${new Date().toISOString().slice(0, 10)}.json`);
+    const kept = await this.backups();
+    if (kept.includes(file)) return;
+    let current: string;
+    try {
+      current = await readFile(this.path, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return; // the very first save
+      throw err;
+    }
+    await replaceFile(file, JSON.parse(current));
+    for (const old of [...kept, file].slice(0, -BACKUPS_KEPT)) await rm(old);
   }
 
   /** Every searchable document with its lines, if read. Archived documents are left out but not forgotten. */
@@ -256,7 +342,8 @@ export class ObligationRegister {
       const e = entries.get(f.source);
       const byDefault = !/\.(csv|json)$/i.test(f.source);
       if (!e) return { source: f.source, title: f.title, state: "unread", byDefault };
-      return { ...e, ...applyDecisions(e, this.ofDocument(f.source)), title: f.title, state: e.sha256 === f.sha256 ? "current" : "changed", byDefault };
+      const { sentences: _, ...shown } = e;
+      return { ...shown, ...applyDecisions(e, this.ofDocument(f.source)), title: f.title, state: e.sha256 === f.sha256 ? "current" : "changed", byDefault };
     });
   }
 }

@@ -19,7 +19,8 @@ import { JsonlTraceSink, Trace, type TraceSink } from "./observability/trace";
 import { answerQuestion } from "./qa/answer";
 import { AnswerMemory } from "./qa/reuse";
 import type { FoundPassage, QaResult } from "./qa/schema";
-import { buildEntry, ObligationRegister, type RegisterDocument, type RegisterEntry, type ReviewInput } from "./register/register";
+import { buildEntry, changesSince, ObligationRegister, type RegisterDocument, type RegisterEntry, type ReviewInput } from "./register/register";
+import { sentencesIn, type DocumentSentence } from "./register/duties";
 import { Retriever } from "./retrieval/retriever";
 import { JsonVectorStore } from "./store/vectorStore";
 import { OllamaEmbedder } from "./embeddings/ollama";
@@ -103,6 +104,19 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
   };
 
   const register = new ObligationRegister(config.registerPath);
+  /** A document's text as the register sees it: planted instructions removed, as in the search index. */
+  const readForRegister = async (source: string) => {
+    const bytes = await readFile(join(config.docsDir, source));
+    const doc = await parseDocumentBytes(bytes, source);
+    if (config.sanitizeOnIngest) doc.sections = doc.sections.map((s) => ({ ...s, text: sanitizeText(s.text).text })).filter((s) => s.text.trim());
+    return { bytes, doc };
+  };
+  /** Changed documents are looked at on every visit to the register; parse each version once. */
+  const parsed = new Map<string, { sha256: string; sentences: DocumentSentence[] }>();
+  const changedText = async (source: string, sha256: string) => {
+    if (parsed.get(source)?.sha256 !== sha256) parsed.set(source, { sha256, sentences: sentencesIn((await readForRegister(source)).doc) });
+    return parsed.get(source)!.sentences;
+  };
   const library = new DocumentLibrary(config.docsDir);
 
   /**
@@ -282,7 +296,15 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     /** The obligations register: every searchable document, with the lines read from it. */
     async obligations(): Promise<RegisterDocument[]> {
       await getRetriever();
-      return register.view(currentStore!.files ?? []);
+      const documents = await register.view(currentStore!.files ?? []);
+      // What a changed document says now, next to what was read: no model needed, so it is there at once.
+      return Promise.all(
+        documents.map(async (d) => {
+          if (d.state !== "changed") return d;
+          const now = await changedText(d.source, currentStore!.files!.find((f) => f.source === d.source)!.sha256).catch(() => undefined);
+          return { ...d, changes: changesSince(await register.get(d.source), now) };
+        }),
+      );
     },
 
     /**
@@ -295,9 +317,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       await getRetriever();
       if (!currentStore!.files?.some((f) => f.source === source)) throw new AppError("NOT_FOUND", `No document ${source}.`);
       const started = performance.now();
-      const bytes = await readFile(join(config.docsDir, source));
-      const doc = await parseDocumentBytes(bytes, source);
-      if (config.sanitizeOnIngest) doc.sections = doc.sections.map((s) => ({ ...s, text: sanitizeText(s.text).text })).filter((s) => s.text.trim());
+      const { bytes, doc } = await readForRegister(source);
       const result = (await runExtraction("policy", documentText(doc))) as ExtractionResult<PolicyRecord>;
       await audit.extraction(ctx, result, { kind: "policy", model: modelId, latencyMs: Math.round(performance.now() - started), file: { name: source, bytes } });
       const entry = buildEntry(doc, result, { sha256: createHash("sha256").update(bytes).digest("hex"), model: modelId });

@@ -51,7 +51,7 @@ Each step has a visible result for the user: the Documents tab (what it knows), 
 
 **Configurable, not measured here:** cloud models (Anthropic for answers, Voyage for search). Switching is settings only, but no result on this page used them. A pilot measures them on the client's questions first.
 
-**Not built:** single sign-on (access is by personal API key), HTTPS (put a reverse proxy in front), OCR for scanned PDFs (they're reported as having no text), automatic backups, keeping earlier versions' files (only their hash and date are recorded), removing only the unverified sentence from an answer (today the whole answer is shown, with the unverified quote listed beside it).
+**Not built:** single sign-on (access is by personal API key), HTTPS (put a reverse proxy in front), OCR for scanned PDFs (they're reported as having no text), automatic backups off the machine (the register keeps 30 daily copies beside itself), keeping earlier versions' files (only their hash and date are recorded), removing only the unverified sentence from an answer (today the whole answer is shown, with the unverified quote listed beside it).
 
 ## What a pilot proves
 

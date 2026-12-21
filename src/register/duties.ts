@@ -45,22 +45,25 @@ function sentencesOf(text: string): string[] {
     .filter((s) => canonicalForMatch(s).split(" ").length > 1);
 }
 
-export interface UncoveredSentence {
+export interface DocumentSentence {
   sentence: string;
   section: string | null;
 }
 
+/** Every sentence of a document, in order, with the page or heading it is under. */
+export function sentencesIn(doc: NormalizedDocument): DocumentSentence[] {
+  return doc.sections.flatMap(({ heading, text }) => sentencesOf(text).map((sentence) => ({ sentence, section: heading })));
+}
+
 /** Sentences that sound like a duty and that no line quotes, whole or in part. */
-export function uncoveredDuties(doc: NormalizedDocument, quotes: string[]): UncoveredSentence[] {
-  const found = new Map<string, UncoveredSentence>();
+export function uncoveredDuties(doc: NormalizedDocument, quotes: string[]): DocumentSentence[] {
+  const found = new Map<string, DocumentSentence>();
   const quoted = quotes.map(canonicalForMatch);
   const quotedSentences = quotes.flatMap(sentencesOf).map(canonicalForMatch);
-  for (const { heading, text } of doc.sections) {
-    for (const sentence of sentencesOf(text)) {
-      const s = canonicalForMatch(sentence);
-      const covered = quoted.some((q) => q.includes(s)) || quotedSentences.some((q) => s.includes(q));
-      if (!covered && soundsLikeDuty(sentence) && !found.has(s)) found.set(s, { sentence, section: heading });
-    }
+  for (const { sentence, section } of sentencesIn(doc)) {
+    const s = canonicalForMatch(sentence);
+    const covered = quoted.some((q) => q.includes(s)) || quotedSentences.some((q) => s.includes(q));
+    if (!covered && soundsLikeDuty(sentence) && !found.has(s)) found.set(s, { sentence, section });
   }
   return [...found.values()];
 }

@@ -783,6 +783,15 @@ function renderDutyDocument(d, lines, filtering) {
     ),
     d.error ? el("p", { class: "small" }, describeError(d.error)) : null,
     changed ? el("p", { class: "small" }, "The document has changed since these lines were read. They may be out of date until it is read again.") : null,
+    filtering || !d.changes || !(changed || d.changes.items.length)
+      ? null
+      : el(
+          "details",
+          { "data-keep": `${d.source} changes` },
+          el("summary", {}, changeSummary(d.changes, changed)),
+          ...d.changes.items.map(renderChange),
+          d.changes.items.length ? null : el("p", { class: "small" }, "The file is different, but every sentence is the same: only the layout or file details changed."),
+        ),
     lines.length
       ? el(
           "table",
@@ -803,7 +812,7 @@ function renderDutyDocument(d, lines, filtering) {
                   l.section ? el("p", { class: "loc" }, l.section) : null,
                   l.kind === "permission" ? el("p", { class: "small quiet" }, "Permission or benefit, by its wording: not a duty.") : null,
                   l.flags.length ? el("div", { class: "check-line" }, tag("bad", "Not in the quote"), ...l.flags.map((f) => el("p", { class: "small problem" }, FLAG[f.reason](f)))) : null,
-                  l.found ? null : el("div", { class: "check-line" }, tag("bad", "Quote missing"), el("p", { class: "small problem" }, "This quote is no longer in the document. Correct or remove the line.")),
+                  l.found ? null : el("div", { class: "check-line" }, tag("bad", "Quote missing"), el("p", { class: "small problem" }, l.replacement ? "This quote is no longer in the document. It now says:" : "This quote is no longer in the document, and no sentence resembles it. Remove the line if the duty is gone."), l.replacement ? quote(l.replacement.quote, false) : null),
                   l.checked ? el("p", { class: "small" }, `Checked by ${l.checked.by}, ${new Date(l.checked.at).toLocaleDateString()}.`) : null,
                   !canReview(d) ? null : editing === l.id ? reviewForm(d, l) : lineActions(d, l),
                 ),
@@ -851,6 +860,39 @@ function renderDutyDocument(d, lines, filtering) {
   );
 }
 
+function changeSummary({ since, items }, now) {
+  const n = (type) => items.filter((c) => c.type === type).length;
+  const parts = [["reworded", "reworded"], ["new", "new"], ["gone", "gone"]].filter(([t]) => n(t)).map(([t, words]) => `${n(t)} ${words}`);
+  const what = items.length ? `${plural(items.length, "sentence")} changed (${parts.join(", ")})` : "No sentence changed";
+  return `${what} since ${new Date(since).toLocaleDateString()}${now ? "" : ", when the earlier version was read"}`;
+}
+
+/** A changed sentence, before and now, with the words that differ picked out. */
+function renderChange(c) {
+  const line = (label, text, cut, name) => {
+    const [from, to] = cut || [0, 0];
+    const w = text.split(/\s+/);
+    const parts = cut && to > from ? [`“${w.slice(0, from).join(" ")}${from ? " " : ""}`, el(name, {}, w.slice(from, to).join(" ")), `${to < w.length ? " " : ""}${w.slice(to).join(" ")}”`] : [`“${text}”`];
+    return el("div", { class: "version" }, el("span", { class: "small quiet" }, label), el("blockquote", { class: "quote" }, ...parts));
+  };
+  let [b, a] = [null, null];
+  if (c.type === "reworded") {
+    const [x, y] = [c.before.split(/\s+/), c.after.split(/\s+/)];
+    let start = 0;
+    while (start < Math.min(x.length, y.length) && x[start] === y[start]) start++;
+    let end = 0;
+    while (end < Math.min(x.length, y.length) - start && x[x.length - 1 - end] === y[y.length - 1 - end]) end++;
+    [b, a] = [[start, x.length - end], [start, y.length - end]];
+  }
+  return el(
+    "div",
+    { class: "check-line" },
+    c.before ? line(c.type === "gone" ? "Gone" : "Before", c.before, b, "s") : null,
+    c.after ? line(c.type === "new" ? "New" : "Now", c.after, a, "strong") : null,
+    c.section ? el("p", { class: "loc" }, c.section) : null,
+  );
+}
+
 /** Decisions are for admins, and only on a document that is still the one that was read. */
 const canReview = (d) => canRead() && d.state === "current";
 const action = (words, about, onclick) => el("button", { type: "button", class: "link", "aria-label": `${words}: ${about}`, onclick }, words);
@@ -866,8 +908,9 @@ const lineActions = (d, l) =>
   el(
     "div",
     { class: "line-actions" },
+    l.replacement ? action("Use the new wording", l.requirement, () => edit(l.id)) : null,
     l.checked ? action("Undo", l.requirement, () => undoReview(d, l.id)) : action("Confirm", l.requirement, () => review(d, l.id, { verdict: "confirmed" })),
-    action("Correct", l.requirement, () => edit(l.id)),
+    l.found ? action("Correct", l.requirement, () => edit(l.id)) : null,
     action("Remove", l.requirement, () => review(d, l.id, { verdict: "removed" })),
   );
 const sentenceActions = (d, u) =>
@@ -875,9 +918,11 @@ const sentenceActions = (d, u) =>
 
 function reviewForm(d, l) {
   const requirement = el("textarea", { id: "edit-requirement", rows: "3", maxlength: "1000", required: "" });
-  requirement.value = l.requirement;
+  // On new wording: a line in the old quote's own words becomes the new one, and a deadline that is gone is left out.
+  const now = l.replacement ? l.replacement.quote : null;
+  requirement.value = now && l.quote.toLowerCase().includes(l.requirement.trim().toLowerCase()) ? now : l.requirement;
   const deadline = el("input", { id: "edit-deadline", type: "text", maxlength: "200", placeholder: "None stated" });
-  deadline.value = l.deadline || "";
+  deadline.value = l.deadline && (!now || now.toLowerCase().includes(l.deadline.toLowerCase())) ? l.deadline : "";
   const kind = el("select", { id: "edit-kind" }, el("option", { value: "duty" }, "Obligation"), el("option", { value: "permission" }, "Permission or benefit"));
   kind.value = l.kind;
   return el(
@@ -886,7 +931,7 @@ function reviewForm(d, l) {
       class: "line-form",
       onsubmit: (e) => {
         e.preventDefault();
-        review(d, l.id, { verdict: "confirmed", requirement: requirement.value, deadline: deadline.value.trim() || null, kind: kind.value });
+        review(d, l.id, { verdict: "confirmed", requirement: requirement.value, deadline: deadline.value.trim() || null, kind: kind.value, ...(now ? { useReplacement: true } : {}) });
       },
       onkeydown: (e) => e.key === "Escape" && edit(null),
     },

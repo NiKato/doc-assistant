@@ -1,10 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RegisterRun } from "../server/registerRun";
 import { parseDocument } from "../src/ingest/loaders";
 import { kindOf } from "../src/register/duties";
+import { compareSentences } from "../src/register/changes";
 import { withAdminKey } from "../server/adminKey";
 import { applyDecisions } from "../src/register/review";
 import { buildEntry, needsReading, ObligationRegister, registerToCsv, type RegisterDocument } from "../src/register/register";
@@ -230,6 +231,118 @@ describe("people's decisions", () => {
     await reg.review(SRC, (await look()).lines![0]!.id, { verdict: "confirmed" }, "anna");
     await reg.remove(SRC);
     expect(await readFile(join(dir, "obligations.json"), "utf8")).not.toContain("receipts");
+  });
+});
+
+describe("document versions", () => {
+  const list = (...t: string[]) => t.map((sentence) => ({ sentence, section: null }));
+
+  it("lists every sentence that is reworded, new or gone, duties first", () => {
+    const before = list("Welcome to the team.", "Receipts must be submitted within 30 days.", "Ask the travel desk.", "Never share accounts.");
+    const after = list("Welcome to our team.", "Receipts must be submitted within 14 days.", "Ask the travel desk.", "Lock your screen when you leave.");
+    expect(compareSentences(before, after).map((c) => [c.type, c.before, c.after])).toEqual([
+      ["reworded", "Receipts must be submitted within 30 days.", "Receipts must be submitted within 14 days."],
+      ["new", null, "Lock your screen when you leave."],
+      ["gone", "Never share accounts.", null],
+      ["reworded", "Welcome to the team.", "Welcome to our team."],
+    ]);
+    expect(compareSentences(before, [...before].reverse())).toEqual([]); // moved, not changed
+    expect(compareSentences(list("Lock your screen.", "Lock your screen."), list("Lock your screen."))).toHaveLength(1);
+  });
+
+  it("offers the new wording for a confirmed line, through several versions", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "register-"));
+    try {
+      const reg = new ObligationRegister(join(dir, "r.json"));
+      const version = (days: string) => ({ ...DOC, sections: DOC.sections.map((s) => ({ ...s, text: s.text.replace("30 days", days) })) });
+      const put = (days: string) => {
+        const doc = version(days);
+        const data = { title: "x", owner_team: null, effective_date: null, applies_to: [], obligations: [], contact_email: null };
+        return reg.put(buildEntry(doc, { status: "ok", attempts: 1, traceId: "t", data }, { sha256: days, model: "m" }), doc);
+      };
+      const look = async (sha256: string) => (await reg.view([{ source: DOC.source, title: "x", sha256 }]))[0]!;
+      await put("30 days");
+      const id = (await look("30 days")).uncovered!.find((u) => u.sentence.startsWith("Receipts"))!.id;
+      await reg.review(DOC.source, id, { verdict: "confirmed", deadline: "within 30 days" }, "anna");
+      await put("14 days");
+      await put("7 days");
+      const d = await look("7 days");
+      expect(d.changes!.items).toMatchObject([{ type: "reworded", before: expect.stringContaining("14 days"), after: expect.stringContaining("7 days") }]);
+      expect(d).not.toHaveProperty("sentences");
+      expect(d.lines!.find((l) => l.id === id)).toMatchObject({ found: false, replacement: { quote: "Receipts must be submitted within 7 days of the trip.", section: "Receipts" } });
+      await put("7 days"); // read again without a change: what changed last stays visible
+      expect((await look("7 days")).changes!.items).toHaveLength(1);
+      await reg.review(DOC.source, id, { verdict: "confirmed", useReplacement: true, requirement: "Submit receipts", deadline: "within 7 days" }, "ben");
+      const line = (await look("7 days")).lines!.find((l) => l.id === id)!;
+      expect(line).toMatchObject({ found: true, quote: "Receipts must be submitted within 7 days of the trip.", flags: [], checked: { by: "ben" } });
+      expect(line.replacement).toBeUndefined();
+      await expect(reg.review(DOC.source, id, { verdict: "confirmed", useReplacement: true }, "ben")).rejects.toMatchObject({ code: "CONFLICT" });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a confirmed quote of two sentences", () => {
+  it("keeps its unchanged half in the new wording, and never hides a sentence with a quote that is gone", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "register-"));
+    try {
+      const reg = new ObligationRegister(join(dir, "r.json"));
+      const doc = (text: string) => parseDocument(`# Rules\n\n## Trips\n\n${text}`, "rules.md", "markdown");
+      const put = (text: string, quotes: string[] = []) => {
+        const data = { title: "x", owner_team: null, effective_date: null, applies_to: [], obligations: quotes.map((q) => ob("Rule", q)), contact_email: null };
+        return reg.put(buildEntry(doc(text), { status: "ok", attempts: 1, traceId: "t", data }, { sha256: text, model: "m" }), doc(text));
+      };
+      const look = async (sha256: string) => (await reg.view([{ source: "rules.md", title: "x", sha256 }]))[0]!;
+      const [v1, v2, v3] = ["30", "14", ""].map((n) => (n ? `Receipts must be submitted within ${n} days. Late receipts must be approved.` : "Late receipts must be approved.")) as [string, string, string];
+      await put(v1, [v1]);
+      await reg.review("rules.md", (await look(v1)).lines![0]!.id, { verdict: "confirmed" }, "anna");
+      await put(v2);
+      let d = await look(v2);
+      expect(d.lines).toMatchObject([{ found: false, replacement: { quote: v2 } }]);
+      expect(d.uncovered).toEqual([]); // the offered wording has them both
+      await put(v3);
+      d = await look(v3);
+      expect(d.lines).toMatchObject([{ found: false }]);
+      expect(d.uncovered!.map((u) => u.sentence)).toEqual(["Late receipts must be approved."]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("register backups", () => {
+  let dir: string;
+  beforeEach(async () => void (dir = await mkdtemp(join(tmpdir(), "register-"))));
+  afterEach(() => rm(dir, { recursive: true, force: true }));
+  const today = new Date().toISOString().slice(0, 10);
+
+  it("keeps the register as it was before the first change of the day, 30 days of them", async () => {
+    const backups = join(dir, "register-backups");
+    await mkdir(backups);
+    for (let i = 0; i < 31; i++) await writeFile(join(backups, `2020-01-${String(i + 1).padStart(2, "0")}.json`), '{"entries":[]}');
+    await writeFile(join(backups, "notes.txt"), "mine");
+    const path = join(dir, "obligations.json");
+    await writeFile(path, JSON.stringify({ version: 1, entries: [entry([ob("Yesterday", "Keep the originals.")])] }));
+    const reg = new ObligationRegister(path);
+    await reg.put(entry([ob("First change", "Keep the originals.")]));
+    await reg.put(entry([ob("Second change", "Keep the originals.")]));
+    const kept = await readdir(backups);
+    expect(kept).toHaveLength(31); // 30 copies and the file that isn't ours
+    expect(kept).toEqual(expect.arrayContaining(["notes.txt", `${today}.json`, "2020-01-31.json"]));
+    expect(await readFile(join(backups, `${today}.json`), "utf8")).toContain("Yesterday");
+  });
+
+  it("takes a deleted document out of the copies too, and names them when the register is damaged", async () => {
+    const path = join(dir, "obligations.json");
+    const reg = new ObligationRegister(path);
+    await reg.put(entry([ob("Keep them", "Keep the originals.")]));
+    await reg.put({ ...entry([]), source: "other.md" });
+    await reg.remove("policies/expense.md");
+    const copy = await readFile(join(dir, "register-backups", `${today}.json`), "utf8");
+    expect(copy).not.toContain("originals");
+    await writeFile(path, "{broken");
+    await expect(new ObligationRegister(path).view([])).rejects.toThrow(/register-backups/);
   });
 });
 
