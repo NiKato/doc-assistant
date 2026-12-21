@@ -28,6 +28,7 @@ import { OllamaEmbedder } from "./embeddings/ollama";
 import type { PolicyRecord } from "./extraction/schemas";
 import { sanitizeText } from "./ingest/sanitize";
 import { DocumentLibrary, safeSource } from "./library/library";
+import { SampleDocuments, type SamplesState } from "./library/samples";
 import type { DocumentAuditRecord } from "./observability/audit";
 
 export function createEmbedder(cfg: AppConfig["embeddings"]): Embedder {
@@ -50,6 +51,8 @@ export interface ServiceOverrides {
   llm?: StructuredLlm;
   sink?: TraceSink;
   audit?: AuditSink;
+  /** Folder with the shipped sample documents. */
+  samplesDir?: string;
 }
 
 export interface AskOptions {
@@ -131,6 +134,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     return parsed.get(source)!.sentences;
   };
   const library = new DocumentLibrary(config.docsDir);
+  const samples = new SampleDocuments(overrides.samplesDir ?? join(import.meta.dirname, "../data/docs"), config.docsDir);
 
   /**
    * One change to the documents folder, then a sync so answers follow it at once, then an audit record.
@@ -170,6 +174,25 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       });
       throw e;
     }
+  };
+
+  /** The same for several files at once: one sync, and an audit record for each. */
+  const changeSamples = async (action: "add" | "delete", files: { source: string; bytes?: Buffer }[], ctx: AuditContext, change: (source: string, bytes?: Buffer) => Promise<unknown>) => {
+    const started = performance.now();
+    for (const f of files) await change(f.source, f.bytes);
+    const sync = await runIndexing("sync", config.docsDir, true);
+    for (const f of files) {
+      const failure = sync.failures.find((x) => x.source === f.source);
+      await audit.document(ctx, {
+        action,
+        source: f.source,
+        bytes: f.bytes,
+        indexVersion: sync.indexCreatedAt,
+        latencyMs: Math.round(performance.now() - started),
+        error: failure ? { code: "INGEST", message: failure.error } : undefined,
+      });
+    }
+    return { count: files.length, indexVersion: sync.indexCreatedAt };
   };
 
   const runExtraction = (kind: ExtractionRequest, text: string) =>
@@ -303,6 +326,32 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
         // Deleted for good: the lines read from it hold its text, so they go too.
         if (!(await library.listArchived()).some((a) => a.source === done.source)) await register.remove(done.source);
         return done;
+      });
+    },
+
+    samples: (): Promise<SamplesState | null> => samples.state(),
+
+    /** How many documents can be searched; 0 also when nothing was indexed yet. */
+    async documentCount(): Promise<number> {
+      await getRetriever();
+      return currentStore!.files?.length ?? currentStore!.size;
+    },
+
+    /** Copy the fictional sample documents into an empty documents folder, to try the app with. */
+    async loadSamples(ctx: AuditContext = CLI) {
+      const now = await samples.state();
+      if (now?.state !== "available") {
+        throw new AppError("CONFLICT", now ? "The sample documents are already loaded." : "The sample documents can only be loaded while there are no other documents.");
+      }
+      return changeSamples("add", await samples.files(), ctx, (source, bytes) => library.put(source, bytes!));
+    },
+
+    /** Take the samples out again, with what was read from them. A sample somebody has changed stays. */
+    async removeSamples(ctx: AuditContext = CLI) {
+      const files = (await samples.loaded()).map((source) => ({ source }));
+      return changeSamples("delete", files, ctx, async (source) => {
+        await library.remove(source);
+        await register.remove(source);
       });
     },
 

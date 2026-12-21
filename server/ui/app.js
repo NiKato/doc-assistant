@@ -52,8 +52,62 @@ $("theme").addEventListener("click", () => {
 
 /** A failed request. Nothing indexed yet is a starting point, not a fault. */
 const problem = (body) =>
-  body.code === "INDEX_MISSING" ? sheet("no", el("div", {}, tag("no", "No documents yet"), el("p", {}, describeError(body)))) : errorBox(describeError(body));
+  body.code === "INDEX_MISSING" ? noDocuments() : errorBox(describeError(body));
 
+function noDocuments() {
+  return sheet("no", el("div", {}, tag("no", "No documents yet"), el("p", {}, describeError({ code: "INDEX_MISSING" })), ...samplesOffer()));
+}
+
+/** For someone with nothing to upload yet: the fictional documents that come with the app. */
+function samplesOffer() {
+  if (!isAdmin || !library.samples || library.samples.state !== "available") return [];
+  const wait = el("span", { class: "wait", "aria-live": "polite" });
+  const button = el("button", { type: "button", class: "link", onclick: () => changeSamples("POST", button, wait) }, "Load the sample documents");
+  return [
+    el("p", {}, `Nothing to add yet? Load ${library.samples.count} sample documents of a made-up company and try everything with them. They are easy to remove again.`),
+    button,
+    wait,
+  ];
+}
+
+async function changeSamples(method, button, wait) {
+  if (method === "DELETE" && !confirm("Remove the sample documents, and the obligations read from them? Your own documents stay.")) return;
+  button.disabled = true;
+  const done = waiting(wait, method === "POST" ? "Loading and reading them" : "Removing");
+  try {
+    const res = await api("/admin/samples", { method });
+    if (!res.ok) return button.parentElement.append(errorBox(describeError(await res.json())));
+    $("answer").replaceChildren();
+    $("upload-result").replaceChildren();
+    $("ask-empty").hidden = false;
+    await refreshState();
+    if (!$("docs").hidden) await loadDocuments();
+    if (!$("duties").hidden) await loadDuties();
+    if (method === "POST" && !$("ask").hidden) document.querySelector(".sample").focus();
+  } catch (err) {
+    if (err.message !== "unauthorized") button.parentElement.append(errorBox("Could not reach the server."));
+  } finally {
+    done();
+    button.disabled = false;
+  }
+}
+
+/** In the Documents tab: which of the documents aren't real. */
+function samplesNote() {
+  const s = library.samples;
+  if (!s || s.state === "available") return null;
+  if (s.state === "builtin") return el("p", { class: "small note" }, "These are the fictional sample documents. To use a folder of your own, stop the app and run npm run setup:own.");
+  const wait = el("span", { class: "wait", "aria-live": "polite" });
+  const remove = el("button", { type: "button", class: "link", onclick: () => changeSamples("DELETE", remove, wait) }, "Remove the samples");
+  return el(
+    "div",
+    { class: "note" },
+    el("p", { class: "small" }, `The ${s.count} documents in samples/ belong to a made-up company, so answers from them are fictional.`),
+    el("button", { type: "button", class: "link", onclick: () => $("tab-ask").click() }, "Try a question"),
+    isAdmin ? remove : null,
+    wait,
+  );
+}
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Outcome of a check: "ok" passed, "no" declined, "ask" still open, "bad" failed. The words carry it, not only the look. */
 const tag = (state, text) => el("span", { class: `tag ${state}` }, text);
@@ -67,15 +121,30 @@ const sheet = (state, ...children) => el("div", { class: "sheet now", "data-stat
 
 function showStatus(body) {
   const ok = body.status === "ok";
-  const empty = body.index && !body.index.ok && body.llm.ok && body.index.missing;
-  $("status").textContent = ok ? "Ready" : empty ? "No documents yet" : "Some parts are unavailable; answers may fail";
+  const empty = body.llm.ok && (body.index.missing || body.index.documents === 0);
+  $("status").textContent = empty ? "No documents yet" : ok ? "Ready" : "Some parts are unavailable; answers may fail";
   $("status").className = ok || empty ? "status" : "status warn";
 }
+
+/** What there is to answer from. Asked for again after every change, so the page always offers the right next step. */
+let library = { empty: false, samples: null };
+
+function showState(body) {
+  showStatus(body);
+  library = { empty: Boolean(body.index.missing || body.index.documents === 0), samples: body.samples };
+  fill($("ask-start"), library.empty ? noDocuments() : null);
+  const samples = !library.empty && library.samples && library.samples.state !== "available";
+  for (const b of document.querySelectorAll(".sample")) b.hidden = !samples;
+}
+const refreshState = () =>
+  api("/health")
+    .then((r) => r.json())
+    .then(showState)
+    .catch(() => {});
 
 async function connect() {
   const res = await api("/health");
   const body = await res.json();
-  showStatus(body);
   const loc = body.dataLocation;
   if (loc) {
     $("where").textContent =
@@ -86,6 +155,7 @@ async function connect() {
   }
   isAdmin = body.role === "admin";
   for (const n of document.querySelectorAll(".admin-only")) n.hidden = !isAdmin;
+  showState(body);
   await loadKinds(body.extractionKinds || ["policy"]);
   const today = new Date().toISOString().slice(0, 10);
   $("audit-since").value = today;
@@ -209,7 +279,7 @@ async function ask(question, fresh = false) {
     } else {
       result = await res.json();
     }
-    $("answer").replaceChildren(renderAnswer(result), ...(result.reused ? [reusedNote(result.reused, question)] : []));
+    $("answer").replaceChildren(renderAnswer(result), ...(result.reused ? [reusedNote(result.reused, question)] : []), ...otherSamples(question));
   } catch (err) {
     if (err.message !== "unauthorized") $("answer").replaceChildren(errorBox("The connection to the server was lost. Please ask again."));
   } finally {
@@ -217,6 +287,20 @@ async function ask(question, fresh = false) {
     $("found").replaceChildren();
     $("ask-btn").disabled = false;
   }
+}
+
+/** After an example question: the other examples, so all three outcomes can be seen. */
+function otherSamples(question) {
+  const all = [...document.querySelectorAll(".sample")];
+  if (!all.some((b) => b.dataset.question === question)) return [];
+  return [
+    el(
+      "div",
+      { class: "after" },
+      el("p", { class: "small quiet" }, "Other examples:"),
+      ...all.filter((b) => b.dataset.question !== question).map((b) => el("button", { type: "button", class: "link", onclick: () => b.click() }, b.dataset.question)),
+    ),
+  ];
 }
 
 /** One parsed JSON object per line of a streamed response. */
@@ -275,6 +359,12 @@ for (const sign of ["focus", "input"]) {
     if (!key || performance.now() - warmedAt < 60_000) return;
     warmedAt = performance.now();
     api("/warm", { method: "POST" }).catch(() => {});
+  });
+}
+for (const b of document.querySelectorAll(".sample")) {
+  b.addEventListener("click", () => {
+    $("question").value = b.dataset.question;
+    ask(b.dataset.question);
   });
 }
 $("question").addEventListener("keydown", (e) => {
@@ -534,6 +624,7 @@ async function loadDocuments() {
     if (!body.files) {
       return $("doclist").replaceChildren(el("p", {}, `${body.chunks} passages indexed. Ask your administrator to run a sync to list documents.`));
     }
+    if (!body.files.length && !(body.archived || []).length) return $("doclist").replaceChildren(noDocuments());
     const removed = body.files.reduce((n, f) => n + f.removedPassages.length, 0);
     const archived = body.archived || [];
     const action = (name, source) => el("button", { type: "button", class: "link", "aria-label": `${name} ${source}`, onclick: () => docAction(name.toLowerCase(), source) }, name);
@@ -542,6 +633,7 @@ async function loadDocuments() {
     fill(
       $("doclist"),
       el("p", { class: "note" }, el("strong", {}, `${plural(body.files.length, "document")}, ${plural(body.chunks, "passage")}`), el("span", { class: "small quiet" }, ` Index built ${new Date(body.indexVersion).toLocaleString()}`)),
+      samplesNote(),
       removed
         ? el("p", { class: "small note" }, `${removed} passage${removed === 1 ? " was" : "s were"} removed because ${removed === 1 ? "it" : "they"} looked like instructions to the AI rather than content.`)
         : null,
@@ -613,6 +705,7 @@ async function docAction(action, source) {
   } catch (err) {
     if (err.message !== "unauthorized") $("upload-result").replaceChildren(errorBox("Could not reach the server."));
   }
+  await refreshState();
   loadDocuments();
 }
 
@@ -640,7 +733,7 @@ $("upload-form").addEventListener("submit", async (e) => {
     $("upload-btn").disabled = false;
   }
   $("upload-result").replaceChildren(el("ul", { class: "small" }, ...lines));
-  api("/health").then((r) => r.json()).then(showStatus).catch(() => {}); // the first upload makes the app ready
+  await refreshState(); // the first upload makes the app ready
   $("upload-files").value = "";
   loadDocuments();
 });

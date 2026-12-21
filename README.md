@@ -31,7 +31,7 @@ npm run serve                    # http://127.0.0.1:8080, sign in with the key
 
 Setup uses the local models if Ollama has them (`ollama pull qwen2.5:7b` and `ollama pull bge-m3`), and otherwise says what is missing.
 
-**Your own documents.** The app starts with fictional samples. `npm run setup:own` switches to an empty folder of your own, `data/own/docs`, with its own index and register; git ignores all of `data/own/`. Restart the app, then add files in the Documents tab. `npm run setup:samples` switches back; nothing is deleted either way.
+**Your own documents.** The app starts with fictional samples. `npm run setup:own` switches to an empty folder of your own, `data/own/docs`, with its own index and register; git ignores all of `data/own/`. Restart the app, then add files in the Documents tab. With nothing to add yet, press **Load the sample documents** there: they go into `samples/`, come with example questions, and one click removes them. `npm run setup:samples` switches back; nothing is deleted either way.
 
 Keys live in `.env`, at least 24 characters each. An admin key opens everything; give each other person their own (`openssl rand -hex 24`), because its label is what the audit log and register decisions show:
 

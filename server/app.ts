@@ -17,6 +17,8 @@
  * Admin key only:
  *   POST   /admin/reindex                      sync the documents folder and swap in the new index
  *   POST   /admin/documents?filename=a/b.pdf   body = the file's bytes: add, or replace (new version); then sync
+ *   POST   /admin/samples                      copy the fictional sample documents into an empty documents folder; then sync
+ *   DELETE /admin/samples                      take them out again; then sync
  *   POST   /admin/documents/archive            {"source"}: stop answering from it, keep the file; then sync
  *   POST   /admin/documents/restore            {"source"}: bring an archived document back; then sync
  *   DELETE /admin/documents?source=a/b.pdf     delete the file for good; then sync
@@ -237,7 +239,7 @@ export function createApiHandler(deps: ApiDeps) {
       let indexOk = true;
       try {
         await service.getRetriever();
-        index = { ok: true, embedder: service.embedder.id };
+        index = { ok: true, embedder: service.embedder.id, documents: await service.documentCount() };
       } catch (err) {
         indexOk = false;
         // Nothing indexed yet, as opposed to an index that is damaged or was made with another model.
@@ -255,6 +257,7 @@ export function createApiHandler(deps: ApiDeps) {
             role: user.admin ? "admin" : "user",
             extractionKinds: describeKinds().map((k) => k.kind),
             dataLocation: dataLocation(app),
+            samples: await service.samples(),
           }
         : { status: ok ? "ok" : "degraded" };
       return send(res, ok ? 200 : 503, body);
@@ -436,6 +439,13 @@ export function createApiHandler(deps: ApiDeps) {
         return send(res, 200, await service.deleteDocument(source, ctx()));
       }
       throw new HttpError(405, "METHOD_NOT_ALLOWED", "Use POST to upload or DELETE to remove", { allow: "POST, DELETE" });
+    }
+
+    if (path === "/admin/samples") {
+      requireAdmin();
+      if (req.method === "POST") return send(res, 200, await service.loadSamples(ctx()));
+      if (req.method === "DELETE") return send(res, 200, await service.removeSamples(ctx()));
+      throw new HttpError(405, "METHOD_NOT_ALLOWED", "Use POST to load the samples or DELETE to remove them", { allow: "POST, DELETE" });
     }
 
     if (path === "/admin/documents/archive" || path === "/admin/documents/restore") {

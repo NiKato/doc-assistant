@@ -34,7 +34,7 @@ let base: string;
 let llm: FakeLlm;
 let logs: Record<string, unknown>[];
 
-async function start(env: Record<string, string> = {}, llmUp = true) {
+async function start(env: Record<string, string> = {}, llmUp = true, unindexed = false) {
   const app = loadConfig({
     LLM_PROVIDER: "ollama",
     OLLAMA_MODEL: "m",
@@ -46,7 +46,7 @@ async function start(env: Record<string, string> = {}, llmUp = true) {
     AUDIT_LOG_DIR: join(dir, "audit"),
   });
   const service = createService(app, { llm, sink: new MemoryTraceSink() });
-  await service.sync();
+  if (!unindexed) await service.sync();
   const serverConfig = loadServerConfig(app, { API_KEYS: `anna:${USER}`, ADMIN_API_KEYS: `ops:${ADMIN}`, ...env });
   logs = [];
   server = createServer(createApiHandler({ service, app, server: serverConfig, checkLlm: async () => llmUp, log: (l) => logs.push(l) }));
@@ -491,5 +491,41 @@ describe("warm-up", () => {
     expect((await call("/warm", { method: "POST", key: USER })).status).toBe(202);
     await vi.waitFor(() => expect(logs).toContainEqual(expect.objectContaining({ msg: "warm-up failed", error: "model is down" })));
     expect(await json(await call("/warm", { method: "POST", key: USER }))).toEqual({ warming: true });
+  });
+});
+
+describe("sample documents", () => {
+  const health = async (key = ADMIN) => json(await call("/health", { key }));
+
+  it("loads the shipped samples into an empty folder and takes them out again, for admins only", async () => {
+    await rm(join(dir, "docs"), { recursive: true });
+    await mkdir(join(dir, "docs"));
+    await start({}, true, true);
+    expect(await health()).toMatchObject({ status: "degraded", index: { missing: true }, samples: { state: "available", count: 9 } });
+    expect((await call("/admin/samples", { method: "POST" })).status).toBe(401);
+    expect((await call("/admin/samples", { method: "POST", key: USER })).status).toBe(403);
+
+    expect(await json(await call("/admin/samples", { method: "POST", key: ADMIN }))).toMatchObject({ count: 9 });
+    expect(await health()).toMatchObject({ status: "ok", index: { documents: 9 }, samples: { state: "loaded", count: 9 } });
+    const listed = await json(await call("/documents", { key: USER }));
+    expect(listed.files.every((f: { source: string }) => f.source.startsWith("samples/"))).toBe(true);
+    // The planted instruction in one of them was found and left out.
+    expect(listed.files.find((f: { source: string }) => f.source.endsWith("vendor-faq.txt")).removedPassages).toHaveLength(1);
+    expect((await call("/admin/samples", { method: "POST", key: ADMIN })).status).toBe(409);
+
+    // Your own upload and a sample you changed stay when the samples go.
+    await call("/admin/documents?filename=mine.md", { method: "POST", key: ADMIN, body: "# Mine\n\nMine stays." });
+    await call("/admin/documents?filename=samples/handbook/time-off.md", { method: "POST", key: ADMIN, body: "# Time off\n\nChanged by me." });
+    expect(await json(await call("/admin/samples", { method: "DELETE", key: ADMIN }))).toMatchObject({ count: 8 });
+    const left = await json(await call("/documents", { key: USER }));
+    expect(left.files.map((f: { source: string }) => f.source).sort()).toEqual(["mine.md", "samples/handbook/time-off.md"]);
+    expect((await health()).samples).toBeNull();
+  });
+
+  it("never mixes the samples into a folder that has documents", async () => {
+    await start();
+    expect((await health()).samples).toBeNull();
+    expect((await call("/admin/samples", { method: "POST", key: ADMIN })).status).toBe(409);
+    expect((await health()).index.documents).toBe(2);
   });
 });

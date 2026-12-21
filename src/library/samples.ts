@@ -1,0 +1,69 @@
+/**
+ * The fictional sample documents (Halden Robotics), for trying the app before there are any of your own.
+ * They go into `samples/` in the documents folder, so they are easy to recognise and to take out again.
+ */
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { sourceTypeFor } from "../ingest/loaders";
+
+/** Listed by name: other files in the same folder may be somebody's own. */
+export const SAMPLE_FILES = [
+  "handbook/onboarding.docx",
+  "handbook/remote-work.md",
+  "handbook/time-off.md",
+  "notes/vendor-faq.txt",
+  "policies/equipment-policy.pdf",
+  "policies/security-incident.md",
+  "policies/travel-expense.md",
+  "reference/benefits.json",
+  "reference/offices.csv",
+];
+const FOLDER = "samples";
+
+export interface SamplesState {
+  /** available: can be loaded; loaded: in the documents folder; builtin: the app runs on the sample folder itself. */
+  state: "available" | "loaded" | "builtin";
+  count: number;
+}
+
+export class SampleDocuments {
+  /** @param dir where the samples are shipped; an install without them (the Docker image) offers none */
+  constructor(
+    private readonly dir: string,
+    private readonly docsDir: string,
+  ) {}
+
+  /** Null if this install has no samples, or if there are other documents they would be mixed with. */
+  async state(): Promise<SamplesState | null> {
+    if (!existsSync(join(this.dir, SAMPLE_FILES[0]!))) return null;
+    if (resolve(this.dir) === resolve(this.docsDir)) return { state: "builtin", count: SAMPLE_FILES.length };
+    const loaded = await this.loaded();
+    if (loaded.length) return { state: "loaded", count: loaded.length };
+    return (await this.hasDocuments()) ? null : { state: "available", count: SAMPLE_FILES.length };
+  }
+
+  /** The samples in the documents folder. A copy somebody has changed is their document now, and not listed. */
+  async loaded(): Promise<string[]> {
+    const same = await Promise.all(
+      SAMPLE_FILES.map(async (f) => {
+        try {
+          const [shipped, copy] = await Promise.all([readFile(join(this.dir, f)), readFile(join(this.docsDir, FOLDER, f))]);
+          return shipped.equals(copy);
+        } catch {
+          return false;
+        }
+      }),
+    );
+    return SAMPLE_FILES.filter((_, i) => same[i]).map((f) => `${FOLDER}/${f}`);
+  }
+
+  files(): Promise<{ source: string; bytes: Buffer }[]> {
+    return Promise.all(SAMPLE_FILES.map(async (f) => ({ source: `${FOLDER}/${f}`, bytes: await readFile(join(this.dir, f)) })));
+  }
+
+  private async hasDocuments(): Promise<boolean> {
+    const all = await readdir(this.docsDir, { recursive: true }).catch(() => [] as string[]);
+    return all.some((f) => sourceTypeFor(f) !== undefined && !f.split(/[\\/]/).some((part) => part.startsWith(".")));
+  }
+}

@@ -63,11 +63,12 @@
       </form>
       <div class="out">
         <div id="ask-empty" class="empty">
+          <div id="ask-start"></div>
           <p>Every question ends one of three ways:</p>
           <dl class="ends">
-            <div><dt><span class="tag ok">Answer with sources</span></dt><dd>Each quote is matched word for word against the document.</dd></div>
-            <div><dt><span class="tag no">Not in the documents</span></dt><dd>It says so instead of guessing.</dd></div>
-            <div><dt><span class="tag ask">Which one do you mean?</span></dt><dd>More than one thing matches, so it asks.</dd></div>
+            <div><dt><span class="tag ok">Answer with sources</span></dt><dd>Each quote is matched word for word against the document. <button type="button" class="link sample" data-question="How often are company laptops replaced?" hidden>Try: How often are company laptops replaced?</button></dd></div>
+            <div><dt><span class="tag no">Not in the documents</span></dt><dd>It says so instead of guessing. <button type="button" class="link sample" data-question="What is the company’s pension matching percentage?" hidden>Try: What is the company’s pension matching percentage?</button></dd></div>
+            <div><dt><span class="tag ask">Which one do you mean?</span></dt><dd>More than one thing matches, so it asks. <button type="button" class="link sample" data-question="Who is the site lead?" hidden>Try: Who is the site lead?</button></dd></div>
           </dl>
         </div>
         <div id="found"></div>
