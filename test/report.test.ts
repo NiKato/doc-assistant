@@ -146,4 +146,12 @@ describe("eval baseline comparison", () => {
     expect(c.missing).toEqual([]);
     expect(formatComparison(c, "b.json")).toContain("no case changed");
   });
+
+  it("counts repeated answers but keeps them out of the times", () => {
+    const at = "2026-12-10T09:00:00Z";
+    const repeat = { ...trace("qa", "answered", at, 3), attributes: { reused: true } };
+    const r = buildReport([trace("qa", "answered", at, 40_000), repeat, repeat], [], { from: "2026-12-10T00:00:00Z", to: "2026-12-11T00:00:00Z" });
+    expect(r.questions).toMatchObject({ total: 3, answered: 3, reused: 2, p50Ms: 40_000 });
+    expect(formatSummary(r)).toContain("2 repeated an earlier answer");
+  });
 });

@@ -140,28 +140,95 @@ function describeError(body) {
 
 // ------------------------------------------------------------ ask
 
-$("ask-form").addEventListener("submit", async (e) => {
+$("ask-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const question = $("question").value.trim();
-  if (!question) return;
+  if (question) ask(question);
+});
+
+/** Ask, showing what is known so far: place in the queue, then the passages found, then the checked answer. */
+async function ask(question, fresh = false) {
   $("ask-btn").disabled = true;
   $("answer").replaceChildren();
-  const done = waiting($("ask-wait"), "Searching the documents");
+  $("found").replaceChildren();
+  let done = waiting($("ask-wait"), "Searching the documents");
+  const stage = (label) => {
+    done();
+    done = waiting($("ask-wait"), label);
+  };
   try {
     const res = await api("/ask", {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question }),
+      headers: { "content-type": "application/json", accept: "application/x-ndjson, application/json" },
+      body: JSON.stringify({ question, fresh }),
     });
-    const body = await res.json();
-    $("answer").replaceChildren(renderAnswer(body));
+    let result;
+    if ((res.headers.get("content-type") || "").includes("ndjson")) {
+      for await (const e of events(res)) {
+        if (e.event === "queued") stage(e.ahead === 1 ? "Waiting for 1 earlier request" : `Waiting for ${e.ahead} earlier requests`);
+        if (e.event === "passages") {
+          stage("Writing and checking the answer");
+          $("found").replaceChildren(renderFound(e.passages));
+        }
+        if (e.event === "result") result = e.result;
+      }
+      if (!result) throw new Error("connection closed early");
+    } else {
+      result = await res.json();
+    }
+    $("answer").replaceChildren(renderAnswer(result), ...(result.reused ? [reusedNote(result.reused, question)] : []));
   } catch (err) {
-    if (err.message !== "unauthorized") $("answer").replaceChildren(errorBox("Could not reach the server."));
+    if (err.message !== "unauthorized") $("answer").replaceChildren(errorBox("The connection to the server was lost. Please ask again."));
   } finally {
     done();
+    $("found").replaceChildren();
     $("ask-btn").disabled = false;
   }
-});
+}
+
+/** One parsed JSON object per line of a streamed response. */
+async function* events(res) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let rest = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    rest += decoder.decode(value, { stream: !done });
+    const lines = rest.split("\n");
+    rest = lines.pop();
+    for (const line of lines) if (line.trim()) yield JSON.parse(line);
+    if (done) return;
+  }
+}
+
+/** The passages found, best first, while the model is still working. Not an answer yet, and labelled so. */
+function renderFound(passages) {
+  return el(
+    "div",
+    { class: "result found" },
+    el("p", { class: "label" }, "Found in your documents"),
+    el("p", { class: "small muted" }, "The closest passages, while the answer is being written and checked. They may or may not contain the answer."),
+    ...passages.map((p, i) =>
+      el(
+        "details",
+        i === 0 ? { open: "" } : {},
+        el("summary", { class: "where" }, p.source + (p.section ? ` · ${p.section}` : "")),
+        el("blockquote", { class: "passage" }, p.text),
+      ),
+    ),
+  );
+}
+
+function reusedNote(reused, question) {
+  const at = new Date(reused.answeredAt);
+  const when = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : at.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  return el(
+    "div",
+    { class: "row reused" },
+    el("span", { class: "small muted" }, `Same question, answered at ${when}. The documents haven’t changed since.`),
+    el("button", { type: "button", class: "secondary", onclick: () => ask(question, true) }, "Ask again"),
+  );
+}
 
 $("question").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("ask-form").requestSubmit();
@@ -603,7 +670,7 @@ function renderAuditRecord(r) {
   return el(
     "li",
     {},
-    el("details", {}, el("summary", {}, el("span", { class: "muted small" }, `${when} · ${r.userId} · `), what), ...detail, el("p", { class: "small muted" }, `trace ${r.traceId} · ${r.latencyMs} ms`)),
+    el("details", {}, el("summary", {}, el("span", { class: "muted small" }, `${when} · ${r.userId} · `), what), ...detail, el("p", { class: "small muted" }, `trace ${r.traceId} · ${r.latencyMs} ms${r.reusedFrom ? ` · repeats the answer of trace ${r.reusedFrom}` : ""}`)),
   );
 }
 

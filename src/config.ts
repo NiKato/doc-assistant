@@ -52,6 +52,9 @@ const EnvSchema = z.object({
   RETRIEVAL_TOP_K: intWithDefault(5),
   RETRIEVAL_MIN_SCORE: optionalNumber,
 
+  /** Repeat an earlier checked answer when the same question comes in and the documents are unchanged. */
+  ANSWER_REUSE: z.enum(["true", "false"]).default("true"),
+
   EXTRACTION_MAX_ATTEMPTS: intWithDefault(2),
 
   PRICE_INPUT_PER_MTOK: optionalNumber,
@@ -118,6 +121,7 @@ export interface AppConfig {
   chunking: { maxChars: number; overlapChars: number };
   sanitizeOnIngest: boolean;
   retrieval: { topK: number; minScore: number | undefined };
+  answerReuse: boolean;
   extraction: { maxAttempts: number };
   pricing: Pricing | undefined;
   traceLogPath: string;
@@ -210,6 +214,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     chunking: { maxChars: e.CHUNK_MAX_CHARS, overlapChars: e.CHUNK_OVERLAP_CHARS },
     sanitizeOnIngest: e.INGEST_SANITIZE === "true",
     retrieval: { topK: e.RETRIEVAL_TOP_K, minScore: e.RETRIEVAL_MIN_SCORE },
+    answerReuse: e.ANSWER_REUSE === "true",
     extraction: { maxAttempts: e.EXTRACTION_MAX_ATTEMPTS },
     pricing,
     traceLogPath: e.TRACE_LOG_PATH,

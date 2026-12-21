@@ -62,6 +62,8 @@ const call = (path: string, init: RequestInit & { key?: string } = {}) =>
 const postJson = (path: string, body: unknown, key = USER) =>
   call(path, { method: "POST", key, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
+const json = (res: Response) => res.json() as Promise<any>;
+
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "api-test-"));
   await mkdir(join(dir, "docs"));
@@ -126,6 +128,89 @@ describe("/ask", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toMatchObject({ status: "answered", answer: "22 days.", citations: [{ chunkId: "vacation.md#0" }] });
+  });
+
+  const vacation = (answer = "22 days.", quote = "22 days of paid vacation") => ({
+    interpretations: ["vacation days"],
+    status: "answered",
+    answer,
+    citations: [{ chunk_id: "vacation.md#0", quote }],
+    clarifying_question: null,
+    missing_information: null,
+  });
+
+  it("repeats a checked answer without the model, until asked fresh or the documents change", async () => {
+    llm = new FakeLlm([vacation(), vacation("You get 22 days."), vacation("30 days.", "30 days of paid vacation")]);
+    await start();
+    const ask = async (body: object) => json(await postJson("/ask", body));
+    const first = await ask({ question: "How many vacation days?" });
+    expect(first.reused).toBeUndefined();
+
+    const again = await ask({ question: "how many  vacation days" });
+    expect(again).toMatchObject({ answer: "22 days.", reused: { traceId: first.traceId } });
+    expect(again.traceId).not.toBe(first.traceId);
+    expect(llm.requests).toHaveLength(1);
+
+    // A sync that finds nothing new keeps it; asking fresh replaces it.
+    await call("/admin/reindex", { method: "POST", key: ADMIN });
+    expect((await ask({ question: "How many vacation days?" })).reused).toBeDefined();
+    expect(await ask({ question: "How many vacation days?", fresh: true })).toMatchObject({ answer: "You get 22 days." });
+    expect((await ask({ question: "How many vacation days?" })).answer).toBe("You get 22 days.");
+    expect(llm.requests).toHaveLength(2);
+
+    await call("/admin/documents?filename=vacation.md", { method: "POST", key: ADMIN, body: "# Vacation\n\nEmployees get 30 days of paid vacation per year." });
+    const after = await ask({ question: "How many vacation days?" });
+    expect(after.answer).toBe("30 days.");
+    expect(after.reused).toBeUndefined();
+
+    const audit = await json(await call("/admin/audit?type=qa", { key: ADMIN }));
+    expect(audit.records).toHaveLength(6);
+    expect(audit.records.filter((r: { reusedFrom?: string }) => r.reusedFrom)).toHaveLength(3);
+  });
+
+  it("asks the model again when an answer was flagged, and always when reuse is off", async () => {
+    llm = new FakeLlm([vacation("22 days, or 40 for managers."), vacation(), vacation()]);
+    await start();
+    expect((await json(await postJson("/ask", { question: "Vacation days?" }))).unsupportedClaims).not.toHaveLength(0);
+    expect((await json(await postJson("/ask", { question: "Vacation days?" }))).answer).toBe("22 days.");
+
+    const config = loadConfig({ LLM_PROVIDER: "ollama", OLLAMA_MODEL: "m", EMBEDDING_PROVIDER: "local", DOCS_DIR: join(dir, "docs"),
+      INDEX_PATH: join(dir, "index.json"), INGEST_REPORT_DIR: join(dir, "reports"), AUDIT_LOG_CONTENT: "off", ANSWER_REUSE: "false" });
+    const off = new FakeLlm([vacation(), vacation()]);
+    const service = createService(config, { llm: off, sink: new MemoryTraceSink() });
+    await service.ask("Vacation days?");
+    expect((await service.ask("Vacation days?")).reused).toBeUndefined();
+    expect(off.requests).toHaveLength(2);
+  });
+
+  it("streams the queue position and passages before the answer; a repeat skips the queue", async () => {
+    llm = new FakeLlm([vacation(), vacation(), vacation()]);
+    const generate = llm.generate.bind(llm);
+    await start({ API_MAX_QUEUE: "1" });
+    const stream = (question: string) =>
+      call("/ask", { method: "POST", key: USER, headers: { accept: "application/x-ndjson" }, body: JSON.stringify({ question }) });
+    const events = async (res: Response) => (await res.text()).trim().split("\n").map((l) => JSON.parse(l));
+    await postJson("/ask", { question: "Vacation days?" });
+
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    llm.generate = async (req) => (await gate, generate(req));
+    const running = await stream("How many vacation days a year?"); // headers arrive with the passages, before the model is done
+    const queued = await stream("How many paid vacation days?");
+    expect((await stream("Vacation days per year?")).status).toBe(503);
+
+    const repeat = await stream("Vacation days?");
+    expect(repeat.headers.get("content-type")).toContain("application/json");
+    expect((await json(repeat)).reused).toBeDefined();
+
+    release();
+    const seen = await events(running);
+    expect(seen.map((e) => e.event)).toEqual(["passages", "result"]);
+    expect(seen[0].passages[0]).toMatchObject({ source: "vacation.md", text: expect.stringContaining("22 days") });
+    expect(seen[1].result).toMatchObject({ status: "answered", answer: "22 days." });
+    const waited = await events(queued);
+    expect(waited.map((e) => e.event)).toEqual(["queued", "passages", "result"]);
+    expect(waited[0].ahead).toBe(1);
   });
 
   it("maps input problems to 400 and bad JSON to INVALID_JSON", async () => {

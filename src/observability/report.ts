@@ -42,6 +42,8 @@ export interface Report {
     declinedByVerification: number;
     clarification: number;
     errors: number;
+    /** Repeats of an earlier checked answer, included in the counts above but not in the times below. */
+    reused: number;
     p50Ms: number | null;
     p95Ms: number | null;
   };
@@ -75,6 +77,8 @@ export function buildReport(
   const audit = allAudit.filter((a) => inPeriod(a.at, period.from, period.to));
   const qa = traces.filter((t) => t.operation === "qa");
   const ex = traces.filter((t) => t.operation === "extract");
+  // Times describe the model; a repeated answer takes milliseconds and would hide a slow one.
+  const timed = qa.filter((t) => t.outcome !== "error" && !t.attributes["reused"]).map((t) => t.totalMs);
   const count = (list: TraceRecord[], outcome: string) => list.filter((t) => t.outcome === outcome).length;
 
   const questions = {
@@ -88,8 +92,9 @@ export function buildReport(
     declinedByVerification: count(qa, "abstained:verification"),
     clarification: count(qa, "clarification"),
     errors: count(qa, "error"),
-    p50Ms: percentile(qa.filter((t) => t.outcome !== "error").map((t) => t.totalMs), 50),
-    p95Ms: percentile(qa.filter((t) => t.outcome !== "error").map((t) => t.totalMs), 95),
+    reused: qa.filter((t) => t.attributes["reused"] === true).length,
+    p50Ms: percentile(timed, 50),
+    p95Ms: percentile(timed, 95),
   };
   const extractions = {
     total: ex.length,
@@ -162,7 +167,7 @@ export function formatSummary(r: Report): string {
   const lines = [
     `Document assistant, ${r.from.slice(0, 10)}${spanDays(r) > 1 ? ` to ${dayBefore(r.to)}` : ""}`,
     r.alerts.length ? r.alerts.map((a) => `${a.level.toUpperCase()}: ${a.message}`).join("\n") : "No alerts.",
-    `Questions: ${q.total}${r.previous ? ` (previous period ${r.previous.questions})` : ""}. Answered ${q.answered}, not in documents ${q.declinedByRetrieval + q.declinedByModel + q.declinedByVerification}, asked to clarify ${q.clarification}, errors ${q.errors}. Typical time ${secs(q.p50Ms)}, slowest 5% ${secs(q.p95Ms)}.`,
+    `Questions: ${q.total}${r.previous ? ` (previous period ${r.previous.questions})` : ""}. Answered ${q.answered}, not in documents ${q.declinedByRetrieval + q.declinedByModel + q.declinedByVerification}, asked to clarify ${q.clarification}, errors ${q.errors}.${q.reused ? ` ${q.reused} repeated an earlier answer.` : ""} Typical time ${secs(q.p50Ms)}, slowest 5% ${secs(q.p95Ms)}.`,
   ];
   if (r.extractions.total) {
     const e = r.extractions;
@@ -192,7 +197,7 @@ export function formatReport(r: Report): string {
     `| Errors | ${q.errors} |`,
     `| **Total** | **${q.total}** |`,
     "",
-    `Time per question: typical ${secs(q.p50Ms)}, slowest 5% ${secs(q.p95Ms)}.`,
+    `Time per question: typical ${secs(q.p50Ms)}, slowest 5% ${secs(q.p95Ms)}.${q.reused ? ` ${q.reused} question(s) got an earlier checked answer at once; they aren't in these times.` : ""}`,
     "",
   );
   if (r.extractions.total) {

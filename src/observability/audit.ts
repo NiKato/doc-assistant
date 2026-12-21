@@ -45,6 +45,8 @@ export interface QaAuditRecord extends Common {
   clarifyingQuestion: string | null;
   declineReason: string | null;
   retrieved: { chunkId: string; score: number }[];
+  /** Trace id of the earlier answer this one repeats. Absent when the model was asked. */
+  reusedFrom?: string;
   error: { code: string; message: string } | null;
 }
 
@@ -212,6 +214,7 @@ export class AuditLog {
       clarifyingQuestion: result.status === "needs_clarification" ? this.text(result.clarifyingQuestion) : null,
       declineReason: result.status === "insufficient_context" ? this.text(result.reason) : null,
       retrieved: result.retrieved,
+      ...(result.reused ? { reusedFrom: result.reused.traceId } : {}),
       error: result.status === "error" ? { code: result.code, message: result.message } : null,
     };
     await this.write(record);

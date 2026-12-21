@@ -5,7 +5,8 @@
  *   GET  /health                 200 when the index loads and the model server answers (details and role need a key)
  *   GET  /documents              what the assistant answers from: id, version, passages, removed hidden instructions,
  *                                plus archived documents
- *   POST /ask                    {"question": "..."} → QaResult
+ *   POST /ask                    {"question": "...", "fresh"?: true} → QaResult; with Accept: application/x-ndjson,
+ *                                one JSON event per line while there is a wait: queued, passages, then result
  *   GET  /extract/kinds          record types and their fields (policy, contract, invoice, custom)
  *   POST /extract?kind=contract&filename=contract.pdf   body = the file's bytes → ExtractionResult
  *   POST /extract                JSON: {"kind", "text"} or {"kind", "filename", "base64"}; kind "custom" adds "fields"
@@ -99,11 +100,13 @@ export class Limiter {
     return { active: this.active, queued: this.waiting.length, concurrency: this.concurrency, maxQueue: this.maxQueue };
   }
 
-  async run<T>(fn: () => Promise<T>): Promise<T> {
+  /** `onQueued` hears how many requests are ahead, if this one has to wait. */
+  async run<T>(fn: () => Promise<T>, onQueued?: (ahead: number) => void): Promise<T> {
     if (this.active >= this.concurrency) {
       if (this.waiting.length >= this.maxQueue) {
         throw new HttpError(503, "BUSY", "The model is busy; try again shortly.", { "retry-after": "10" });
       }
+      onQueued?.(this.active + this.waiting.length);
       await new Promise<void>((resolve) => this.waiting.push(resolve));
     } else {
       this.active += 1;
@@ -240,9 +243,37 @@ export function createApiHandler(deps: ApiDeps) {
       needs("POST");
       requireUser();
       const body = await readJson(req, server.maxBodyBytes);
-      const question = (body as { question?: unknown }).question;
-      if (typeof question !== "string") throw new HttpError(400, "INPUT", 'Body must be {"question": "..."}');
-      const result = await limiter.run(() => service.ask(question, { userId: user!.label }));
+      const { question, fresh = false } = body as { question?: unknown; fresh?: unknown };
+      if (typeof question !== "string" || typeof fresh !== "boolean") {
+        throw new HttpError(400, "INPUT", 'Body must be {"question": "..."}, optionally with "fresh": true');
+      }
+      // An earlier answer needs no model, so it doesn't wait behind questions that do.
+      const earlier = fresh ? undefined : await service.recall(question, ctx());
+      if (!earlier && req.headers.accept?.includes("application/x-ndjson")) {
+        // The status line goes out with the first event, so a full queue is still a plain 503.
+        const event = (e: Record<string, unknown>) => {
+          if (!res.headersSent) {
+            res.writeHead(200, {
+              "content-type": "application/x-ndjson; charset=utf-8",
+              "cache-control": "no-store",
+              "x-content-type-options": "nosniff",
+              "x-accel-buffering": "no", // nginx would otherwise hold the events back until the end
+            });
+          }
+          res.write(`${JSON.stringify(e)}\n`);
+        };
+        const result = await limiter.run(
+          () => service.ask(question, ctx(), { fresh, onPassages: (passages) => event({ event: "passages", passages }) }),
+          (ahead) => event({ event: "queued", ahead }),
+        );
+        if (res.headersSent) {
+          event({ event: "result", result });
+          return void res.end();
+        }
+        // Nothing to report on the way (declined by the search, or failed before it): plain JSON, as without streaming.
+        return send(res, result.status === "error" ? (STATUS_BY_CODE[result.code] ?? 500) : 200, result);
+      }
+      const result = earlier ?? (await limiter.run(() => service.ask(question, ctx(), { fresh })));
       return send(res, result.status === "error" ? (STATUS_BY_CODE[result.code] ?? 500) : 200, result);
     }
 

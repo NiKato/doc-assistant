@@ -57,6 +57,15 @@ interface QaBase {
   retrieved: { chunkId: string; score: number; source?: string; section?: string | null }[];
   /** Relevance a passage needs for the question to go to the model (absent if the search didn't run). */
   cutoff?: number;
+  /** Set when this is an earlier result for the same question and document text (src/qa/reuse.ts). */
+  reused?: { answeredAt: string; traceId: string };
+}
+
+/** A passage the search found, with its text: shown while the answer is still being written. */
+export interface FoundPassage {
+  source: string;
+  section: string | null;
+  text: string;
 }
 
 /** Result returned to callers. Discriminated on `status`; no exceptions for expected outcomes. */

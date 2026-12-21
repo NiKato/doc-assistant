@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { dot } from "../embeddings/embedder";
@@ -59,6 +60,7 @@ interface IndexFile {
 export class JsonVectorStore implements VectorStore {
   private readonly byId: Map<string, Chunk>;
   private entryById: Map<string, IndexEntry> | undefined;
+  private textHash: string | undefined;
 
   private constructor(private readonly data: IndexFile) {
     this.byId = new Map(data.entries.map((e) => [e.chunk.id, e.chunk]));
@@ -112,6 +114,19 @@ export class JsonVectorStore implements VectorStore {
 
   get createdAt(): string {
     return this.data.createdAt;
+  }
+
+  /**
+   * Fingerprint of the searchable text. Unlike createdAt it stays the same when a sync finds nothing
+   * changed, and it changes with any edit, addition, archive or delete.
+   */
+  get contentHash(): string {
+    if (!this.textHash) {
+      const h = createHash("sha256");
+      for (const { chunk } of this.data.entries) h.update(JSON.stringify([chunk.id, chunk.title, chunk.section, chunk.text]));
+      this.textHash = h.digest("hex");
+    }
+    return this.textHash;
   }
 
   get settings(): IngestSettings | undefined {

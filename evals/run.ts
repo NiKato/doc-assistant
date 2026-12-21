@@ -113,6 +113,8 @@ const resultsDir = isDefaultDataset ? "evals/results" : join(datasetDir, "result
 const config = { ...baseConfig, docsDir, indexPath: evalIndexPath, traceLogPath: join(resultsDir, "traces.jsonl"), ingestReportDir: join(resultsDir, "ingest"),
   // Eval questions aren't user activity: keep them out of the audit log.
   audit: { ...baseConfig.audit, mode: "off" as const },
+  // Every case measures the model, never an earlier answer.
+  answerReuse: false,
 };
 // A local model serves one request at a time on CPU; parallel requests just queue and time out.
 const concurrency = Number(concurrencyArg ?? (config.llm.provider === "ollama" ? 1 : 4));

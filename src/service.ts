@@ -16,7 +16,8 @@ import { OllamaStructuredLlm } from "./llm/ollama";
 import type { StructuredLlm } from "./llm/structuredLlm";
 import { JsonlTraceSink, Trace, type TraceSink } from "./observability/trace";
 import { answerQuestion } from "./qa/answer";
-import type { QaResult } from "./qa/schema";
+import { AnswerMemory } from "./qa/reuse";
+import type { FoundPassage, QaResult } from "./qa/schema";
 import { Retriever } from "./retrieval/retriever";
 import { JsonVectorStore } from "./store/vectorStore";
 import { OllamaEmbedder } from "./embeddings/ollama";
@@ -43,6 +44,13 @@ export interface ServiceOverrides {
   llm?: StructuredLlm;
   sink?: TraceSink;
   audit?: AuditSink;
+}
+
+export interface AskOptions {
+  /** Ask the model even if this question was already answered from the same documents. */
+  fresh?: boolean;
+  /** The passages found, as soon as the search is done and before the model starts. */
+  onPassages?: (passages: FoundPassage[]) => void;
 }
 
 /** Callers that don't say who they are (scripts, tests) are recorded as "cli". */
@@ -75,6 +83,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     }
     return retriever;
   };
+  const memory = new AnswerMemory();
   const newTrace = (op: string) => new Trace(op, sink, config.pricing);
 
   /**
@@ -260,7 +269,36 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       return changeDocuments("delete", source, ctx, () => library.remove(source));
     },
 
-    async ask(question: string, ctx: AuditContext = CLI): Promise<QaResult> {
+    /**
+     * The earlier result for this question, if the documents haven't changed since; otherwise undefined.
+     * Needs no model, so callers can try it before queueing for one. Traced and audited like any answer.
+     */
+    async recall(question: string, ctx: AuditContext = CLI): Promise<QaResult | undefined> {
+      if (!config.answerReuse) return undefined;
+      const started = performance.now();
+      const store = await getRetriever().then(() => currentStore, () => undefined); // ask() reports a missing index
+      const hit = store && memory.get(question, store.contentHash);
+      if (!hit) return undefined;
+      const trace = newTrace("qa");
+      const { result: earlier, answeredAt } = hit;
+      const result: QaResult = { ...earlier, traceId: trace.traceId, reused: { answeredAt, traceId: earlier.traceId } };
+      trace.recordRetrieval(earlier.retrieved.map(({ chunkId, score }) => ({ chunkId, score })));
+      trace.set("reused", true);
+      await trace.finish(earlier.status === "answered" ? "answered" : earlier.status === "needs_clarification" ? "clarification" : "abstained:model");
+      await audit.qa(ctx, result, {
+        indexVersion: store.createdAt,
+        embedder: embedder.id,
+        model: modelId,
+        latencyMs: Math.round(performance.now() - started),
+      });
+      return result;
+    },
+
+    async ask(question: string, ctx: AuditContext = CLI, opts: AskOptions = {}): Promise<QaResult> {
+      if (!opts.fresh) {
+        const earlier = await this.recall(question, ctx);
+        if (earlier) return earlier;
+      }
       const started = performance.now();
       const trace = newTrace("qa");
       let result: QaResult;
@@ -268,7 +306,10 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       try {
         const r = await getRetriever();
         version = indexVersion; // read together with the retriever it belongs to
-        result = await answerQuestion(question, { retriever: r, llm: getLlm() }, trace);
+        const documents = currentStore!.contentHash;
+        result = await answerQuestion(question, { retriever: r, llm: getLlm(), onPassages: opts.onPassages }, trace);
+        // If the documents changed while the model was writing, this answer is already about the old ones.
+        if (config.answerReuse && currentStore!.contentHash === documents) memory.put(question, documents, result);
       } catch (err) {
         // Only setup failures (missing index, missing model config) reach here.
         const e = err instanceof Error ? err : new Error(String(err));

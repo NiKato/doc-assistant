@@ -4,12 +4,14 @@ import type { Trace } from "../observability/trace";
 import type { Retriever } from "../retrieval/retriever";
 import { findUnsupportedClaims } from "./claims";
 import { buildQaUserMessage, QA_SYSTEM_PROMPT } from "./prompt";
-import { QaModelOutput, type QaResult } from "./schema";
+import { type FoundPassage, QaModelOutput, type QaResult } from "./schema";
 import { verifyCitations } from "./verify";
 
 export interface QaDeps {
   retriever: Retriever;
   llm: StructuredLlm;
+  /** Called once if the search found relevant passages, before the model starts. */
+  onPassages?: (passages: FoundPassage[]) => void;
 }
 
 const MAX_QUESTION_CHARS = 2000;
@@ -50,6 +52,8 @@ export async function answerQuestion(question: string, deps: QaDeps, trace: Trac
       await trace.finish("abstained:retrieval");
       return result;
     }
+
+    deps.onPassages?.(retrieval.hits.map(({ chunk }) => ({ source: chunk.source, section: chunk.section, text: chunk.text })));
 
     // Gate 2: the model decides with an explicit status.
     const response = await trace.stage("generate", () =>
