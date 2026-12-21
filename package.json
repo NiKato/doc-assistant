@@ -20,6 +20,7 @@
     "ask": "tsx --env-file-if-exists=.env cli/ask.ts",
     "extract": "tsx --env-file-if-exists=.env cli/extract.ts",
     "eval": "tsx --env-file-if-exists=.env evals/run.ts",
+    "eval:register": "tsx --env-file-if-exists=.env evals/register.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

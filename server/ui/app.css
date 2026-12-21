@@ -165,7 +165,8 @@ thead th { font-size: 14px; font-weight: 600; color: var(--ink-2); border-top: 0
 .record .due { font: 400 14px/1.6 var(--mono); color: var(--ink-2); }
 .record li { list-style: none; }
 .record li + li { margin-top: 16px; }
-.duty td:last-child { width: 200px; }
+.duty td:nth-child(2) { width: 150px; }
+.duty td:last-child { width: 170px; }
 .duty .quote { font-size: 14px; line-height: 1.65; margin-top: 6px; }
 .duty .loc { margin-top: 2px; }
 .check-line { margin-top: 10px; }
@@ -230,7 +231,7 @@ pre { margin: 0; max-height: 320px; overflow: auto; font: 400 13px/1.6 var(--mon
   .record td:last-child:not(:first-child) { margin-top: 6px; }
   .duty tr { padding: 14px 16px; }
   .duty tr > * { padding: 0 !important; }
-  .duty td:last-child { width: auto; margin-top: 6px; }
+  .duty td:nth-child(n + 2) { width: auto; margin-top: 6px; }
   td[data-label]::before { content: attr(data-label) ": "; color: var(--ink-2); }
   .plain .link { margin: 0 16px 0 -4px; }
   .audit summary { grid-template-columns: minmax(0, 1fr) auto; }

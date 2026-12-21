@@ -14,7 +14,7 @@ Who loses time or money today:
 Why this product fits that, specifically:
 - An answer is only shown with a sentence that matches the document word for word. That is what a policy owner needs before they'll let staff rely on it.
 - "Not in the documents" is a normal outcome, not a failure. For policy questions, a wrong answer costs more than no answer.
-- The extraction schema that exists today (`policy`: title, owner, effective date, who it applies to, obligations with deadline and evidence quote, contact) *is* an obligations register. The Obligations tab keeps it for a whole policy folder, each line with its quote, and a person can confirm, correct or add lines. The AI's list alone is a first draft: on the sample documents it missed 9 duties (`docs/DEPLOYMENT.md`, "Obligations register").
+- The extraction schema that exists today (`policy`: title, owner, effective date, who it applies to, obligations with deadline and evidence quote, contact) *is* an obligations register. The Obligations tab keeps it for a whole policy folder, each line with its quote, and a person can confirm, correct or add lines. The AI's list alone is a first draft: on the sample documents it found 22 of 26 duties (`docs/DEPLOYMENT.md`, "Obligations register").
 
 Not the wedge (yet): contracts. A `contract` field template now exists (parties, dates, amount, payment terms, notice period, renewal, contact), with the same quote checks as every record, but it has only unit tests with scripted model output: no eval cases on real contracts and no measured result. Don't sell it before it has them.
 

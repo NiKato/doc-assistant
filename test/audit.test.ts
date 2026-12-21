@@ -31,7 +31,7 @@ const POLICY = {
   owner_team: "Workplace team",
   effective_date: null,
   applies_to: [],
-  obligations: [{ requirement: "Lock your screen", deadline: null, evidence: "Lock your screen." }],
+  obligations: [{ requirement: "Lock your screen", deadline: null, evidence: "Lock your screen.", who: null }],
   contact_email: "desk@example.com",
 };
 

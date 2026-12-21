@@ -31,6 +31,10 @@ export const PolicyRecord = z.object({
         requirement: z.string().describe("One concrete thing people must or must not do."),
         deadline: z.string().nullable().describe("Time limit for this requirement as written (e.g. 'within 30 days'), or null."),
         evidence: z.string().describe("An exact quote from the document that states this requirement."),
+        who: z
+          .string()
+          .nullable()
+          .describe("Who has to do it, copied from the evidence quote (e.g. 'New vendors'), or null if the quote names nobody."),
       }),
     )
     .describe("Concrete requirements. Skip general statements of intent."),

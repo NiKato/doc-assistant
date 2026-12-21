@@ -16,6 +16,7 @@ import { csvTable } from "../extraction/export";
 import type { PolicyRecord } from "../extraction/schemas";
 import { canonicalForMatch } from "../ingest/normalize";
 import { findUnsupportedClaims } from "../qa/claims";
+import { deadlineIn, whoAtStart } from "./details";
 import { compareSentences, type SentenceChange } from "./changes";
 import { kindOf, sentencesIn, uncoveredDuties, type DocumentSentence, type LineKind } from "./duties";
 import { AppError } from "../errors";
@@ -27,6 +28,8 @@ export interface ObligationLine {
   /** "permission": the quote allows or gives something and binds nobody. Judged by its wording. */
   kind: LineKind;
   deadline: string | null;
+  /** Who has to do it, in the quote's words (the model's answer, or else read from the wording: details.ts); null when the quote names nobody. Older entries lack it. */
+  who?: string | null;
   /** Verbatim in the document: checked. */
   quote: string;
   /** Page or heading the quote is under; null when the document has none there. */
@@ -45,6 +48,8 @@ export interface RegisterEntry {
   traceId: string;
   /** Owning team, only if the name appears in the document. */
   owner: string | null;
+  /** Groups the document says it covers, as far as its text names them. Older entries lack it. */
+  appliesTo?: string[];
   lines: ObligationLine[];
   /** Lines left out because their quote isn't in the document. Kept for review, never part of the register. */
   rejected: { requirement: string; quote: string }[];
@@ -86,6 +91,7 @@ export interface ReviewInput {
   verdict: Decision["verdict"];
   requirement?: string;
   deadline?: string | null;
+  who?: string | null;
   kind?: LineKind;
   /** Take the sentence that replaced the line's missing quote as its quote. */
   useReplacement?: boolean;
@@ -101,6 +107,16 @@ export function flagsFor(requirement: string, deadline: string | null, quote: st
 }
 
 const wholeText = (doc: NormalizedDocument) => canonicalForMatch([doc.title, ...doc.sections.flatMap((s) => [s.heading ?? "", s.text])].join("\n"));
+
+/** "You must…" names nobody a reader of the register would recognise. */
+const NOBODY = /^(you|we|they|it|he|she|one|your|our|their|someone|somebody|anyone|people|person)$/;
+
+/** The name the model gave, if the quote really has it. Read from the quote only: the rest would be a guess. */
+function whoIn(who: string | null | undefined, quote: string): string | null {
+  const name = who?.trim().replace(/[.,;:]+$/, "") ?? "";
+  const n = canonicalForMatch(name);
+  return n && !NOBODY.test(n) && ` ${canonicalForMatch(quote).replace(/[^\p{L}\p{N}'-]+/gu, " ")} `.includes(` ${n.replace(/[^\p{L}\p{N}'-]+/gu, " ").trim()} `) ? name : null;
+}
 
 export function buildEntry(
   doc: NormalizedDocument,
@@ -138,8 +154,8 @@ export function buildEntry(
       continue;
     }
     if (home) used.add(home.heading);
-    const deadline = o.deadline?.trim() || null;
-    lines.push({ requirement: o.requirement, kind: kindOf(o.evidence), deadline, quote: o.evidence, section: home?.heading ?? null, flags: flagsFor(o.requirement, deadline, o.evidence) });
+    const deadline = o.deadline?.trim() || deadlineIn(o.evidence);
+    lines.push({ requirement: o.requirement, kind: kindOf(o.evidence), deadline, who: whoIn(o.who, o.evidence) ?? whoAtStart(o.evidence), quote: o.evidence, section: home?.heading ?? null, flags: flagsFor(o.requirement, deadline, o.evidence) });
   }
 
   const uncovered = uncoveredDuties(doc, lines.map((l) => l.quote));
@@ -148,6 +164,7 @@ export function buildEntry(
   return {
     ...base,
     owner: owner && whole.includes(canonicalForMatch(owner)) ? owner : null,
+    appliesTo: result.data.applies_to.map((a) => a.trim()).filter((a) => a && whole.includes(canonicalForMatch(a))),
     lines,
     rejected,
     uncovered,
@@ -269,6 +286,7 @@ export class ObligationRegister {
       section: replacement?.section ?? line?.section ?? open?.section ?? null,
       requirement,
       deadline: (input.deadline === undefined ? (line?.deadline ?? null) : input.deadline)?.trim() || null,
+      who: (input.who === undefined ? (line?.who ?? null) : input.who)?.trim() || null,
       // Added from a sentence on purpose: a duty, unless the person says otherwise.
       kind: input.kind ?? line?.kind ?? "duty",
       by,
@@ -355,14 +373,16 @@ const FLAG_TEXT = { deadline: "deadline not in the quote", number: "number not i
 
 export function registerToCsv(documents: RegisterDocument[]): string {
   return csvTable(
-    ["document", "file", "section", "owner", "kind", "obligation", "deadline", "quote", "to check", "document changed since", "read at", "checked by", "checked at"],
+    ["document", "file", "section", "owner", "applies to", "kind", "who", "obligation", "deadline", "quote", "to check", "document changed since", "read at", "checked by", "checked at"],
     documents.flatMap((d) => [
       ...(d.lines ?? []).map((l) => [
         d.title,
         d.source,
         l.section,
         d.owner ?? null,
+        d.appliesTo?.join("; ") ?? null,
         l.kind === "duty" ? "obligation" : "permission or benefit",
+        l.who ?? null,
         l.requirement,
         l.deadline,
         l.quote,
@@ -374,7 +394,7 @@ export function registerToCsv(documents: RegisterDocument[]): string {
       ]),
       // Without these rows a spreadsheet would look complete when it isn't.
       ...(d.uncovered ?? []).map((u) => [
-        d.title, d.source, u.section, d.owner ?? null, "no line yet", null, null, u.sentence,
+        d.title, d.source, u.section, d.owner ?? null, d.appliesTo?.join("; ") ?? null, "no line yet", null, null, null, u.sentence,
         "sounds like a duty, but the AI made no line for it", d.state === "changed" ? "yes" : "no", d.readAt ?? null, null, null,
       ]),
     ]),

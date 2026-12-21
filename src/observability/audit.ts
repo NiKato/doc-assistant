@@ -83,6 +83,8 @@ export interface RegisterAuditRecord extends Common {
   action: "confirm" | "remove" | "undo";
   source: string;
   requirement: string;
+  /** Absent in older records. */
+  who?: string | null;
   deadline: string | null;
   quote: string;
   status: "ok";
@@ -300,7 +302,7 @@ export class AuditLog {
     });
   }
 
-  async register(ctx: AuditContext, action: RegisterAuditRecord["action"], line: { source: string; requirement: string; deadline: string | null; quote: string }): Promise<void> {
+  async register(ctx: AuditContext, action: RegisterAuditRecord["action"], line: { source: string; requirement: string; who?: string | null; deadline: string | null; quote: string }): Promise<void> {
     if (this.cfg.mode === "off") return;
     await this.write({
       type: "register",
@@ -312,6 +314,7 @@ export class AuditLog {
       action,
       source: line.source,
       requirement: this.text(line.requirement),
+      who: this.text(line.who ?? null),
       deadline: this.text(line.deadline),
       quote: this.text(line.quote),
       status: "ok",

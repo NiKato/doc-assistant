@@ -111,6 +111,12 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     if (config.sanitizeOnIngest) doc.sections = doc.sections.map((s) => ({ ...s, text: sanitizeText(s.text).text })).filter((s) => s.text.trim());
     return { bytes, doc };
   };
+  /** One document read by the model and checked line by line. Saves nothing. */
+  const readEntry = async (source: string) => {
+    const { bytes, doc } = await readForRegister(source);
+    const result = (await runExtraction("policy", documentText(doc))) as ExtractionResult<PolicyRecord>;
+    return { bytes, doc, result, entry: buildEntry(doc, result, { sha256: createHash("sha256").update(bytes).digest("hex"), model: modelId }) };
+  };
   /** Changed documents are looked at on every visit to the register; parse each version once. */
   const parsed = new Map<string, { sha256: string; sentences: DocumentSentence[] }>();
   const changedText = async (source: string, sha256: string) => {
@@ -317,13 +323,16 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       await getRetriever();
       if (!currentStore!.files?.some((f) => f.source === source)) throw new AppError("NOT_FOUND", `No document ${source}.`);
       const started = performance.now();
-      const { bytes, doc } = await readForRegister(source);
-      const result = (await runExtraction("policy", documentText(doc))) as ExtractionResult<PolicyRecord>;
+      const { bytes, doc, result, entry } = await readEntry(source);
       await audit.extraction(ctx, result, { kind: "policy", model: modelId, latencyMs: Math.round(performance.now() - started), file: { name: source, bytes } });
-      const entry = buildEntry(doc, result, { sha256: createHash("sha256").update(bytes).digest("hex"), model: modelId });
       // A failed try must not wipe lines that were read and checked earlier.
       if (!entry.error || !(await register.get(source))?.lines.length) await register.put(entry, doc);
       return entry;
+    },
+
+    /** What the register would hold for a file in the documents folder, without saving it. For measuring (evals/register.ts). */
+    async previewObligations(source: string): Promise<RegisterEntry> {
+      return (await readEntry(safeSource(source))).entry;
     },
 
     /** A person confirms, rewords or removes a line, or decides on a sentence that has none. */

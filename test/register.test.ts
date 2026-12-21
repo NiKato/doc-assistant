@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RegisterRun } from "../server/registerRun";
 import { parseDocument } from "../src/ingest/loaders";
+import { deadlineIn, whoAtStart } from "../src/register/details";
 import { kindOf } from "../src/register/duties";
+import { scoreRegister } from "../evals/registerScore";
 import { compareSentences } from "../src/register/changes";
 import { withAdminKey } from "../server/adminKey";
 import { applyDecisions } from "../src/register/review";
@@ -29,7 +31,7 @@ Ask the travel desk.`,
   "policies/expense.md",
   "markdown",
 );
-const ob = (requirement: string, evidence: string, deadline: string | null = null) => ({ requirement, evidence, deadline });
+const ob = (requirement: string, evidence: string, deadline: string | null = null, who: string | null = null) => ({ requirement, evidence, deadline, who });
 const entry = (obligations: ReturnType<typeof ob>[], owner: string | null = "Finance", sha256 = "h1") =>
   buildEntry(
     DOC,
@@ -45,9 +47,17 @@ describe("register entries", () => {
       ob("Keep", "Keep"),
     ]);
     expect(e.lines).toEqual([
-      { requirement: "Submit receipts", kind: "duty", deadline: "within 30 days of the trip", quote: "Receipts must be submitted within 30 days of the trip.", section: "Receipts", flags: [] },
+      { requirement: "Submit receipts", kind: "duty", deadline: "within 30 days of the trip", who: null, quote: "Receipts must be submitted within 30 days of the trip.", section: "Receipts", flags: [] },
     ]);
     expect(e.rejected.map((r) => r.requirement)).toEqual(["Book through the portal", "Keep"]);
+  });
+
+  it("names who a line falls on only in the quote's own words", () => {
+    const line = (name: string | null) => entry([ob("Submit receipts", "Receipts must be submitted within 30 days of the trip.", null, name)]).lines[0]!;
+    const who = (name: string | null) => line(name).who;
+    expect(who("Receipts")).toBe("Receipts"); // in the quote: all the check can say
+    expect(line(null).deadline).toBe("within 30 days"); // left out by the model, plain in the quote
+    for (const x of ["Employees", "receipt", "you", "", null]) expect(who(x), String(x)).toBeNull();
   });
 
   it("flags a deadline, number or \"not\" that the line's own quote doesn't contain", () => {
@@ -154,7 +164,7 @@ describe("saved register", () => {
     expect(csv).toContain("'=HYPERLINK(1)");
     expect(csv).toContain("deadline not in the quote: within 30 days");
     expect(csv.split("\r\n")[1]).toMatch(/,yes,/);
-    expect(csv.split("\r\n")[2]).toContain("no line yet,,,Keep the originals."); // what the AI passed over is in the file too
+    expect(csv.split("\r\n")[2]).toContain("no line yet,,,,Keep the originals."); // what the AI passed over is in the file too
   });
 });
 
@@ -343,6 +353,55 @@ describe("register backups", () => {
     expect(copy).not.toContain("originals");
     await writeFile(path, "{broken");
     await expect(new ObligationRegister(path).view([])).rejects.toThrow(/register-backups/);
+  });
+});
+
+describe("who and by when, from the wording", () => {
+  it("reads a deadline in the quote's own words", () => {
+    for (const [quote, want] of [
+      ["Report it within 1 hour of discovery.", "within 1 hour"],
+      ["Days must be used by March 31; the rest expire.", "by March 31"],
+      ["Requests of more than 5 consecutive working days should be submitted at least 4 weeks in advance.", "at least 4 weeks in advance"],
+      ["Invoices are paid 45 days from invoice receipt.", "45 days from invoice receipt"],
+      ["Laptops must be reported on the same day so they can be wiped.", "on the same day"],
+      ["Submit within 30 days. After 90 days from the trip nothing is paid.", "within 30 days"],
+      ["You may work remotely up to 3 days per week.", null],
+      ["If you are sick for more than 3 consecutive working days, provide a note.", null],
+    ] as const) {
+      expect(deadlineIn(quote), quote).toBe(want);
+    }
+  });
+
+  it("names people only when they are the subject of the sentence", () => {
+    for (const [quote, want] of [
+      ["New vendors must complete the questionnaire.", "New vendors"],
+      ["Employees and contractors must wear a badge.", "Employees and contractors"],
+      ["Your manager assigns a buddy.", "Your manager"],
+      ["Everyone should be reachable.", "Everyone"],
+      ["Receipts must be submitted.", null],
+      ["Employee records must be kept.", null],
+      ["Customer data must be deleted.", null],
+      ["Ask your manager to approve it.", null],
+      ["Requests to managers must be written.", null],
+      ["If employees leave, laptops must be returned.", null],
+      ["You must lock your screen.", null],
+    ] as const) {
+      expect(whoAtStart(quote), quote).toBe(want);
+    }
+  });
+});
+
+describe("register measurement", () => {
+  it("counts found, pointed, missed and extra lines, and checks who and deadline", () => {
+    const e = entry([
+      ob("Submit receipts", "Receipts must be submitted within 30 days of the trip.", "within 30 days"),
+      ob("Travel desk", "Ask the travel desk."),
+    ]);
+    const s = scoreRegister(
+      { file: "x", duties: [{ says: "Receipts must be submitted", who: null, deadline: "within 14 days" }, { says: "Keep the originals" }, { says: "Alcohol" }] },
+      e,
+    );
+    expect(s).toMatchObject({ found: ["Receipts must be submitted"], pointed: ["Keep the originals"], missed: ["Alcohol"], extra: { labelled: [], unlabelled: ["Travel desk"] }, who: { right: 1, of: 1 }, deadline: { right: 0, of: 1 } });
   });
 });
 

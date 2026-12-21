@@ -56,7 +56,7 @@ for (const r of records) {
     console.log(`${head}  ${r.source}${r.status === "error" ? "  (failed)" : ""}`);
     if (r.error) console.log(`  Error ${r.error.code}: ${r.error.message}`);
   } else if (r.type === "register") {
-    console.log(`${head}  ${r.source}\n  Line: ${r.requirement}${r.deadline ? ` (${r.deadline})` : ""}\n     ↳ "${r.quote}"`);
+    console.log(`${head}  ${r.source}\n  Line: ${r.who ? `${r.who}: ` : ""}${r.requirement}${r.deadline ? ` (${r.deadline})` : ""}\n     ↳ "${r.quote}"`);
   } else {
     console.log(`${head}  ${r.file?.name ?? `text (${r.input?.chars} chars)`}  attempts=${r.attempts}`);
     for (const i of r.issues) console.log(`  issue: ${i}`);

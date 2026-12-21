@@ -24,7 +24,7 @@ const POLICY_RECORD = {
   owner_team: "Workplace team",
   effective_date: "2026-03-01",
   applies_to: ["all employees"],
-  obligations: [{ requirement: "Lock your screen", deadline: null, evidence: "Lock your screen whenever you leave your desk." }],
+  obligations: [{ requirement: "Lock your screen", deadline: null, evidence: "Lock your screen whenever you leave your desk.", who: null }],
   contact_email: "desk@example.com",
 };
 
@@ -264,7 +264,7 @@ describe("/extract", () => {
     expect(res.headers.get("content-type")).toMatch(/text\/csv/);
     const lines = (await res.text()).trim().split("\r\n");
     expect(lines[0]).toBe(
-      "file,status,issues,title,owner_team,effective_date,applies_to,contact_email,obligations.requirement,obligations.deadline,obligations.evidence",
+      "file,status,issues,title,owner_team,effective_date,applies_to,contact_email,obligations.requirement,obligations.deadline,obligations.evidence,obligations.who",
     );
     expect(lines[1]).toContain("clean-desk.md,ok,,Clean Desk Policy");
     expect(lines[2]).toMatch(/^virus\.exe,error,"INPUT: Unsupported file type/);

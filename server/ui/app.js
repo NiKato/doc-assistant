@@ -715,7 +715,7 @@ function renderDuties() {
   const flagged = $("duties-flagged").checked;
   const open = $("duties-open").checked;
   const filtering = !!(text || only || deadline || binding || flagged || open);
-  const matches = (l) => (!deadline || l.deadline) && (!binding || l.kind === "duty") && (!flagged || l.flags.length || !l.found) && (!open || !l.checked) && (!text || `${l.requirement} ${l.deadline || ""} ${l.quote}`.toLowerCase().includes(text));
+  const matches = (l) => (!deadline || l.deadline) && (!binding || l.kind === "duty") && (!flagged || l.flags.length || !l.found) && (!open || !l.checked) && (!text || `${l.who || ""} ${l.requirement} ${l.deadline || ""} ${l.quote}`.toLowerCase().includes(text));
 
   const read = duties.documents.filter((d) => d.state !== "unread" && (!only || d.source === only));
   const shown = read.map((d) => ({ d, lines: d.lines.filter(matches) })).filter((x) => x.lines.length || !filtering || (only && !text && !deadline && !binding && !flagged && !open));
@@ -778,7 +778,7 @@ function renderDutyDocument(d, lines, filtering) {
     el(
       "div",
       { class: "head" },
-      el("div", {}, el("strong", {}, d.title), el("p", { class: "loc" }, d.source), el("p", { class: "small quiet" }, `${d.owner ? `Owner: ${d.owner}. ` : ""}Read ${new Date(d.readAt).toLocaleDateString()}.`)),
+      el("div", {}, el("strong", {}, d.title), el("p", { class: "loc" }, d.source), el("p", { class: "small quiet" }, `${d.owner ? `Owner: ${d.owner}. ` : ""}${d.appliesTo && d.appliesTo.length ? `Applies to: ${d.appliesTo.join(", ")}. ` : ""}Read ${new Date(d.readAt).toLocaleDateString()}.`)),
       el("div", { class: "row" }, d.error ? tag("bad", "Could not be read") : changed ? tag("ask", "Changed since") : lines.some((l) => !l.found) ? tag("bad", "Quote missing") : lines.length ? tag("ok", lines.length === 1 ? "Quote matches" : "Quotes match") : tag("no", "No obligations found"), canRead() ? readButton(d, "Read again") : null),
     ),
     d.error ? el("p", { class: "small" }, describeError(d.error)) : null,
@@ -796,7 +796,7 @@ function renderDutyDocument(d, lines, filtering) {
       ? el(
           "table",
           { class: "duty" },
-          el("thead", {}, el("tr", {}, el("th", {}, "Obligation"), el("th", {}, "Deadline"))),
+          el("thead", {}, el("tr", {}, el("th", {}, "Obligation"), el("th", {}, "Who"), el("th", {}, "Deadline"))),
           el(
             "tbody",
             {},
@@ -816,6 +816,7 @@ function renderDutyDocument(d, lines, filtering) {
                   l.checked ? el("p", { class: "small" }, `Checked by ${l.checked.by}, ${new Date(l.checked.at).toLocaleDateString()}.`) : null,
                   !canReview(d) ? null : editing === l.id ? reviewForm(d, l) : lineActions(d, l),
                 ),
+                el("td", { "data-label": "Who" }, l.who || el("span", { class: "quiet" }, "Not named")),
                 el("td", { "data-label": "Deadline" }, l.deadline || el("span", { class: "quiet" }, "None stated")),
               ),
             ),
@@ -923,6 +924,8 @@ function reviewForm(d, l) {
   requirement.value = now && l.quote.toLowerCase().includes(l.requirement.trim().toLowerCase()) ? now : l.requirement;
   const deadline = el("input", { id: "edit-deadline", type: "text", maxlength: "200", placeholder: "None stated" });
   deadline.value = l.deadline && (!now || now.toLowerCase().includes(l.deadline.toLowerCase())) ? l.deadline : "";
+  const who = el("input", { id: "edit-who", type: "text", maxlength: "200", placeholder: "Not named" });
+  who.value = l.who || "";
   const kind = el("select", { id: "edit-kind" }, el("option", { value: "duty" }, "Obligation"), el("option", { value: "permission" }, "Permission or benefit"));
   kind.value = l.kind;
   return el(
@@ -931,12 +934,14 @@ function reviewForm(d, l) {
       class: "line-form",
       onsubmit: (e) => {
         e.preventDefault();
-        review(d, l.id, { verdict: "confirmed", requirement: requirement.value, deadline: deadline.value.trim() || null, kind: kind.value, ...(now ? { useReplacement: true } : {}) });
+        review(d, l.id, { verdict: "confirmed", requirement: requirement.value, who: who.value.trim() || null, deadline: deadline.value.trim() || null, kind: kind.value, ...(now ? { useReplacement: true } : {}) });
       },
       onkeydown: (e) => e.key === "Escape" && edit(null),
     },
-    el("label", { for: "edit-requirement" }, "Who must do what"),
+    el("label", { for: "edit-requirement" }, "What must be done"),
     requirement,
+    el("label", { for: "edit-who" }, "Who"),
+    who,
     el("label", { for: "edit-deadline" }, "Deadline, in the document’s words"),
     deadline,
     el("label", { for: "edit-kind" }, "Kind"),
@@ -1041,7 +1046,7 @@ function renderAuditRecord(r) {
   } else if (r.type === "register") {
     what = `Obligation ${{ confirm: "confirmed", remove: "removed", undo: "decision undone" }[r.action]}: ${r.source}`;
     outcome = null;
-    detail = r.content === "hashed" ? [] : [el("p", {}, r.requirement), r.deadline ? el("p", { class: "small" }, `Deadline: ${r.deadline}`) : null, quote(r.quote, false)];
+    detail = r.content === "hashed" ? [] : [el("p", {}, r.requirement), r.who ? el("p", { class: "small" }, `Who: ${r.who}`) : null, r.deadline ? el("p", { class: "small" }, `Deadline: ${r.deadline}`) : null, quote(r.quote, false)];
   } else {
     what = `Document ${r.action}: ${r.source}`;
     // A document change has no check to pass: only a failure gets a tag.
@@ -1247,7 +1252,7 @@ function policyRows(data, allPassed, issues) {
       value = el(
         "ul",
         {},
-        ...v.map((o) => el("li", {}, el("strong", {}, o.requirement), el("p", { class: "due" }, `deadline: ${o.deadline || "none stated"}`), quote(o.evidence, allPassed))),
+        ...v.map((o) => el("li", {}, el("strong", {}, o.requirement), el("p", { class: "due" }, `${o.who ? `who: ${o.who}, ` : ""}deadline: ${o.deadline || "none stated"}`), quote(o.evidence, allPassed))),
       );
     } else value = Array.isArray(v) ? v.join(", ") : String(v);
     const check = POLICY_CHECKS[name];

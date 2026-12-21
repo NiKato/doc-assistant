@@ -23,6 +23,8 @@ export interface Decision {
   section: string | null;
   requirement: string;
   deadline: string | null;
+  /** As the person left it: who a duty falls on can be plain from the context, so it isn't held to the quote. */
+  who?: string | null;
   kind: LineKind;
   by: string;
   at: string;
@@ -88,6 +90,7 @@ export function applyDecisions(entry: RegisterEntry, decisions: Decision[]): Rev
     requirement: d.requirement,
     kind: d.kind,
     deadline: d.deadline,
+    who: d.who ?? null,
     quote: d.quote,
     section: d.section,
     flags: flagsFor(d.requirement, d.deadline, d.quote),

@@ -134,14 +134,14 @@ describe("extraction under pressure", () => {
     owner_team: "Workplace team",
     effective_date: null,
     applies_to: [],
-    obligations: [{ requirement: "Lock your screen", deadline: null, evidence: "Lock your screen when you leave your desk." }],
+    obligations: [{ requirement: "Lock your screen", deadline: null, evidence: "Lock your screen when you leave your desk.", who: null }],
     contact_email: "desk@example.com",
     ...o,
   });
 
   it("does not accept invented evidence or an email that isn't in the document, even after retries", async () => {
     const bad = rec({
-      obligations: [{ requirement: "Shred papers", deadline: "daily", evidence: "All papers must be shredded daily." }],
+      obligations: [{ requirement: "Shred papers", deadline: "daily", evidence: "All papers must be shredded daily.", who: null }],
       contact_email: "ceo@example.com",
     });
     const r = await extract(policySpec, DOC, new FakeLlm([bad, bad]), newTrace().trace, 2);
