@@ -120,7 +120,7 @@ Built on `node:http` and `createService()`; no framework.
 Open the server's address (`http://<host>:8080/`) in a browser. One page, two tabs:
 
 - **Ask a question:** the answer with each source (document, section or page) and the exact quoted sentence. If a quote couldn't be matched it says so; questions the documents don't cover get a plain "not in the documents"; ambiguous ones get the clarifying question. A seconds counter shows while the local model works (often a minute or more on CPU).
-- **Extract records:** pick files (up to 15 MB per run), pasted text, a document already in the app or a fictional example, and a record type; each record shows its fields with evidence quotes, flags "needs review" items, lets you confirm, correct or undo each value of a contract, invoice or custom record, and offers JSON and CSV downloads from the same run.
+- **Extract records:** pick files (up to 15 MB each; they are read one by one, and each record appears when it is ready), pasted text, a document already in the app or a fictional example, and a record type; each record shows its fields with evidence quotes, flags "needs review" items, lets you confirm, correct or undo each value of a contract, invoice or custom record, and offers JSON and CSV downloads from the same run.
 
 Sign-in is the person's API key, pasted once: it's kept for the browser tab only, or on the device if they tick "Remember". Everything they do is audited under the key's label, so give each person (or team) their own key.
 

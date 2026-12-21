@@ -244,6 +244,12 @@ describe("configurable extraction fields", () => {
     expect(title("“Website Services Agreement”")).toBe("Website Services Agreement");
     expect(title("<document>\nWebsite Services Agreement")).toBe("Website Services Agreement");
     expect(tidyQuotes(spec.fields, { ...good, title: { value: "# Website Services Agreement", evidence: "Website Services Agreement" } }, CONTRACT_TEXT).title!.value).toBe("Website Services Agreement");
+    const money = buildFieldSpec("c", "", [{ name: "total", type: "number" }, { name: "currency", type: "string" }]).fields;
+    const currency = (value: string, quote: string) =>
+      tidyQuotes(money, { total: { value: 5800, evidence: quote }, currency: { value, evidence: null } }, CONTRACT_TEXT).currency!.evidence;
+    expect(currency("EUR", "The total project price is 5,800 EUR.")).toBe("The total project price is 5,800 EUR.");
+    expect(currency("USD", "The total project price is 5,800 EUR.")).toBeNull();
+    expect(currency("EUR", "Total: 5,800 EUR")).toBeNull(); // not a quote from the document
     expect(title('"Another Agreement"')).toBe('"Another Agreement"');
   });
 

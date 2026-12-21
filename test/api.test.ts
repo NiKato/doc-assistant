@@ -440,6 +440,8 @@ describe("web page", () => {
   it("never inserts server text as HTML", async () => {
     const { readFile } = await import("node:fs/promises");
     const js = await readFile(join(import.meta.dirname, "..", "server", "ui", "app.js"), "utf8");
+    // One document per request: a long run shows each record as it comes, and one failure doesn't cost the rest.
+    expect(js).toContain("files: [file]");
     expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
   });
 

@@ -97,7 +97,8 @@ const digits = (s: string) => s.replace(/\D/g, "");
  * Quotes that are right but badly wrapped. Nothing here can make a wrong quote pass:
  *   - quotation marks around a quote, or the <document> tag the prompt puts around the text, are dropped only if what's inside them is in the document and the whole isn't;
  *   - a list item whose own quote is missing, wrong or about something else gets another item's, only if that quote is in
- *     the document and contains the item itself ("between A and B" states both A and B).
+ *     the document and contains the item itself ("between A and B" states both A and B);
+ *   - a currency code without a quote gets another field's, on the same terms: the amount states it ("Total EUR 50").
  */
 export function tidyQuotes(fields: FieldDef[], data: CustomRecord, sourceText: string): CustomRecord {
   const src = canonicalForMatch(sourceText);
@@ -128,6 +129,13 @@ export function tidyQuotes(fields: FieldDef[], data: CustomRecord, sourceText: s
       // Only when every item has one: otherwise the count check should see what the model really gave.
       out[f.name] = { ...fv, evidence: quotes.length <= evidence.length && evidence.every((q) => q !== undefined) ? (evidence as string[]) : quotes };
     }
+  }
+  for (const f of fields) {
+    const fv = out[f.name];
+    if (f.type !== "string" || typeof fv?.value !== "string" || !/^[A-Z]{3}$/.test(fv.value) || fv.evidence) continue;
+    const code = fv.value;
+    const shared = fields.map((x) => out[x.name]?.evidence).find((q): q is string => typeof q === "string" && inDoc(q) && textInQuote(code, q));
+    if (shared) out[f.name] = { ...fv, evidence: shared };
   }
   return out;
 }

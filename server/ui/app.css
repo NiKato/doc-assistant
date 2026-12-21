@@ -163,6 +163,7 @@ thead th { font-size: 14px; font-weight: 600; color: var(--ink-2); border-top: 0
 .sheet th:first-child, .sheet .duty td:first-child { padding-left: 22px; }
 .sheet td:last-child, .sheet th:last-child { padding-right: 22px; }
 .sheet > ul { list-style: none; }
+.records-note { margin-top: 16px; }
 .record .problem { margin-top: 6px; }
 .record tbody th { font: 400 14px/1.6 var(--mono); width: 176px; }
 .record td:last-child { width: 230px; font-size: 14.5px; }

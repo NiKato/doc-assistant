@@ -3,7 +3,7 @@
 "use strict";
 
 const KEY_STORE = "docassist.key";
-const MAX_BATCH_BYTES = 15 * 1024 * 1024; // stays under the server's default 20 MB body limit after base64
+const MAX_FILE_BYTES = 15 * 1024 * 1024; // stays under the server's default 20 MB body limit after base64
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
@@ -574,9 +574,9 @@ $("extract-form").addEventListener("submit", async (e) => {
   const [type, id] = [from.split(":", 1)[0], from.slice(from.indexOf(":") + 1)];
   const files = from === "files" ? [...$("files").files] : [];
   if (from === "files" && !files.length) return;
-  const total = files.reduce((s, f) => s + f.size, 0);
-  if (total > MAX_BATCH_BYTES) {
-    $("records").replaceChildren(errorBox(`These files add up to ${(total / 1048576).toFixed(1)} MB; send at most 15 MB at a time.`));
+  const large = files.filter((f) => f.size > MAX_FILE_BYTES);
+  if (large.length) {
+    $("records").replaceChildren(errorBox(`Larger than 15 MB: ${large.map((f) => f.name).join(", ")}. Leave ${large.length === 1 ? "it" : "them"} out, or split ${large.length === 1 ? "it" : "them"}.`));
     return;
   }
   let custom;
@@ -588,49 +588,78 @@ $("extract-form").addEventListener("submit", async (e) => {
     }
   }
   if (!records.saved && !confirm("Your changes to the records on this page haven’t been downloaded. Extract again and lose them?")) return;
-  records = { ...records, saved: true };
+  const documents = type === "files" ? files : [type === "text" ? { text: $("extract-text").value } : { [type]: id }];
+  readDocuments(documents, { kind: $("kind").value, ...(custom ? { fields: custom.fields } : {}) });
+});
+
+/** One request per document, so each record is on the page as soon as it's read, and a failure costs only its own document. */
+async function readDocuments(documents, request) {
+  const many = documents.length > 1;
+  records = { original: [], shown: [], changes: [], editing: null, saved: true, running: true, stop: false, note: null };
   $("extract-btn").disabled = true;
+  $("extract-stop").hidden = !many;
+  $("extract-stop").disabled = false;
   $("records").replaceChildren();
   $("extract-empty").hidden = true;
-  const done = waiting($("extract-wait"), files.length > 1 ? `Reading ${files.length} documents` : "Reading the document");
-  try {
-    const payload = {
-      kind: $("kind").value,
-      ...(custom ? { fields: custom.fields } : {}),
-      files:
-        type === "files"
-          ? await Promise.all(files.map(async (f) => ({ filename: f.name, base64: await toBase64(f) })))
-          : [type === "text" ? { text: $("extract-text").value } : { [type]: id }],
-    };
-    // csv=1: the server also returns the CSV export, so downloading it doesn't run the extraction again.
-    const res = await api("/extract/batch?format=json&csv=1", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      $("records").replaceChildren(errorBox(describeError(body)));
-      return;
+  let failure = null;
+  let read = 0;
+  for (const d of documents) {
+    if (records.stop) break;
+    const done = waiting($("extract-wait"), many ? `Reading ${read + 1} of ${documents.length}: ${d.name}` : "Reading the document");
+    try {
+      const file = d instanceof File ? { filename: d.name, base64: await toBase64(d) } : d;
+      const res = await api("/extract/batch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...request, files: [file] }),
+      });
+      const body = await res.json();
+      // Busy is this document's bad luck. Anything else would go wrong for the next one too.
+      if (!res.ok && !(many && body.code === "BUSY")) failure = describeError(body);
+      else {
+        const item = res.ok ? body.items[0] : { file: d.name, result: { status: "error", code: body.code, message: body.message } };
+        addRecord(item);
+        read += 1;
+        if (item.result.code === "LLM_UNAVAILABLE" && read < documents.length) failure = describeError(item.result);
+      }
+    } catch (err) {
+      failure = err.message === "unauthorized" ? "You were signed out." : "Could not reach the server.";
     }
-    records = { original: body, shown: body, changes: [], editing: null, saved: true };
-    showRecords();
-  } catch (err) {
-    if (err.message !== "unauthorized") $("records").replaceChildren(errorBox("Could not reach the server."));
-  } finally {
     done();
-    $("extract-btn").disabled = false;
+    if (failure) break;
   }
+  records.running = false;
+  $("extract-btn").disabled = false;
+  $("extract-stop").hidden = true;
+  const left = documents.slice(read).map((d) => d.name);
+  if (many && left.length) records.note = `${failure ? `${failure} ` : ""}Not read: ${left.join(", ")}.`;
+  else records.note = failure;
+  if (records.note) $("records").append(recordsNote());
+}
+$("extract-stop").addEventListener("click", () => {
+  records.stop = true;
+  $("extract-stop").disabled = true;
 });
+
+const recordsNote = () => (records.stop ? el("p", { class: "records-note" }, records.note) : errorBox(records.note));
+
+/** Adds a record below the others without drawing them again: someone may be correcting one of them. */
+function addRecord(item) {
+  records.original.push(item);
+  records.shown.push(item);
+  if (records.shown.length === 1) return showRecords();
+  $("records").querySelector(".head").replaceWith(recordsHead());
+  $("records").append(renderRecord(item, records.shown.length - 1));
+}
 
 /**
  * The records on the page. `original` is what the extraction gave; a person's changes are applied to it on the server
  * (POST /extract/review), so undoing one is leaving it out. Nothing is stored: the download is the result.
  */
-let records = { original: null, shown: null, changes: [], editing: null, saved: true };
-window.addEventListener("beforeunload", (e) => !records.saved && e.preventDefault());
+let records = { original: [], shown: [], changes: [], editing: null, saved: true, running: false, stop: false, note: null };
+window.addEventListener("beforeunload", (e) => (!records.saved || records.running) && e.preventDefault());
 
-const showRecords = () => $("records").replaceChildren(renderBatch(records.shown));
+const showRecords = () => fill($("records"), recordsHead(), ...records.shown.map(renderRecord), records.note ? recordsNote() : null);
 const fieldNode = (item, name) => document.querySelector(`#records [data-field="${item}/${name}"]`);
 
 /** Puts one change in place of any earlier one for that field; `change` null takes it back. */
@@ -642,11 +671,15 @@ async function changeField(item, name, change) {
     const res = await api("/extract/review", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ items: records.original.items, changes }),
+      body: JSON.stringify({ items: [records.original[item]], changes: changes.filter((c) => c.item === item).map((c) => ({ ...c, item: 0 })) }),
     });
     const body = await res.json();
     if (!res.ok) return problem.replaceChildren(el("p", { class: "small problem" }, describeError(body)));
-    records = { ...records, shown: body, changes, editing: null, saved: !changes.length };
+    // Others may have changed or arrived while this was on its way: put in only this one.
+    records.shown[item] = body.items[0];
+    records.changes = records.changes.filter((c) => c.item !== item || c.field !== name).concat(changes.filter((c) => c.item === item && c.field === name));
+    records.editing = null;
+    records.saved = !records.changes.length;
     showRecords();
     focusField(item, name);
   } catch (err) {
@@ -718,29 +751,26 @@ function fieldActions(item, f, value) {
   );
 }
 
-function renderBatch(body) {
-  const { incomplete = 0, invalid, error } = body.counts;
-  const compare = body.items.filter((i) => i.result.status === "ok" && toCompare(i.result)).length;
-  const mine = body.items.filter((i) => i.result.status === "ok" && !toCompare(i.result) && byPerson(i.result)).length;
-  const ok = body.counts.ok - compare - mine;
+/** How the records on the page turned out, and the downloads. */
+function recordsHead() {
+  const countOf = (test) => records.shown.filter(({ result }) => test(result)).length;
+  const compare = countOf((r) => r.status === "ok" && toCompare(r));
+  const mine = countOf((r) => r.status === "ok" && !toCompare(r) && byPerson(r));
+  const ok = countOf((r) => r.status === "ok") - compare - mine;
+  const [incomplete, invalid, error] = ["incomplete", "invalid", "error"].map((s) => countOf((r) => r.status === s));
   const summary = [ok && `${ok} passed checks`, mine && `${mine} checked by you`, compare && `${compare} to compare`, incomplete && `${incomplete} incomplete`, invalid && `${invalid} need${invalid === 1 ? "s" : ""} review`, error && `${error} failed`]
     .filter(Boolean)
     .join(", ");
   return el(
     "div",
-    {},
+    { class: "head top-line" },
+    el("h3", {}, `${plural(records.shown.length, "document")}: ${summary}`),
     el(
       "div",
-      { class: "head top-line" },
-      el("h3", {}, `${plural(body.items.length, "document")}: ${summary}`),
-      el(
-        "div",
-        {},
-        el("button", { type: "button", class: "link", onclick: () => download(body, "csv") }, "Download CSV"),
-        el("button", { type: "button", class: "link", onclick: () => download(body, "json") }, "Download JSON"),
-      ),
+      {},
+      el("button", { type: "button", class: "link", onclick: () => download("csv") }, "Download CSV"),
+      el("button", { type: "button", class: "link", onclick: () => download("json") }, "Download JSON"),
     ),
-    ...body.items.map(renderRecord),
   );
 }
 
@@ -1565,14 +1595,24 @@ function policyRows(data, allPassed, issues) {
   });
 }
 
-/** Downloads the results already shown; no second extraction. */
-function download(body, format) {
-  const blob =
-    format === "json"
-      ? new Blob([JSON.stringify(body.items, null, 2)], { type: "application/json" })
-      : new Blob([body.csv], { type: "text/csv" });
+/** Downloads the records as they are on the page; no second extraction. */
+async function download(format) {
+  const items = [...records.shown];
+  const changes = records.changes.length;
+  let blob = new Blob([JSON.stringify(items, null, 2)], { type: "application/json" });
+  if (format === "csv") {
+    try {
+      const res = await api("/extract/review", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items, changes: [] }) });
+      const body = await res.json();
+      if (!res.ok) throw new Error(describeError(body));
+      blob = new Blob([body.csv], { type: "text/csv" });
+    } catch (err) {
+      if (err.message !== "unauthorized") alert(`The CSV could not be made: ${err instanceof TypeError ? "could not reach the server" : err.message}`);
+      return;
+    }
+  }
   save(blob, `records.${format}`);
-  records.saved = true;
+  if (records.changes.length === changes) records.saved = true;
 }
 
 function save(blob, name) {
