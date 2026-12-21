@@ -17,7 +17,9 @@ import type { PolicyRecord } from "../extraction/schemas";
 import { canonicalForMatch } from "../ingest/normalize";
 import { findUnsupportedClaims } from "../qa/claims";
 import { kindOf, uncoveredDuties, type LineKind, type UncoveredSentence } from "./duties";
+import { AppError } from "../errors";
 import type { NormalizedDocument } from "../types";
+import { applyDecisions, type Decision, type OpenSentence, type RemovedLine, type ReviewedLine } from "./review";
 
 export interface ObligationLine {
   requirement: string;
@@ -56,15 +58,36 @@ export interface RegisterEntry {
 /** unread: never read · current: the file is the one that was read · changed: it has changed since */
 export type RegisterState = "unread" | "current" | "changed";
 
-export interface RegisterDocument extends Partial<RegisterEntry> {
+export interface RegisterDocument extends Partial<Omit<RegisterEntry, "lines" | "uncovered">> {
   source: string;
   title: string;
   state: RegisterState;
   /** Tables of data (CSV, JSON) hold no obligations as a rule: read only when asked for by name. */
   byDefault: boolean;
+  /** Lines and open sentences after people's decisions, and what they took out. */
+  lines?: ReviewedLine[];
+  uncovered?: OpenSentence[];
+  removed?: RemovedLine[];
+}
+
+/** What a person decided about a line or a sentence. Left-out fields keep their wording. */
+export interface ReviewInput {
+  verdict: Decision["verdict"];
+  requirement?: string;
+  deadline?: string | null;
+  kind?: LineKind;
 }
 
 const words = (s: string) => canonicalForMatch(s).split(" ").filter(Boolean).length;
+
+/** Things a line says that its quote doesn't. */
+export function flagsFor(requirement: string, deadline: string | null, quote: string): ObligationLine["flags"] {
+  const flags: ObligationLine["flags"] = findUnsupportedClaims(requirement, [{ quote }]).map(({ reason, detail }) => ({ reason, detail }));
+  if (deadline && !canonicalForMatch(quote).includes(canonicalForMatch(deadline))) flags.push({ reason: "deadline", detail: deadline });
+  return flags;
+}
+
+const wholeText = (doc: NormalizedDocument) => canonicalForMatch([doc.title, ...doc.sections.flatMap((s) => [s.heading ?? "", s.text])].join("\n"));
 
 export function buildEntry(
   doc: NormalizedDocument,
@@ -84,7 +107,7 @@ export function buildEntry(
   }
 
   const sections = doc.sections.map((s) => ({ heading: s.heading, text: canonicalForMatch(s.text) }));
-  const whole = canonicalForMatch([doc.title, ...doc.sections.flatMap((s) => [s.heading ?? "", s.text])].join("\n"));
+  const whole = wholeText(doc);
   const lines: ObligationLine[] = [];
   const rejected: RegisterEntry["rejected"] = [];
   const seen = new Set<string>();
@@ -102,9 +125,7 @@ export function buildEntry(
     }
     if (home) used.add(home.heading);
     const deadline = o.deadline?.trim() || null;
-    const flags: ObligationLine["flags"] = findUnsupportedClaims(o.requirement, [{ quote: o.evidence }]).map(({ reason, detail }) => ({ reason, detail }));
-    if (deadline && !quote.includes(canonicalForMatch(deadline))) flags.push({ reason: "deadline", detail: deadline });
-    lines.push({ requirement: o.requirement, kind: kindOf(o.evidence), deadline, quote: o.evidence, section: home?.heading ?? null, flags });
+    lines.push({ requirement: o.requirement, kind: kindOf(o.evidence), deadline, quote: o.evidence, section: home?.heading ?? null, flags: flagsFor(o.requirement, deadline, o.evidence) });
   }
 
   const uncovered = uncoveredDuties(doc, lines.map((l) => l.quote));
@@ -124,6 +145,7 @@ export function buildEntry(
 /** The register on disk: one JSON file, replaced in one step. It holds document text, like the index beside it. */
 export class ObligationRegister {
   private entries: Map<string, RegisterEntry> | undefined;
+  private decisions: Decision[] = [];
   private writing: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly path: string) {}
@@ -131,13 +153,19 @@ export class ObligationRegister {
   private async load(): Promise<Map<string, RegisterEntry>> {
     if (!this.entries) {
       let list: RegisterEntry[] = [];
+      let decisions: Decision[] = [];
       try {
-        list = (JSON.parse(await readFile(this.path, "utf8")) as { entries: RegisterEntry[] }).entries;
+        const saved = JSON.parse(await readFile(this.path, "utf8")) as { entries: RegisterEntry[]; decisions?: Decision[] };
+        list = saved.entries;
+        decisions = saved.decisions ?? [];
       } catch (err) {
         // No file yet is normal. A damaged one must not be silently replaced by an empty register.
         if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       }
-      this.entries ??= new Map(list.map((e) => [e.source, e]));
+      if (!this.entries) {
+        this.entries = new Map(list.map((e) => [e.source, e]));
+        this.decisions = decisions;
+      }
     }
     return this.entries;
   }
@@ -146,21 +174,75 @@ export class ObligationRegister {
     return (await this.load()).get(source);
   }
 
-  async put(entry: RegisterEntry): Promise<void> {
+  /** Save what was read. `doc`, the text it was read from, tells which confirmed quotes are still there. */
+  async put(entry: RegisterEntry, doc?: NormalizedDocument): Promise<void> {
     (await this.load()).set(entry.source, entry);
+    if (doc && !entry.error) {
+      const whole = wholeText(doc);
+      this.decisions = this.decisions.map((d) => (d.source === entry.source ? { ...d, found: whole.includes(canonicalForMatch(d.quote)) } : d));
+    }
     await this.save();
   }
 
   /** Forget a document's lines, e.g. when its file is deleted for good. */
   async remove(source: string): Promise<void> {
-    if ((await this.load()).delete(source)) await this.save();
+    const had = (await this.load()).delete(source);
+    const kept = this.decisions.filter((d) => d.source !== source);
+    if (!had && kept.length === this.decisions.length) return;
+    this.decisions = kept;
+    await this.save();
+  }
+
+  /** Record a person's decision on a line or an open sentence, replacing their earlier one. */
+  async review(source: string, id: string, input: ReviewInput, by: string): Promise<Decision> {
+    const entry = (await this.load()).get(source);
+    const now = entry && applyDecisions(entry, this.ofDocument(source));
+    const line = now?.lines.find((l) => l.id === id);
+    const open = now?.uncovered.find((u) => u.id === id);
+    if (!line && !open) throw new AppError("NOT_FOUND", "This line is not in the register any more. Reload the page and look again.");
+    const earlier = this.decisions.find((d) => d.source === source && d.id === id);
+    const quote = line?.quote ?? open!.sentence;
+    const requirement = (input.requirement ?? line?.requirement ?? open!.sentence).trim();
+    if (!requirement) throw new AppError("INPUT", "The obligation can't be empty.");
+    const decision: Decision = {
+      id,
+      source,
+      verdict: input.verdict,
+      onSentence: earlier?.onSentence ?? !line,
+      quote,
+      section: line?.section ?? open?.section ?? null,
+      requirement,
+      deadline: (input.deadline === undefined ? (line?.deadline ?? null) : input.deadline)?.trim() || null,
+      // Added from a sentence on purpose: a duty, unless the person says otherwise.
+      kind: input.kind ?? line?.kind ?? "duty",
+      by,
+      at: new Date().toISOString(),
+      found: line?.found ?? true,
+    };
+    this.decisions = [...this.decisions.filter((d) => d !== earlier), decision];
+    await this.save();
+    return decision;
+  }
+
+  /** Take a decision back: the line or sentence is as the AI left it. */
+  async undo(source: string, id: string): Promise<Decision> {
+    await this.load();
+    const decision = this.decisions.find((d) => d.source === source && d.id === id);
+    if (!decision) throw new AppError("NOT_FOUND", "There is no decision to undo here. Reload the page and look again.");
+    this.decisions = this.decisions.filter((d) => d !== decision);
+    await this.save();
+    return decision;
+  }
+
+  private ofDocument(source: string) {
+    return this.decisions.filter((d) => d.source === source);
   }
 
   private save(): Promise<void> {
     const run = this.writing.then(async () => {
       await mkdir(dirname(this.path), { recursive: true });
       const tmp = `${this.path}.tmp`;
-      await writeFile(tmp, JSON.stringify({ version: 1, entries: [...this.entries!.values()] }, null, 1), { mode: 0o600 });
+      await writeFile(tmp, JSON.stringify({ version: 1, entries: [...this.entries!.values()], decisions: this.decisions }, null, 1), { mode: 0o600 });
       await rename(tmp, this.path);
     });
     this.writing = run.catch(() => undefined);
@@ -174,7 +256,7 @@ export class ObligationRegister {
       const e = entries.get(f.source);
       const byDefault = !/\.(csv|json)$/i.test(f.source);
       if (!e) return { source: f.source, title: f.title, state: "unread", byDefault };
-      return { ...e, title: f.title, state: e.sha256 === f.sha256 ? "current" : "changed", byDefault };
+      return { ...e, ...applyDecisions(e, this.ofDocument(f.source)), title: f.title, state: e.sha256 === f.sha256 ? "current" : "changed", byDefault };
     });
   }
 }
@@ -186,7 +268,7 @@ const FLAG_TEXT = { deadline: "deadline not in the quote", number: "number not i
 
 export function registerToCsv(documents: RegisterDocument[]): string {
   return csvTable(
-    ["document", "file", "section", "owner", "kind", "obligation", "deadline", "quote", "to check", "document changed since", "read at"],
+    ["document", "file", "section", "owner", "kind", "obligation", "deadline", "quote", "to check", "document changed since", "read at", "checked by", "checked at"],
     documents.flatMap((d) => [
       ...(d.lines ?? []).map((l) => [
         d.title,
@@ -197,14 +279,16 @@ export function registerToCsv(documents: RegisterDocument[]): string {
         l.requirement,
         l.deadline,
         l.quote,
-        l.flags.map((f) => `${FLAG_TEXT[f.reason]}: ${f.detail}`).join("; "),
+        [...(l.found ? [] : ["quote no longer in the document"]), ...l.flags.map((f) => `${FLAG_TEXT[f.reason]}: ${f.detail}`)].join("; "),
         d.state === "changed" ? "yes" : "no",
         d.readAt ?? null,
+        l.checked?.by ?? null,
+        l.checked?.at ?? null,
       ]),
       // Without these rows a spreadsheet would look complete when it isn't.
       ...(d.uncovered ?? []).map((u) => [
         d.title, d.source, u.section, d.owner ?? null, "no line yet", null, null, u.sentence,
-        "sounds like a duty, but the AI made no line for it", d.state === "changed" ? "yes" : "no", d.readAt ?? null,
+        "sounds like a duty, but the AI made no line for it", d.state === "changed" ? "yes" : "no", d.readAt ?? null, null, null,
       ]),
     ]),
   );

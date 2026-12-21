@@ -169,6 +169,11 @@ thead th { font-size: 14px; font-weight: 600; color: var(--ink-2); border-top: 0
 .duty .quote { font-size: 14px; line-height: 1.65; margin-top: 6px; }
 .duty .loc { margin-top: 2px; }
 .check-line { margin-top: 10px; }
+.check-line + .check-line { margin-top: 16px; }
+.line-actions { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 4px 0 -8px -4px; }
+.line-form { display: grid; gap: 8px; margin-top: 12px; max-width: 520px; }
+.line-form label { margin-top: 4px; }
+[data-line]:focus:not(:focus-visible), .sheet:focus:not(:focus-visible) { outline: 0; }
 .sheet details > ul { list-style: none; margin-top: 4px; }
 .sheet details > p { margin-top: 10px; }
 #duties-run:not(:empty) { margin-bottom: 24px; }

@@ -19,7 +19,7 @@ import { JsonlTraceSink, Trace, type TraceSink } from "./observability/trace";
 import { answerQuestion } from "./qa/answer";
 import { AnswerMemory } from "./qa/reuse";
 import type { FoundPassage, QaResult } from "./qa/schema";
-import { buildEntry, ObligationRegister, type RegisterDocument, type RegisterEntry } from "./register/register";
+import { buildEntry, ObligationRegister, type RegisterDocument, type RegisterEntry, type ReviewInput } from "./register/register";
 import { Retriever } from "./retrieval/retriever";
 import { JsonVectorStore } from "./store/vectorStore";
 import { OllamaEmbedder } from "./embeddings/ollama";
@@ -302,8 +302,25 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       await audit.extraction(ctx, result, { kind: "policy", model: modelId, latencyMs: Math.round(performance.now() - started), file: { name: source, bytes } });
       const entry = buildEntry(doc, result, { sha256: createHash("sha256").update(bytes).digest("hex"), model: modelId });
       // A failed try must not wipe lines that were read and checked earlier.
-      if (!entry.error || !(await register.get(source))?.lines.length) await register.put(entry);
+      if (!entry.error || !(await register.get(source))?.lines.length) await register.put(entry, doc);
       return entry;
+    },
+
+    /** A person confirms, rewords or removes a line, or decides on a sentence that has none. */
+    async reviewObligation(source: string, id: string, input: ReviewInput, ctx: AuditContext = CLI): Promise<RegisterDocument> {
+      const document = (await this.obligations()).find((d) => d.source === source);
+      if (!document) throw new AppError("NOT_FOUND", `No document ${source}.`);
+      if (document.state === "changed") throw new AppError("CONFLICT", "The document has changed since it was read. Read it again before checking its lines.");
+      const decision = await register.review(source, id, input, ctx.userId);
+      await audit.register(ctx, input.verdict === "confirmed" ? "confirm" : "remove", decision);
+      return (await this.obligations()).find((d) => d.source === source)!;
+    },
+
+    async undoObligationReview(source: string, id: string, ctx: AuditContext = CLI): Promise<RegisterDocument> {
+      const document = (await this.obligations()).find((d) => d.source === source);
+      if (!document) throw new AppError("NOT_FOUND", `No document ${source}.`);
+      await audit.register(ctx, "undo", await register.undo(source, id));
+      return (await this.obligations()).find((d) => d.source === source)!;
     },
 
     /**

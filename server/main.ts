@@ -4,13 +4,24 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { basename, dirname } from "node:path";
 import { loadConfig } from "../src/config";
+import { AppError } from "../src/errors";
 import { pruneAuditLogs } from "../src/observability/audit";
 import { createService } from "../src/service";
 import { createApiHandler } from "./app";
 import { loadServerConfig } from "./config";
 
-const app = loadConfig();
-const serverConfig = loadServerConfig(app);
+/** A wrong or missing setting is for whoever starts the app to fix: say what, without a stack trace. */
+function settings() {
+  try {
+    const app = loadConfig();
+    return { app, serverConfig: loadServerConfig(app) };
+  } catch (err) {
+    if (!(err instanceof AppError)) throw err;
+    console.error(err.message);
+    process.exit(1);
+  }
+}
+const { app, serverConfig } = settings();
 const service = createService(app);
 const log = (line: Record<string, unknown>) => console.log(JSON.stringify(line));
 

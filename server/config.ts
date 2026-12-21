@@ -69,7 +69,7 @@ export function loadServerConfig(app: AppConfig, env: NodeJS.ProcessEnv = proces
   const keys = parseKeys(e.API_KEYS, "API_KEYS");
   const adminKeys = parseKeys(e.ADMIN_API_KEYS, "ADMIN_API_KEYS");
   if (keys.length === 0 && adminKeys.length === 0) {
-    throw new AppError("CONFIG", "Set API_KEYS (and ADMIN_API_KEYS for /admin routes). The server does not run without authentication.");
+    throw new AppError("CONFIG", "No access key is set, and the app does not run without one. On your own computer, run: npm run setup. Elsewhere, set ADMIN_API_KEYS or API_KEYS (see .env.example).");
   }
   return {
     host: e.API_HOST,

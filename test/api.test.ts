@@ -88,7 +88,7 @@ describe("auth and routing", () => {
 
   it("refuses to start without keys and rejects short keys", () => {
     const app = loadConfig({ LLM_PROVIDER: "ollama", OLLAMA_MODEL: "m", EMBEDDING_PROVIDER: "local" });
-    expect(() => loadServerConfig(app, {})).toThrow(/does not run without authentication/);
+    expect(() => loadServerConfig(app, {})).toThrow(/npm run setup/);
     expect(() => parseKeys("anna:short", "API_KEYS")).toThrow(/shorter than 24/);
     expect(parseKeys(`a:${USER}, b:${ADMIN}`, "API_KEYS").map((k) => k.label)).toEqual(["a", "b"]);
   });
@@ -345,7 +345,23 @@ describe("/obligations", () => {
     expect(JSON.stringify(llm.requests)).not.toContain("SYSTEM NOTE"); // planted instructions never reach the model
     expect(await (await call("/obligations?format=csv", { key: USER })).text()).toContain("Lock your screen whenever you leave your desk.");
 
+    const line = find(body).lines[0];
+    const decide = (b: object, key = ADMIN) => postJson("/admin/obligations/review", { source: "desk.md", id: line.id, ...b }, key);
+    expect((await decide({ verdict: "confirmed" }, USER)).status).toBe(403);
+    expect((await decide({ verdict: "maybe" })).status).toBe(400);
+    expect((await json(await decide({ verdict: "confirmed", deadline: "same day" }))).document.lines[0]).toMatchObject({
+      deadline: "same day",
+      flags: [{ reason: "deadline" }], // a person's wording is held to the same quote
+      checked: { by: expect.any(String) },
+    });
+    const undo = `/admin/obligations/review?source=desk.md&id=${line.id}`;
+    expect((await call(undo, { method: "DELETE", key: USER })).status).toBe(403);
+    expect((await json(await call(undo, { method: "DELETE", key: ADMIN }))).document.lines[0].checked).toBeNull();
+    const log = await json(await call("/admin/audit?type=register", { key: ADMIN }));
+    expect(log.records.map((r: { action: string }) => r.action)).toEqual(["undo", "confirm"]);
+
     await call("/admin/documents?filename=desk.md", { method: "POST", key: ADMIN, body: `${POLICY_TEXT} New.` });
+    expect((await decide({ verdict: "confirmed" })).status).toBe(409); // read the new version first
     expect(find(await json(await call("/obligations", { key: USER })))).toMatchObject({ state: "changed" });
 
     // Can't be read now (no scripted output left): the earlier lines stay.

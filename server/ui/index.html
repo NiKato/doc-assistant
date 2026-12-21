@@ -86,7 +86,8 @@
           <select id="duties-doc"></select>
           <label class="check"><input id="duties-deadline" type="checkbox"> Only with a deadline</label>
           <label class="check"><input id="duties-binding" type="checkbox"> Hide permissions and benefits</label>
-          <label class="check"><input id="duties-flagged" type="checkbox"> Only lines to check</label>
+          <label class="check"><input id="duties-flagged" type="checkbox"> Only with a warning</label>
+          <label class="check"><input id="duties-open" type="checkbox"> Only not checked by a person</label>
           <button id="duties-csv" type="button" class="link">Download all as CSV</button>
         </div>
         <div id="duties-admin" class="admin-only" hidden></div>
@@ -152,7 +153,7 @@
           <div><label for="audit-until">To</label><input id="audit-until" type="date" required></div>
         </div>
         <label for="audit-type">Type</label>
-        <select id="audit-type"><option value="">All</option><option value="qa">Questions</option><option value="extract">Extractions</option><option value="document">Document changes</option></select>
+        <select id="audit-type"><option value="">All</option><option value="qa">Questions</option><option value="extract">Extractions</option><option value="document">Document changes</option><option value="register">Register decisions</option></select>
         <label for="audit-status">Outcome</label>
         <select id="audit-status"><option value="">All</option><option value="answered">Answered</option><option value="insufficient_context">Not in the documents</option><option value="needs_clarification">Asked which one</option><option value="error">Error</option><option value="ok">Extraction passed checks</option><option value="incomplete">Extraction incomplete</option><option value="invalid">Extraction needs review</option></select>
         <div class="row"><button type="submit" class="button">Show</button></div>

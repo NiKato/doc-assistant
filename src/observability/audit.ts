@@ -3,7 +3,7 @@
  * index. Separate from traces (timings, tokens, outcomes), with its own content setting and retention,
  * because it holds what people asked and what the documents said.
  *
- * One JSON line per question, extraction or document change, in a file per UTC day: logs/audit/2026-12-11.jsonl.
+ * One JSON line per question, extraction, document change or register decision, in a file per UTC day: logs/audit/2026-12-11.jsonl.
  */
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { appendFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
@@ -77,7 +77,19 @@ export interface DocumentAuditRecord extends Common {
   error: { code: string; message: string } | null;
 }
 
-export type AuditRecord = QaAuditRecord | ExtractionAuditRecord | DocumentAuditRecord;
+/** A person's decision on a line of the obligations register. */
+export interface RegisterAuditRecord extends Common {
+  type: "register";
+  action: "confirm" | "remove" | "undo";
+  source: string;
+  requirement: string;
+  deadline: string | null;
+  quote: string;
+  status: "ok";
+  error: null;
+}
+
+export type AuditRecord = QaAuditRecord | ExtractionAuditRecord | DocumentAuditRecord | RegisterAuditRecord;
 
 export interface AuditQuery {
   /** YYYY-MM-DD, inclusive. Default: today. */
@@ -285,6 +297,25 @@ export class AuditLog {
       indexVersion: change.indexVersion,
       status: change.error ? "error" : "ok",
       error: change.error ?? null,
+    });
+  }
+
+  async register(ctx: AuditContext, action: RegisterAuditRecord["action"], line: { source: string; requirement: string; deadline: string | null; quote: string }): Promise<void> {
+    if (this.cfg.mode === "off") return;
+    await this.write({
+      type: "register",
+      at: new Date().toISOString(),
+      traceId: `reg-${randomUUID()}`,
+      userId: ctx.userId,
+      content: this.cfg.mode,
+      latencyMs: 0,
+      action,
+      source: line.source,
+      requirement: this.text(line.requirement),
+      deadline: this.text(line.deadline),
+      quote: this.text(line.quote),
+      status: "ok",
+      error: null,
     });
   }
 

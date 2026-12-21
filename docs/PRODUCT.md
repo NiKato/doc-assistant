@@ -14,7 +14,7 @@ Who loses time or money today:
 Why this product fits that, specifically:
 - An answer is only shown with a sentence that matches the document word for word. That is what a policy owner needs before they'll let staff rely on it.
 - "Not in the documents" is a normal outcome, not a failure. For policy questions, a wrong answer costs more than no answer.
-- The extraction schema that exists today (`policy`: title, owner, effective date, who it applies to, obligations with deadline and evidence quote, contact) *is* an obligations register. Batch extraction to CSV produces it for a whole policy folder, each obligation with its quote.
+- The extraction schema that exists today (`policy`: title, owner, effective date, who it applies to, obligations with deadline and evidence quote, contact) *is* an obligations register. The Obligations tab keeps it for a whole policy folder, each line with its quote, and a person can confirm, correct or add lines. The AI's list alone is a first draft: on the sample documents it missed 9 duties (`docs/DEPLOYMENT.md`, "Obligations register").
 
 Not the wedge (yet): contracts. A `contract` field template now exists (parties, dates, amount, payment terms, notice period, renewal, contact), with the same quote checks as every record, but it has only unit tests with scripted model output: no eval cases on real contracts and no measured result. Don't sell it before it has them.
 
@@ -68,4 +68,4 @@ Agree these with the client before building, on 15–25 of their real questions,
 2. **Ask** something the policy answers: show the quote, the page, and "How this was checked".
 3. **Ask** something the documents don't cover: "not in the documents", and the passages it considered.
 4. **Ask** something ambiguous: it asks which one.
-5. **Extract** a policy folder: obligations with quotes, CSV download. Show one "needs review" record and why.
+5. **Obligations:** the register of a policy folder that was read beforehand (minutes, not seconds, on a laptop). Show a sentence the AI passed over, add it as an obligation, confirm a line, download the CSV.

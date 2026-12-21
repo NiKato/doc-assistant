@@ -25,16 +25,22 @@ npm run eval                       # full eval (calls the LLM; costs money)
 ## Run the web page and API
 
 ```bash
-# .env (or the environment): at least one key, 24+ characters. Generate with: openssl rand -hex 24
-API_KEYS=anna:<key>              # staff: ask, extract, list documents
-ADMIN_API_KEYS=ops:<key>         # also: upload/archive/delete documents, audit log, quality checks
+npm run setup                    # once: creates .env if needed and an admin key (on macOS also copied to the clipboard)
 npm run sync                     # index DOCS_DIR once
 npm run serve                    # http://127.0.0.1:8080, sign in with a key
+```
+
+Keys live in `.env`, at least 24 characters each. An admin key opens everything; give each other person their own (`openssl rand -hex 24`), because its label is what the audit log and register decisions show:
+
+```bash
+API_KEYS=anna:<key>              # staff: ask, extract, list documents, see the register
+ADMIN_API_KEYS=ops:<key>         # also: read and review obligations, manage documents, audit log, quality checks
 ```
 
 | Tab | Who | What |
 |---|---|---|
 | Ask a question | everyone | answer with quoted sources, "not in the documents", or a clarifying question; "How this was checked" shows the passages searched, their scores and which check decided |
+| Obligations | everyone; admins can change | who must do what, by when, with the checked quote; admins read documents, then confirm, correct, remove or add lines; CSV download |
 | Extract records | everyone | policy, contract, invoice, or custom fields (`name: type, required — description`); per-field value, quote and check result; JSON and CSV download |
 | Documents | everyone; admins can change | id, version, passages, removed hidden instructions; admins upload (same path = new version), archive, restore, delete |
 | Audit log | admin | who asked or extracted what, outcomes, quotes kept and rejected, document changes; filter by date, type, outcome |
@@ -157,7 +163,7 @@ What gets measured:
 - **Operations report:** `npm run report` (daily by cron; `--days 7` weekly): volumes, outcomes, latency, errors and alerts from the traces and audit log, optional chat webhook without question text. Evals compare every run with an accepted baseline case by case (`--save-baseline` to accept) and exit 1 on regressions.
 - **Install for a client:** `deploy/install.sh` (Docker): builds the image, pins model versions, indexes the documents and runs an eval gate. See `deploy/README.md`. `npm run models` checks the pinned models; `npm run build` compiles to `dist/`.
 - **Web page for staff:** open the server's address in a browser and sign in with an API key: ask questions with quoted sources, or extract records from files with JSON/CSV download (`server/ui/`).
-- **Obligations register:** the Obligations tab keeps who must do what, by when, for every document read, with a checked quote on each line, warnings where a line says more than its quote, and a list of sentences that sound like a duty but have no line. Permissions and benefits are labelled as such. Filter it or download it as CSV (`GET /obligations`).
+- **Obligations register:** the Obligations tab keeps who must do what, by when, for every document read, with a checked quote on each line, warnings where a line says more than its quote, and a list of sentences that sound like a duty but have no line. Permissions and benefits are labelled as such. Admins confirm, correct, remove or add lines; their decisions are kept when a document is read again. Filter it or download it as CSV (`GET /obligations`).
 - **Shorter waits:** a repeated question gets its earlier checked answer at once while the documents are unchanged (`ANSWER_REUSE`), and the page shows the passages found while the model is still writing.
 - **HTTP API:** `npm run serve` (needs `API_KEYS`): `/ask`, `/extract`, `/extract/batch` (JSON or CSV), `/admin/reindex`, `/health`. See `docs/DEPLOYMENT.md` §2.
 - **Audit log:** every question and extraction is recorded (who, answer, kept and rejected quotes, index version) in `logs/audit/`, with `AUDIT_LOG_CONTENT=full|hashed|off` and `AUDIT_RETENTION_DAYS`. Review with `npm run audit`.

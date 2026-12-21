@@ -627,6 +627,8 @@ $("upload-form").addEventListener("submit", async (e) => {
 // ------------------------------------------------------------ obligations
 
 let duties = { documents: [], run: null };
+/** Id of the line or sentence whose form is open. */
+let editing = null;
 let dutiesPoll = null;
 const isReading = (run) => !!run && (run.status === "running" || run.status === "stopping");
 const toRead = (d) => d.byDefault && (d.state !== "current" || d.error);
@@ -711,20 +713,24 @@ function renderDuties() {
   const deadline = $("duties-deadline").checked;
   const binding = $("duties-binding").checked;
   const flagged = $("duties-flagged").checked;
-  const filtering = !!(text || only || deadline || binding || flagged);
-  const matches = (l) => (!deadline || l.deadline) && (!binding || l.kind === "duty") && (!flagged || l.flags.length) && (!text || `${l.requirement} ${l.deadline || ""} ${l.quote}`.toLowerCase().includes(text));
+  const open = $("duties-open").checked;
+  const filtering = !!(text || only || deadline || binding || flagged || open);
+  const matches = (l) => (!deadline || l.deadline) && (!binding || l.kind === "duty") && (!flagged || l.flags.length || !l.found) && (!open || !l.checked) && (!text || `${l.requirement} ${l.deadline || ""} ${l.quote}`.toLowerCase().includes(text));
 
   const read = duties.documents.filter((d) => d.state !== "unread" && (!only || d.source === only));
-  const shown = read.map((d) => ({ d, lines: d.lines.filter(matches) })).filter((x) => x.lines.length || !filtering || (only && !text && !deadline && !binding && !flagged));
+  const shown = read.map((d) => ({ d, lines: d.lines.filter(matches) })).filter((x) => x.lines.length || !filtering || (only && !text && !deadline && !binding && !flagged && !open));
   const all = duties.documents.flatMap((d) => d.lines || []);
   const total = all.length;
+  const checked = all.filter((l) => l.checked).length;
   const permissions = all.filter((l) => l.kind === "permission").length;
   const uncovered = duties.documents.reduce((n, d) => n + (d.uncovered || []).length, 0);
   const count = shown.reduce((n, x) => n + x.lines.length, 0);
   const unread = duties.documents.filter((d) => d.state === "unread");
+  // Redrawing must not close what the reader opened.
+  const opened = new Set([...document.querySelectorAll("#duties-list details[open]")].map((x) => x.dataset.keep));
   fill(
     $("duties-list"),
-    total ? el("p", { class: "note" }, el("strong", {}, filtering ? `${count} of ${plural(total, "line")}` : `${plural(total - permissions, "obligation")}${permissions ? ` and ${plural(permissions, "permission or benefit", "permissions or benefits")}` : ""} from ${plural(read.filter((d) => d.lines.length).length, "document")}.`), uncovered && !filtering ? el("span", { class: "small" }, ` ${plural(uncovered, "more sentence")} to check, listed under ${uncovered === 1 ? "its document" : "their documents"}.`) : null) : null,
+    total ? el("p", { class: "note" }, el("strong", {}, filtering ? `${count} of ${plural(total, "line")}` : `${plural(total - permissions, "obligation")}${permissions ? ` and ${plural(permissions, "permission or benefit", "permissions or benefits")}` : ""} from ${plural(read.filter((d) => d.lines.length).length, "document")}.`), !filtering ? el("span", { class: "small" }, ` ${checked} of ${plural(total, "line")} checked by a person.`) : null, uncovered && !filtering ? el("span", { class: "small" }, ` ${plural(uncovered, "more sentence")} to check, listed under ${uncovered === 1 ? "its document" : "their documents"}.`) : null) : null,
     ...shown.map((x) => renderDutyDocument(x.d, x.lines, filtering)),
     filtering && !count ? el("p", { class: "quiet" }, "Nothing matches these filters.") : null,
     !read.length && !filtering && !isReading(duties.run)
@@ -751,6 +757,7 @@ function renderDuties() {
         )
       : null,
   );
+  for (const x of document.querySelectorAll("#duties-list details")) x.open = opened.has(x.dataset.keep);
 }
 
 /** One run at a time, so no "Read" while one is going. */
@@ -767,12 +774,12 @@ function renderDutyDocument(d, lines, filtering) {
   const changed = d.state === "changed";
   return el(
     "div",
-    { class: "sheet", "data-state": d.error ? "bad" : changed ? "ask" : lines.length ? "ok" : "no" },
+    { class: "sheet", "data-state": d.error || (!changed && lines.some((l) => !l.found)) ? "bad" : changed ? "ask" : lines.length ? "ok" : "no" },
     el(
       "div",
       { class: "head" },
       el("div", {}, el("strong", {}, d.title), el("p", { class: "loc" }, d.source), el("p", { class: "small quiet" }, `${d.owner ? `Owner: ${d.owner}. ` : ""}Read ${new Date(d.readAt).toLocaleDateString()}.`)),
-      el("div", { class: "row" }, d.error ? tag("bad", "Could not be read") : changed ? tag("ask", "Changed since") : lines.length ? tag("ok", lines.length === 1 ? "Quote matches" : "Quotes match") : tag("no", "No obligations found"), canRead() ? readButton(d, "Read again") : null),
+      el("div", { class: "row" }, d.error ? tag("bad", "Could not be read") : changed ? tag("ask", "Changed since") : lines.some((l) => !l.found) ? tag("bad", "Quote missing") : lines.length ? tag("ok", lines.length === 1 ? "Quote matches" : "Quotes match") : tag("no", "No obligations found"), canRead() ? readButton(d, "Read again") : null),
     ),
     d.error ? el("p", { class: "small" }, describeError(d.error)) : null,
     changed ? el("p", { class: "small" }, "The document has changed since these lines were read. They may be out of date until it is read again.") : null,
@@ -787,15 +794,18 @@ function renderDutyDocument(d, lines, filtering) {
             ...lines.map((l) =>
               el(
                 "tr",
-                {},
+                { "data-line": l.id, tabindex: "-1" },
                 el(
                   "td",
                   {},
                   el("strong", {}, l.requirement),
-                  quote(l.quote, current),
+                  quote(l.quote, current && l.found),
                   l.section ? el("p", { class: "loc" }, l.section) : null,
                   l.kind === "permission" ? el("p", { class: "small quiet" }, "Permission or benefit, by its wording: not a duty.") : null,
                   l.flags.length ? el("div", { class: "check-line" }, tag("bad", "Not in the quote"), ...l.flags.map((f) => el("p", { class: "small problem" }, FLAG[f.reason](f)))) : null,
+                  l.found ? null : el("div", { class: "check-line" }, tag("bad", "Quote missing"), el("p", { class: "small problem" }, "This quote is no longer in the document. Correct or remove the line.")),
+                  l.checked ? el("p", { class: "small" }, `Checked by ${l.checked.by}, ${new Date(l.checked.at).toLocaleDateString()}.`) : null,
+                  !canReview(d) ? null : editing === l.id ? reviewForm(d, l) : lineActions(d, l),
                 ),
                 el("td", { "data-label": "Deadline" }, l.deadline || el("span", { class: "quiet" }, "None stated")),
               ),
@@ -807,15 +817,31 @@ function renderDutyDocument(d, lines, filtering) {
       ? null
       : el(
           "details",
-          {},
+          { "data-keep": `${d.source} open` },
           el("summary", {}, `${plural(d.uncovered.length, "sentence")} to check: ${d.uncovered.length === 1 ? "sounds" : "sound"} like a duty, no line`),
-          ...d.uncovered.map((u) => el("div", { class: "check-line" }, quote(u.sentence, false), u.section ? el("p", { class: "loc" }, u.section) : null)),
+          ...d.uncovered.map((u) => el("div", { class: "check-line", "data-line": u.id, tabindex: "-1" }, quote(u.sentence, false), u.section ? el("p", { class: "loc" }, u.section) : null, !canReview(d) ? null : editing === u.id ? reviewForm(d, { id: u.id, requirement: u.sentence, deadline: null, kind: "duty" }) : sentenceActions(d, u))),
+        ),
+    filtering || !d.removed.length
+      ? null
+      : el(
+          "details",
+          { "data-keep": `${d.source} removed` },
+          el("summary", {}, `${d.removed.length} taken out by a person`),
+          ...d.removed.map((r) =>
+            el(
+              "div",
+              { class: "check-line", "data-line": r.id, tabindex: "-1" },
+              el("p", {}, r.text),
+              el("p", { class: "small quiet" }, `By ${r.by}, ${new Date(r.at).toLocaleDateString()}.`),
+              canReview(d) ? el("div", { class: "line-actions" }, action("Undo", r.text, () => undoReview(d, r.id))) : null,
+            ),
+          ),
         ),
     filtering || !(d.rejected.length || d.sectionsWithout.length)
       ? null
       : el(
           "details",
-          {},
+          { "data-keep": `${d.source} rest` },
           el("summary", {}, [d.rejected.length && `${plural(d.rejected.length, "line")} left out`, d.sectionsWithout.length && `nothing taken from ${plural(d.sectionsWithout.length, "section")}`].filter(Boolean).join(", ").replace(/^n/, "N")),
           d.rejected.length ? el("p", { class: "small" }, "Left out because the quote isn’t in the document:") : null,
           ...d.rejected.map((r) => el("div", { class: "check-line" }, tag("bad", "Quote rejected"), el("p", {}, r.requirement), quote(r.quote, false))),
@@ -825,7 +851,85 @@ function renderDutyDocument(d, lines, filtering) {
   );
 }
 
-for (const id of ["duties-text", "duties-doc", "duties-deadline", "duties-binding", "duties-flagged"]) $(id).addEventListener("input", renderDuties);
+/** Decisions are for admins, and only on a document that is still the one that was read. */
+const canReview = (d) => canRead() && d.state === "current";
+const action = (words, about, onclick) => el("button", { type: "button", class: "link", "aria-label": `${words}: ${about}`, onclick }, words);
+const edit = (id) => {
+  const row = id || editing; // closing a form goes back to its line
+  editing = id;
+  renderDuties();
+  lineNode(row)?.querySelector("textarea, button")?.focus();
+};
+const lineNode = (id) => document.querySelector(`#duties-list [data-line="${id}"]`);
+
+const lineActions = (d, l) =>
+  el(
+    "div",
+    { class: "line-actions" },
+    l.checked ? action("Undo", l.requirement, () => undoReview(d, l.id)) : action("Confirm", l.requirement, () => review(d, l.id, { verdict: "confirmed" })),
+    action("Correct", l.requirement, () => edit(l.id)),
+    action("Remove", l.requirement, () => review(d, l.id, { verdict: "removed" })),
+  );
+const sentenceActions = (d, u) =>
+  el("div", { class: "line-actions" }, action("Add as obligation", u.sentence, () => edit(u.id)), action("Not a duty", u.sentence, () => review(d, u.id, { verdict: "removed" })));
+
+function reviewForm(d, l) {
+  const requirement = el("textarea", { id: "edit-requirement", rows: "3", maxlength: "1000", required: "" });
+  requirement.value = l.requirement;
+  const deadline = el("input", { id: "edit-deadline", type: "text", maxlength: "200", placeholder: "None stated" });
+  deadline.value = l.deadline || "";
+  const kind = el("select", { id: "edit-kind" }, el("option", { value: "duty" }, "Obligation"), el("option", { value: "permission" }, "Permission or benefit"));
+  kind.value = l.kind;
+  return el(
+    "form",
+    {
+      class: "line-form",
+      onsubmit: (e) => {
+        e.preventDefault();
+        review(d, l.id, { verdict: "confirmed", requirement: requirement.value, deadline: deadline.value.trim() || null, kind: kind.value });
+      },
+      onkeydown: (e) => e.key === "Escape" && edit(null),
+    },
+    el("label", { for: "edit-requirement" }, "Who must do what"),
+    requirement,
+    el("label", { for: "edit-deadline" }, "Deadline, in the document’s words"),
+    deadline,
+    el("label", { for: "edit-kind" }, "Kind"),
+    kind,
+    el("div", { class: "row" }, el("button", { type: "submit", class: "button" }, "Save as checked"), el("button", { type: "button", class: "link", onclick: () => edit(null) }, "Cancel")),
+  );
+}
+
+const review = (d, id, decision) =>
+  decide(id, "/admin/obligations/review", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ source: d.source, id, ...decision }) });
+const undoReview = (d, id) => decide(id, `/admin/obligations/review?${new URLSearchParams({ source: d.source, id })}`, { method: "DELETE" });
+
+async function decide(id, path, init) {
+  try {
+    const res = await api(path, init);
+    const body = await res.json();
+    if (!res.ok) {
+      $("duties-run").replaceChildren(errorBox(describeError(body)));
+      return $("duties-run").scrollIntoView({ block: "center" });
+    }
+    renderRun(duties.run); // clears an earlier error
+    duties.documents = duties.documents.map((x) => (x.source === body.document.source ? body.document : x));
+    editing = null;
+    const sheetAt = duties.documents.filter((x) => x.state !== "unread").findIndex((x) => x.source === body.document.source);
+    renderDuties();
+    // Keep the keyboard where the work is: on the line, or on its document when the line moved away.
+    const row = lineNode(id);
+    const target = row && !row.closest("details:not([open])") ? row : document.querySelectorAll("#duties-list > .sheet")[sheetAt];
+    if (target) {
+      target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+    }
+  } catch (err) {
+    if (err.message !== "unauthorized") $("duties-run").replaceChildren(errorBox("Could not reach the server."));
+  }
+}
+
+for (const id of ["duties-text", "duties-doc", "duties-deadline", "duties-binding", "duties-flagged", "duties-open"]) $(id).addEventListener("input", renderDuties);
 
 $("duties-csv").addEventListener("click", async () => {
   const res = await api("/obligations?format=csv");
@@ -889,6 +993,10 @@ function renderAuditRecord(r) {
   } else if (r.type === "extract") {
     what = `Extraction, ${r.kind}: ${r.file ? r.file.name : "text input"}`;
     detail = [el("p", { class: "small" }, plural(r.attempts, "attempt")), ...r.issues.map((i) => el("p", { class: "small problem" }, i))];
+  } else if (r.type === "register") {
+    what = `Obligation ${{ confirm: "confirmed", remove: "removed", undo: "decision undone" }[r.action]}: ${r.source}`;
+    outcome = null;
+    detail = r.content === "hashed" ? [] : [el("p", {}, r.requirement), r.deadline ? el("p", { class: "small" }, `Deadline: ${r.deadline}`) : null, quote(r.quote, false)];
   } else {
     what = `Document ${r.action}: ${r.source}`;
     // A document change has no check to pass: only a failure gets a tag.

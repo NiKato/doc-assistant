@@ -38,11 +38,11 @@ const count = (key: (r: AuditRecord) => string) => {
   return [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ") || "none";
 };
 console.log(`Audit ${since}…${until}: ${records.length} entries`);
-console.log(`  by outcome: ${count((r) => (r.type === "extract" ? `extract:${r.status}` : r.type === "document" ? `document:${r.action}` : r.decidedBy ? `${r.status}(${r.decidedBy})` : r.status))}`);
+console.log(`  by outcome: ${count((r) => (r.type === "extract" ? `extract:${r.status}` : r.type === "document" || r.type === "register" ? `${r.type}:${r.action}` : r.decidedBy ? `${r.status}(${r.decidedBy})` : r.status))}`);
 console.log(`  by user:    ${count((r) => r.userId)}\n`);
 
 for (const r of records) {
-  const head = `${r.at.slice(0, 19).replace("T", " ")}  ${r.userId.padEnd(12)} ${r.type === "qa" ? r.status : `${r.type}:${r.type === "document" ? r.action : r.status}`}`;
+  const head = `${r.at.slice(0, 19).replace("T", " ")}  ${r.userId.padEnd(12)} ${r.type === "qa" ? r.status : `${r.type}:${r.type === "document" || r.type === "register" ? r.action : r.status}`}`;
   if (r.type === "qa") {
     console.log(`${head}\n  Q: ${r.question}`);
     if (r.answer) console.log(`  A: ${r.answer}`);
@@ -55,6 +55,8 @@ for (const r of records) {
   } else if (r.type === "document") {
     console.log(`${head}  ${r.source}${r.status === "error" ? "  (failed)" : ""}`);
     if (r.error) console.log(`  Error ${r.error.code}: ${r.error.message}`);
+  } else if (r.type === "register") {
+    console.log(`${head}  ${r.source}\n  Line: ${r.requirement}${r.deadline ? ` (${r.deadline})` : ""}\n     ↳ "${r.quote}"`);
   } else {
     console.log(`${head}  ${r.file?.name ?? `text (${r.input?.chars} chars)`}  attempts=${r.attempts}`);
     for (const i of r.issues) console.log(`  issue: ${i}`);

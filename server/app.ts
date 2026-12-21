@@ -22,6 +22,9 @@
  *   POST   /admin/obligations                  {"sources"?: [...]}: read documents into the register in the background
  *                                              (default: new and changed ones); progress is in GET /obligations
  *   DELETE /admin/obligations                  stop after the document being read now
+ *   POST   /admin/obligations/review           {"source","id","verdict":"confirmed"|"removed","requirement"?,"deadline"?,"kind"?}:
+ *                                              a person's decision on a line, or on a sentence without one
+ *   DELETE /admin/obligations/review?source=&id=   take the decision back
  *   GET    /admin/audit?since=&until=&type=&status=&user=&limit=   audit records, newest first
  *   GET    /admin/evals                        test sets, recent runs, past results
  *   POST   /admin/evals                        {"dataset", "mode": "retrieval-only"|"full"} → a run (one at a time)
@@ -34,6 +37,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { z } from "zod";
 import type { AppConfig } from "../src/config";
 import { AppError } from "../src/errors";
 import { extractionResultsToCsv, type BatchItem } from "../src/extraction/export";
@@ -150,6 +154,15 @@ const STATUS_BY_CODE: Record<string, number> = {
   READ_ONLY: 409,
   CONFIG: 500,
 };
+
+const Review = z.object({
+  source: z.string().min(1),
+  id: z.string().min(1),
+  verdict: z.enum(["confirmed", "removed"]),
+  requirement: z.string().trim().min(1).max(1000).optional(),
+  deadline: z.string().max(200).nullable().optional(),
+  kind: z.enum(["duty", "permission"]).optional(),
+});
 
 export interface ApiDeps {
   service: KnowledgeService;
@@ -269,6 +282,20 @@ export function createApiHandler(deps: ApiDeps) {
         throw new HttpError(400, "INPUT", '"sources" must be a list of paths as in GET /documents, or left out for all new and changed documents');
       }
       return send(res, 202, { run: await registerRun.start(sources as string[] | undefined, ctx().userId) });
+    }
+
+    if (path === "/admin/obligations/review") {
+      requireAdmin();
+      if (req.method === "DELETE") {
+        const [source, id] = [url.searchParams.get("source"), url.searchParams.get("id")];
+        if (!source || !id) throw new HttpError(400, "INPUT", "Add ?source= and &id= as listed in GET /obligations");
+        return send(res, 200, { document: await service.undoObligationReview(source, id, ctx()) });
+      }
+      needs("POST");
+      const body = Review.safeParse(await readJson(req, server.maxBodyBytes));
+      if (!body.success) throw new HttpError(400, "INPUT", body.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
+      const { source, id, ...input } = body.data;
+      return send(res, 200, { document: await service.reviewObligation(source, id, input, ctx()) });
     }
 
     if (path === "/ask") {
@@ -417,7 +444,7 @@ export function createApiHandler(deps: ApiDeps) {
         return v ?? undefined;
       };
       const type = q.get("type");
-      if (type !== null && !["qa", "extract", "document"].includes(type)) throw new HttpError(400, "INPUT", "type must be qa, extract or document");
+      if (type !== null && !["qa", "extract", "document", "register"].includes(type)) throw new HttpError(400, "INPUT", "type must be qa, extract, document or register");
       const limit = Math.min(Math.max(Number(q.get("limit") ?? 200) || 200, 1), 1000);
       const records = await readAuditRecords(app.audit.dir, {
         since: day("since"),
