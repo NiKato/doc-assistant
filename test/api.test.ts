@@ -513,6 +513,14 @@ describe("sample documents", () => {
     expect(listed.files.find((f: { source: string }) => f.source.endsWith("vendor-faq.txt")).removedPassages).toHaveLength(1);
     expect((await call("/admin/samples", { method: "POST", key: ADMIN })).status).toBe(409);
 
+    // They come with a recorded reading, labelled as one, with every quote checked against the loaded files.
+    const register = (await json(await call("/obligations", { key: USER }))).documents as { recorded?: true; model: string; state: string; rejected: unknown[]; lines: { found: boolean }[] }[];
+    const read = register.filter((d) => d.state !== "unread");
+    expect(read).toHaveLength(7);
+    for (const d of read) expect(d).toMatchObject({ recorded: true, model: "ollama:qwen2.5:7b", state: "current", rejected: [] });
+    expect(read.flatMap((d) => d.lines)).toHaveLength(32);
+    expect(read.every((d) => d.lines.every((l) => l.found))).toBe(true);
+
     // Your own upload and a sample you changed stay when the samples go.
     await call("/admin/documents?filename=mine.md", { method: "POST", key: ADMIN, body: "# Mine\n\nMine stays." });
     await call("/admin/documents?filename=samples/handbook/time-off.md", { method: "POST", key: ADMIN, body: "# Time off\n\nChanged by me." });
@@ -520,6 +528,9 @@ describe("sample documents", () => {
     const left = await json(await call("/documents", { key: USER }));
     expect(left.files.map((f: { source: string }) => f.source).sort()).toEqual(["mine.md", "samples/handbook/time-off.md"]);
     expect((await health()).samples).toBeNull();
+    // Nothing read from the removed ones is left; the changed one says its lines are out of date.
+    const kept = (await json(await call("/obligations", { key: USER }))).documents as { source: string; state: string }[];
+    expect(Object.fromEntries(kept.map((d) => [d.source, d.state]))).toEqual({ "mine.md": "unread", "samples/handbook/time-off.md": "changed" });
   });
 
   it("never mixes the samples into a folder that has documents", async () => {

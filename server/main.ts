@@ -30,7 +30,7 @@ try {
   log({ level: "info", msg: "index loaded", chunks, path: app.indexPath, embedder: service.embedder.id });
 } catch (err) {
   // Start anyway: /health reports it and /admin/reindex can build the index.
-  log({ level: "warn", msg: "no usable index yet; run npm run sync or POST /admin/reindex", error: (err as Error).message });
+  log({ level: "warn", msg: (err as { code?: string }).code === "INDEX_MISSING" ? "no documents read yet: add some on the page, or run npm run sync" : "the index can't be used; run npm run sync", error: (err as Error).message });
 }
 
 if (serverConfig.watchIndex) {
@@ -66,6 +66,14 @@ const server = createServer(createApiHandler({ service, app, server: serverConfi
 server.requestTimeout = app.llm.ollama.timeoutMs + 30_000;
 server.headersTimeout = 60_000;
 
+server.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code !== "EADDRINUSE") throw err;
+  console.error(
+    `Port ${serverConfig.port} is already in use, most likely by this app in another terminal window.\n` +
+      "Stop that one first (Ctrl+C in its window), or set API_PORT to another number in .env.",
+  );
+  process.exit(1);
+});
 server.listen(serverConfig.port, serverConfig.host, () => {
   log({
     level: "info",
@@ -76,6 +84,8 @@ server.listen(serverConfig.port, serverConfig.host, () => {
     keys: serverConfig.keys.map((k) => k.label),
     adminKeys: serverConfig.adminKeys.map((k) => k.label),
   });
+  // For a person at a terminal, after the log lines meant for machines.
+  if (process.stdout.isTTY) console.log(`\n  Ready. Open http://${serverConfig.host}:${serverConfig.port} and sign in with your key.\n  Keep this window open; Ctrl+C stops the app.\n`);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

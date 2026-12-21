@@ -343,7 +343,18 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       if (now?.state !== "available") {
         throw new AppError("CONFLICT", now ? "The sample documents are already loaded." : "The sample documents can only be loaded while there are no other documents.");
       }
-      return changeSamples("add", await samples.files(), ctx, (source, bytes) => library.put(source, bytes!));
+      const done = await changeSamples("add", await samples.files(), ctx, (source, bytes) => library.put(source, bytes!));
+      const reading = await samples.reading();
+      for (const r of reading.documents) {
+        const { bytes, doc } = await readForRegister(r.source);
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        if (sha256 !== r.sha256) continue; // the sample was edited since it was recorded
+        const data: PolicyRecord = { title: doc.title, owner_team: r.owner_team, effective_date: null, applies_to: r.applies_to, obligations: r.obligations, contact_email: null };
+        // Through the same checks as a fresh reading: a quote that isn't in the document gets no line.
+        const entry = buildEntry(doc, { status: "ok", data, attempts: 1, traceId: "recorded" }, { sha256, model: reading.model, readAt: r.readAt, recorded: true });
+        await register.put(entry, doc);
+      }
+      return done;
     },
 
     /** Take the samples out again, with what was read from them. A sample somebody has changed stays. */

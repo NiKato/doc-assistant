@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import type { PolicyRecord } from "../extraction/schemas";
 import { sourceTypeFor } from "../ingest/loaders";
 
 /** Listed by name: other files in the same folder may be somebody's own. */
@@ -20,6 +21,12 @@ export const SAMPLE_FILES = [
   "reference/offices.csv",
 ];
 const FOLDER = "samples";
+
+/** A real reading of the samples by a local model, recorded so that nobody has to wait for one to see the register. */
+export interface RecordedReading {
+  model: string;
+  documents: { file: string; sha256: string; readAt: string; owner_team: string | null; applies_to: string[]; obligations: PolicyRecord["obligations"] }[];
+}
 
 export interface SamplesState {
   /** available: can be loaded; loaded: in the documents folder; builtin: the app runs on the sample folder itself. */
@@ -60,6 +67,12 @@ export class SampleDocuments {
 
   files(): Promise<{ source: string; bytes: Buffer }[]> {
     return Promise.all(SAMPLE_FILES.map(async (f) => ({ source: `${FOLDER}/${f}`, bytes: await readFile(join(this.dir, f)) })));
+  }
+
+  /** The recorded reading, by the name each document has once loaded. */
+  async reading(): Promise<{ model: string; documents: (RecordedReading["documents"][number] & { source: string })[] }> {
+    const r = JSON.parse(await readFile(join(this.dir, "../samples-reading.json"), "utf8")) as RecordedReading;
+    return { model: r.model, documents: r.documents.map((d) => ({ ...d, source: `${FOLDER}/${d.file}` })) };
   }
 
   private async hasDocuments(): Promise<boolean> {

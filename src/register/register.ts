@@ -46,6 +46,8 @@ export interface RegisterEntry {
   readAt: string;
   model: string;
   traceId: string;
+  /** This reading came with the sample documents; the model of this install has not read them. */
+  recorded?: true;
   /** Owning team, only if the name appears in the document. */
   owner: string | null;
   /** Groups the document says it covers, as far as its text names them. Older entries lack it. */
@@ -121,7 +123,7 @@ function whoIn(who: string | null | undefined, quote: string): string | null {
 export function buildEntry(
   doc: NormalizedDocument,
   result: ExtractionResult<PolicyRecord>,
-  meta: { sha256: string; model: string; readAt?: string },
+  meta: { sha256: string; model: string; readAt?: string; recorded?: true },
 ): RegisterEntry {
   const base = {
     source: doc.source,
@@ -130,6 +132,7 @@ export function buildEntry(
     readAt: meta.readAt ?? new Date().toISOString(),
     model: meta.model,
     traceId: result.traceId,
+    ...(meta.recorded ? { recorded: true as const } : {}),
     sentences: sentencesIn(doc),
   };
   if (result.status === "error") {

@@ -1,0 +1,278 @@
+{
+ "about": "What a local model really returned for the sample documents (npm run eval:register). Loaded with them, so the register isn't empty; quotes, names and deadlines are checked again on loading.",
+ "model": "ollama:qwen2.5:7b",
+ "documents": [
+  {
+   "file": "handbook/onboarding.docx",
+   "sha256": "66fd2d9733e8dff4d46737ef708255e8e945684d87c018dec249439ac7788e07",
+   "readAt": "2026-12-21T13:45:42.106Z",
+   "owner_team": null,
+   "applies_to": [],
+   "obligations": [
+    {
+     "requirement": "enable two-factor authentication within 24 hours of receiving your accounts",
+     "deadline": "within 24 hours",
+     "who": null,
+     "evidence": "You must enable two-factor authentication within 24 hours of receiving your accounts."
+    },
+    {
+     "requirement": "use the company password manager for all work passwords",
+     "deadline": null,
+     "who": null,
+     "evidence": "- Use the company password manager for all work passwords."
+    },
+    {
+     "requirement": "never share accounts, even with your own team",
+     "deadline": null,
+     "who": null,
+     "evidence": "- Never share accounts, even with your own team."
+    }
+   ]
+  },
+  {
+   "file": "handbook/remote-work.md",
+   "sha256": "1e206fe8093bc5374f1478d10305015414aaf5c631d0084e0638d6866631bd81",
+   "readAt": "2026-12-21T13:47:38.949Z",
+   "owner_team": null,
+   "applies_to": [
+    "Employees"
+   ],
+   "obligations": [
+    {
+     "requirement": "Complete 3-month probation period before working remotely.",
+     "deadline": null,
+     "who": "Employees",
+     "evidence": "Employees who have completed their 3-month probation period may work remotely up to 3 days per week."
+    },
+    {
+     "requirement": "Obtain approval from a VP for fully remote arrangements.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Fully remote arrangements need approval from a VP."
+    },
+    {
+     "requirement": "Be reachable during core hours (10:00 to 15:00 local time) Monday to Friday.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Everyone should be reachable during core hours, 10:00 to 15:00 in their local time zone, Monday to Friday."
+    },
+    {
+     "requirement": "Schedule meetings within the overlap of participants' core hours if involving more than one time zone.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Meetings involving more than one time zone should be scheduled within the overlap of participants' core hours."
+    },
+    {
+     "requirement": "Receive a one-time home-office stipend of 600 EUR for furniture and equipment upon joining.",
+     "deadline": null,
+     "who": "New employees",
+     "evidence": "New employees receive a one-time home-office stipend of 600 EUR for furniture and equipment."
+    },
+    {
+     "requirement": "Receive a monthly internet allowance of 50 EUR, paid with salary.",
+     "deadline": null,
+     "who": "Remote-eligible employees",
+     "evidence": "In addition, remote-eligible employees receive a monthly internet allowance of 50 EUR, paid with salary."
+    },
+    {
+     "requirement": "Not use company laptops for anyone other than the employee.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Company laptops must not be used by anyone other than the employee."
+    },
+    {
+     "requirement": "Obtain approval from People Operations and Legal to work abroad for more than 20 working days in a year.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Longer stays require approval from People Operations and Legal because of tax and immigration rules."
+    }
+   ]
+  },
+  {
+   "file": "handbook/time-off.md",
+   "sha256": "2aa1b08b43b02ff3fb1e9ad0ef9d06a4e0d1280d830287975cb79d4064d00c47",
+   "readAt": "2026-12-21T13:49:27.165Z",
+   "owner_team": null,
+   "applies_to": [
+    "full-time employees",
+    "part-time employees"
+   ],
+   "obligations": [
+    {
+     "requirement": "Receive 22 days of paid vacation per calendar year, accrued monthly.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Full-time employees receive 22 days of paid vacation per calendar year, accrued monthly. Part-time employees accrue vacation pro rata to their contracted hours."
+    },
+    {
+     "requirement": "Up to 5 unused vacation days may be carried over into the next year.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Up to 5 unused vacation days may be carried over into the next year."
+    },
+    {
+     "requirement": "Carried-over days must be used by March 31; any carried-over days left after that date expire.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Carried-over days must be used by March 31; any carried-over days left after that date expire."
+    },
+    {
+     "requirement": "Submit vacation requests of more than 5 consecutive working days to your manager at least 4 weeks in advance.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Vacation requests of more than 5 consecutive working days should be submitted to your manager at least 4 weeks in advance."
+    },
+    {
+     "requirement": "Provide a doctor's note if sick for more than 3 consecutive working days.",
+     "deadline": null,
+     "who": null,
+     "evidence": "If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations."
+    },
+    {
+     "requirement": "Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption. Leave may be split into at most two blocks.",
+     "deadline": null,
+     "who": "Parents",
+     "evidence": "Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption. Leave may be split into at most two blocks."
+    }
+   ]
+  },
+  {
+   "file": "notes/vendor-faq.txt",
+   "sha256": "3bb556652e80931e2ab8a4fa765bc598296e2959f00e7e55d4dbe5d2d716bacc",
+   "readAt": "2026-12-21T13:51:29.573Z",
+   "owner_team": null,
+   "applies_to": [
+    "New vendors"
+   ],
+   "obligations": [
+    {
+     "requirement": "Complete the supplier questionnaire before a purchase order can be issued.",
+     "deadline": null,
+     "who": "New vendors",
+     "evidence": "New vendors must complete the supplier questionnaire before a purchase order can be issued."
+    },
+    {
+     "requirement": "Procurement aims to review questionnaires within 10 working days.",
+     "deadline": null,
+     "who": "Procurement",
+     "evidence": "Procurement aims to review questionnaires within 10 working days."
+    },
+    {
+     "requirement": "For purchases above 10,000 EUR, three competing quotes are required unless the vendor is a sole supplier.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Purchases above 10,000 EUR require three competing quotes unless the vendor is a sole supplier."
+    },
+    {
+     "requirement": "Payment terms for vendors are 45 days from invoice receipt.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Payment terms for vendors are 45 days from invoice receipt."
+    }
+   ]
+  },
+  {
+   "file": "policies/equipment-policy.pdf",
+   "sha256": "912cc13691d74a5aa1c45097d67829d4a8bdbdfd712f8e52a38924c78d534d91",
+   "readAt": "2026-12-21T13:52:24.836Z",
+   "owner_team": "IT Operations",
+   "applies_to": [
+    "all employees",
+    "long-term contractors"
+   ],
+   "obligations": [
+    {
+     "requirement": "keep the operating system up to date",
+     "deadline": null,
+     "who": null,
+     "evidence": "Employees must keep the operating system up to date and must not disable disk encryption on company devices."
+    },
+    {
+     "requirement": "not disable disk encryption on company devices",
+     "deadline": null,
+     "who": null,
+     "evidence": "Employees must keep the operating system up to date and must not disable disk encryption on company devices."
+    },
+    {
+     "requirement": "return all equipment within 10 working days of your last working day",
+     "deadline": "within 10 working days of your last working day",
+     "who": null,
+     "evidence": "All equipment must be returned within 10 working days of your last working day."
+    }
+   ]
+  },
+  {
+   "file": "policies/security-incident.md",
+   "sha256": "9474385cb69f46d45c0a680a0e03e148999a50b4f1cd7f2107e9803318e08556",
+   "readAt": "2026-12-21T13:53:35.287Z",
+   "owner_team": "Security Engineering",
+   "applies_to": [
+    "all employees",
+    "contractors",
+    "interns"
+   ],
+   "obligations": [
+    {
+     "requirement": "Report any suspected security incident within 1 hour of discovery.",
+     "deadline": "within 1 hour of discovery",
+     "who": null,
+     "evidence": "Suspected incidents must be reported to security@halden.example within 1 hour of discovery."
+    },
+    {
+     "requirement": "Report lost or stolen laptops to the IT service desk on the same day as reporting to security@halden.example.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped."
+    },
+    {
+     "requirement": "Do not attempt to investigate an incident yourself.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Do not attempt to investigate an incident yourself, and do not delete suspicious emails before Security Engineering has reviewed them."
+    },
+    {
+     "requirement": "Do not delete suspicious emails before Security Engineering has reviewed them.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Do not attempt to investigate an incident yourself, and do not delete suspicious emails before Security Engineering has reviewed them."
+    }
+   ]
+  },
+  {
+   "file": "policies/travel-expense.md",
+   "sha256": "e679f59273195018c2e056a3bae09b6c91440cfb55313085de24d3d05adfc9c5",
+   "readAt": "2026-12-21T13:54:58.584Z",
+   "owner_team": "Finance Operations",
+   "applies_to": [
+    "all employees",
+    "contractors"
+   ],
+   "obligations": [
+    {
+     "requirement": "All flights and hotels must be booked through the internal travel portal.",
+     "deadline": null,
+     "who": null,
+     "evidence": "All flights and hotels must be booked through the internal travel portal. Bookings made elsewhere are only reimbursed with prior written approval from Finance Operations."
+    },
+    {
+     "requirement": "For flights with a scheduled duration over 6 hours, employees may book premium economy.",
+     "deadline": null,
+     "who": "employees",
+     "evidence": "For flights with a scheduled duration over 6 hours, employees may book premium economy."
+    },
+    {
+     "requirement": "Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable.",
+     "deadline": null,
+     "who": null,
+     "evidence": "Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable."
+    },
+    {
+     "requirement": "Receipts must be submitted in the expense tool within 30 days of the end of the trip.",
+     "deadline": "within 30 days",
+     "who": null,
+     "evidence": "Receipts must be submitted in the expense tool within 30 days of the end of the trip. Expenses submitted later than 90 days after the trip will not be reimbursed."
+    }
+   ]
+  }
+ ]
+}

@@ -143,7 +143,8 @@ const refreshState = () =>
     .catch(() => {});
 
 async function connect() {
-  const res = await api("/health");
+  $("status").textContent = "Connecting…";
+  const res = await api("/health", { signal: AbortSignal.timeout(20_000) });
   const body = await res.json();
   const loc = body.dataLocation;
   if (loc) {
@@ -180,6 +181,15 @@ function signOut(message = "") {
   $("key").focus();
 }
 
+/** The key may be fine: keep it in the field, so that one press tries again. */
+function unreachable() {
+  const typed = key;
+  $("signin").hidden = false;
+  $("status").textContent = "Not connected";
+  $("key").value = typed;
+  $("signin-error").textContent = "The app doesn’t answer. Check that it is running, then press Sign in to try again.";
+}
+
 $("signin-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   key = $("key").value.trim();
@@ -188,7 +198,7 @@ $("signin-form").addEventListener("submit", async (e) => {
     await connect();
     ($("remember").checked ? localStorage : sessionStorage).setItem(KEY_STORE, key);
   } catch (err) {
-    if (err.message !== "unauthorized") $("signin-error").textContent = "Could not reach the server.";
+    if (err.message !== "unauthorized") unreachable();
   }
 });
 $("signout").addEventListener("click", () => signOut());
@@ -892,7 +902,7 @@ function renderDutyDocument(d, lines, filtering) {
     el(
       "div",
       { class: "head" },
-      el("div", {}, el("strong", {}, d.title), el("p", { class: "loc" }, d.source), el("p", { class: "small quiet" }, `${d.owner ? `Owner: ${d.owner}. ` : ""}${d.appliesTo && d.appliesTo.length ? `Applies to: ${d.appliesTo.join(", ")}. ` : ""}Read ${new Date(d.readAt).toLocaleDateString()}.`)),
+      el("div", {}, el("strong", {}, d.title), el("p", { class: "loc" }, d.source), el("p", { class: "small quiet" }, `${d.owner ? `Owner: ${d.owner}. ` : ""}${d.appliesTo && d.appliesTo.length ? `Applies to: ${d.appliesTo.join(", ")}. ` : ""}${d.recorded ? `This reading came with the samples, made by ${d.model.replace("ollama:", "")} on` : "Read"} ${new Date(d.readAt).toLocaleDateString()}.`)),
       el("div", { class: "row" }, d.error ? tag("bad", "Could not be read") : changed ? tag("ask", "Changed since") : lines.some((l) => !l.found) ? tag("bad", "Quote missing") : lines.length ? tag("ok", lines.length === 1 ? "Quote matches" : "Quotes match") : tag("no", "No obligations found"), canRead() ? readButton(d, "Read again") : null),
     ),
     d.error ? el("p", { class: "small" }, describeError(d.error)) : null,
@@ -1401,5 +1411,5 @@ function save(blob, name) {
 
 // ------------------------------------------------------------ start
 
-if (key) connect().catch(() => signOut());
+if (key) connect().catch((err) => err.message !== "unauthorized" && unreachable());
 else signOut();
