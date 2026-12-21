@@ -50,6 +50,10 @@ $("theme").addEventListener("click", () => {
 
 // ------------------------------------------------------------ shared pieces
 
+/** A failed request. Nothing indexed yet is a starting point, not a fault. */
+const problem = (body) =>
+  body.code === "INDEX_MISSING" ? sheet("no", el("div", {}, tag("no", "No documents yet"), el("p", {}, describeError(body)))) : errorBox(describeError(body));
+
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Outcome of a check: "ok" passed, "no" declined, "ask" still open, "bad" failed. The words carry it, not only the look. */
 const tag = (state, text) => el("span", { class: `tag ${state}` }, text);
@@ -61,12 +65,17 @@ const sheet = (state, ...children) => el("div", { class: "sheet now", "data-stat
 
 // ------------------------------------------------------------ sign-in
 
+function showStatus(body) {
+  const ok = body.status === "ok";
+  const empty = body.index && !body.index.ok && body.llm.ok && body.index.missing;
+  $("status").textContent = ok ? "Ready" : empty ? "No documents yet" : "Some parts are unavailable; answers may fail";
+  $("status").className = ok || empty ? "status" : "status warn";
+}
+
 async function connect() {
   const res = await api("/health");
   const body = await res.json();
-  const ok = body.status === "ok";
-  $("status").textContent = ok ? "Ready" : "Some parts are unavailable; answers may fail";
-  $("status").className = ok ? "status" : "status warn";
+  showStatus(body);
   const loc = body.dataLocation;
   if (loc) {
     $("where").textContent =
@@ -149,7 +158,7 @@ function errorBox(message) {
 const ERROR_TEXT = {
   BUSY: "The assistant is busy with other requests. Please try again in a moment.",
   LLM_UNAVAILABLE: "The AI model is not running. Please tell your administrator.",
-  INDEX_MISSING: "No documents have been loaded yet. Please tell your administrator.",
+  INDEX_MISSING: "Your administrator needs to add documents before questions can be answered.",
   INPUT: null, // use the server's message
   READ_ONLY: null,
   NOT_FOUND: null,
@@ -157,6 +166,7 @@ const ERROR_TEXT = {
 };
 
 function describeError(body) {
+  if (body.code === "INDEX_MISSING" && isAdmin) return "Add the first one in the Documents tab, or run npm run sync if they are already in the documents folder.";
   return ERROR_TEXT[body.code] || body.message || "Unexpected error.";
 }
 
@@ -353,7 +363,7 @@ function renderAnswer(r) {
       ),
     );
   }
-  return errorBox(describeError(r));
+  return problem(r);
 }
 
 // ------------------------------------------------------------ extract
@@ -520,7 +530,7 @@ async function loadDocuments() {
   try {
     const res = await api("/documents");
     const body = await res.json();
-    if (!res.ok) return $("doclist").replaceChildren(errorBox(describeError(body)));
+    if (!res.ok) return $("doclist").replaceChildren(problem(body));
     if (!body.files) {
       return $("doclist").replaceChildren(el("p", {}, `${body.chunks} passages indexed. Ask your administrator to run a sync to list documents.`));
     }
@@ -630,6 +640,7 @@ $("upload-form").addEventListener("submit", async (e) => {
     $("upload-btn").disabled = false;
   }
   $("upload-result").replaceChildren(el("ul", { class: "small" }, ...lines));
+  api("/health").then((r) => r.json()).then(showStatus).catch(() => {}); // the first upload makes the app ready
   $("upload-files").value = "";
   loadDocuments();
 });
@@ -648,7 +659,7 @@ async function loadDuties() {
   try {
     const res = await api("/obligations");
     const body = await res.json();
-    if (!res.ok) return $("duties-list").replaceChildren(errorBox(describeError(body)));
+    if (!res.ok) return $("duties-list").replaceChildren(problem(body));
     const before = duties;
     duties = body;
     renderDutiesSide();

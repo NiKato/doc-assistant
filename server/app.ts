@@ -240,7 +240,8 @@ export function createApiHandler(deps: ApiDeps) {
         index = { ok: true, embedder: service.embedder.id };
       } catch (err) {
         indexOk = false;
-        index = { ok: false, error: (err as Error).message };
+        // Nothing indexed yet, as opposed to an index that is damaged or was made with another model.
+        index = { ok: false, error: (err as Error).message, missing: (err as { code?: string }).code === "INDEX_MISSING" };
       }
       const llmOk = await checkLlm();
       const ok = indexOk && llmOk;

@@ -1,13 +1,16 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RegisterRun } from "../server/registerRun";
+import { loadConfig } from "../src/config";
 import { parseDocument } from "../src/ingest/loaders";
 import { deadlineIn, whoAtStart } from "../src/register/details";
 import { kindOf } from "../src/register/duties";
 import { scoreRegister } from "../evals/registerScore";
 import { compareSentences } from "../src/register/changes";
+import { localModels, needsModels, OWN, SAMPLES, setEnv } from "../cli/envFile";
 import { withAdminKey } from "../server/adminKey";
 import { applyDecisions } from "../src/register/review";
 import { buildEntry, needsReading, ObligationRegister, registerToCsv, type RegisterDocument } from "../src/register/register";
@@ -413,6 +416,31 @@ describe("setup", () => {
     expect(first.text).toBe(`A=1\n# admin\nADMIN_API_KEYS=admin:${first.key}\nB=2\n`);
     expect(withAdminKey(first.text)).toEqual({ text: first.text, key: first.key, created: false });
     expect(withAdminKey("A=1").text).toMatch(/^A=1\nADMIN_API_KEYS=admin:[0-9a-f]{40}\n$/);
+  });
+
+  it("turns the template into settings that start, when the local models are installed", async () => {
+    const template = await readFile(".env.example", "utf8");
+    expect(needsModels(template)).toBe(true);
+    expect(() => loadConfig(parseEnv(template) as Record<string, string>)).toThrow(/VOYAGE_API_KEY/);
+    const local = localModels(template, ["bge-m3:latest", "qwen2.5:7b", "other:7b"]);
+    if (!("settings" in local)) throw new Error("expected settings");
+    const text = setEnv(template, { ...local.settings, ...OWN });
+    expect(needsModels(text)).toBe(false);
+    expect(loadConfig(parseEnv(text) as Record<string, string>)).toMatchObject({ llm: { provider: "ollama" }, docsDir: "data/own/docs", registerPath: "data/own/obligations.json", retrieval: { minScore: 0.35 } });
+    // Nothing but those lines changed, and switching back restores the file.
+    expect(setEnv(text, SAMPLES).split("\n")).toHaveLength(template.split("\n").length);
+  });
+
+  it("names the models to download, and leaves chosen cloud models alone", () => {
+    expect(localModels("", ["qwen2.5:7b"])).toEqual({ missing: ["bge-m3"] });
+    expect(localModels("OLLAMA_MODEL=llama3.1:8b", null)).toEqual({ missing: ["llama3.1:8b", "bge-m3"] });
+    expect(needsModels("EMBEDDING_PROVIDER=voyage\nVOYAGE_API_KEY=x")).toBe(false);
+    expect(needsModels("EMBEDDING_PROVIDER=ollama")).toBe(false);
+  });
+
+  it("keeps your own documents and everything read from them out of git", async () => {
+    const ignored = await readFile(".gitignore", "utf8");
+    for (const p of ["data/own/", "data/docs/", "data/index/", ".env"]) expect(ignored.split("\n")).toContain(p);
   });
 });
 

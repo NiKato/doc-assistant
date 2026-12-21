@@ -27,7 +27,7 @@ const gold = (await readFile(opt("--list") ?? "evals/register.jsonl", "utf8"))
 
 const from = opt("--from");
 const saved = from ? (JSON.parse(await readFile(from, "utf8")) as { entries: RegisterEntry[] }).entries : undefined;
-const service = createService({ ...base, docsDir: opt("--docs") ?? base.docsDir, audit: { ...base.audit, mode: "off" } }, { sink: new MemoryTraceSink() });
+const service = createService({ ...base, docsDir: opt("--docs") ?? "data/docs", audit: { ...base.audit, mode: "off" } }, { sink: new MemoryTraceSink() });
 
 const entries: RegisterEntry[] = [];
 const scores: RegisterScore[] = [];

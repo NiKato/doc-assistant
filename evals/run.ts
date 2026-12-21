@@ -7,7 +7,8 @@
  *
  * Flags:
  *   --dataset <file>  test cases (default evals/dataset.jsonl)
- *   --docs <dir>      documents to index. Default: a docs/ folder next to the dataset if there is one, else DOCS_DIR.
+ *   --docs <dir>      documents to index. Default: data/docs for the built-in dataset; otherwise a docs/ folder
+ *                     next to the dataset if there is one, else DOCS_DIR.
  *   --index <file>    where the eval writes its index. Default evals/.index/<dataset>.json.
  *                     Never the configured INDEX_PATH: evals rebuild the index, which would overwrite a live one.
  *
@@ -100,7 +101,8 @@ class TeeSink implements TraceSink {
 
 const baseConfig = loadConfig();
 const siblingDocs = join(datasetDir, "docs");
-const docsDir = opt("--docs") ?? (!isDefaultDataset && existsSync(siblingDocs) ? siblingDocs : baseConfig.docsDir);
+// The built-in questions are about the sample documents, whatever DOCS_DIR the app is using.
+const docsDir = opt("--docs") ?? (isDefaultDataset ? "data/docs" : existsSync(siblingDocs) ? siblingDocs : baseConfig.docsDir);
 const evalIndexPath = opt("--index") ?? join("evals", ".index", `${datasetName}.json`);
 if (resolve(evalIndexPath) === resolve(baseConfig.indexPath)) {
   console.error(

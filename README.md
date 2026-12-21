@@ -25,10 +25,13 @@ npm run eval                       # full eval (calls the LLM; costs money)
 ## Run the web page and API
 
 ```bash
-npm run setup                    # once: creates .env if needed and an admin key (on macOS also copied to the clipboard)
-npm run sync                     # index DOCS_DIR once
-npm run serve                    # http://127.0.0.1:8080, sign in with a key
+npm run setup                    # once: .env, an admin key (on macOS also copied to the clipboard), and the index
+npm run serve                    # http://127.0.0.1:8080, sign in with the key
 ```
+
+Setup uses the local models if Ollama has them (`ollama pull qwen2.5:7b` and `ollama pull bge-m3`), and otherwise says what is missing.
+
+**Your own documents.** The app starts with fictional samples. `npm run setup:own` switches to an empty folder of your own, `data/own/docs`, with its own index and register; git ignores all of `data/own/`. Restart the app, then add files in the Documents tab. `npm run setup:samples` switches back; nothing is deleted either way.
 
 Keys live in `.env`, at least 24 characters each. An admin key opens everything; give each other person their own (`openssl rand -hex 24`), because its label is what the audit log and register decisions show:
 

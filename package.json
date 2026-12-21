@@ -11,6 +11,8 @@
     "ingest": "tsx --env-file-if-exists=.env cli/ingest.ts",
     "sync": "tsx --env-file-if-exists=.env cli/sync.ts",
     "setup": "tsx cli/setup.ts",
+    "setup:own": "tsx cli/setup.ts --own",
+    "setup:samples": "tsx cli/setup.ts --samples",
     "serve": "tsx --env-file-if-exists=.env server/main.ts",
     "audit": "tsx --env-file-if-exists=.env cli/audit.ts",
     "models": "tsx --env-file-if-exists=.env cli/models.ts",
