@@ -43,6 +43,10 @@ export interface FieldReport {
   /** ok: value with verified evidence · missing: required but not found · empty: optional, not found · invalid: see problems */
   status: FieldStatus;
   problems: string[];
+  /** The quote is in the document, but doesn't state this text in these words: reworded, or wrong. A person should compare. */
+  compare?: true;
+  /** For an empty date or email field: those the document has and no field uses. The model may have missed one. */
+  seen?: string[];
 }
 
 type FieldValue = { value: unknown; evidence: string | string[] | null };
@@ -88,8 +92,8 @@ const digits = (s: string) => s.replace(/\D/g, "");
 /**
  * Quotes that are right but badly wrapped. Nothing here can make a wrong quote pass:
  *   - quotation marks around a quote, or the <document> tag the prompt puts around the text, are dropped only if what's inside them is in the document and the whole isn't;
- *   - a list item without a quote of its own gets another item's, only if that quote is in the document and contains
- *     the item itself ("between A and B" states both A and B).
+ *   - a list item whose own quote is missing, wrong or about something else gets another item's, only if that quote is in
+ *     the document and contains the item itself ("between A and B" states both A and B).
  */
 export function tidyQuotes(fields: FieldDef[], data: CustomRecord, sourceText: string): CustomRecord {
   const src = canonicalForMatch(sourceText);
@@ -112,8 +116,9 @@ export function tidyQuotes(fields: FieldDef[], data: CustomRecord, sourceText: s
       const real = quotes.filter(inDoc);
       const evidence = (fv.value as string[]).map((item, i) => {
         const own = quotes[i];
-        if (own !== undefined && inDoc(own)) return own;
-        const shared = item.trim() ? real.find((q) => canonicalForMatch(q).includes(canonicalForMatch(item))) : undefined;
+        const names = (q: string) => item.trim() !== "" && canonicalForMatch(q).includes(canonicalForMatch(item));
+        if (own !== undefined && inDoc(own) && names(own)) return own;
+        const shared = real.find(names);
         return shared ?? own;
       });
       // Only when every item has one: otherwise the count check should see what the model really gave.
@@ -153,6 +158,21 @@ export function dateInQuote(date: string, quote: string): boolean {
   };
   const named = words(quote).some((w) => monthNames[month - 1]!.has(w));
   return (take(year) || take(year % 100)) && take(day) && (named || take(month));
+}
+
+const DATE_LIKE = /\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,2}(?:st|nd|rd|th|er|\.)?\s+(?:de\s+)?(\p{L}{3,})\.?,?\s+(?:de\s+)?\d{4}|(\p{L}{3,})\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}/gu;
+const EMAIL_LIKE = /[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu;
+const isMonth = (w: string) => monthNames.some((names) => names.has(w.toLowerCase()));
+
+/** Full dates and email addresses in the document, as written, that none of the record's values uses. At most five. */
+function unused(type: "date" | "email", fields: FieldDef[], data: CustomRecord, sourceText: string): string[] {
+  const used = fields.filter((f) => f.type === type).map((f) => data[f.name]?.value).filter((v): v is string => typeof v === "string" && v !== "");
+  const all =
+    type === "email"
+      ? (sourceText.match(EMAIL_LIKE) ?? [])
+      : [...sourceText.matchAll(DATE_LIKE)].filter((m) => !(m[1] ?? m[2]) || isMonth((m[1] ?? m[2])!)).map((m) => m[0]);
+  const free = all.filter((x) => !used.some((v) => (type === "email" ? v.toLowerCase() === x.toLowerCase() : ISO_DATE.test(v) && dateInQuote(v, x))));
+  return [...new Set(free.map((x) => x.replace(/\s+/g, " ")))].slice(0, 5);
 }
 
 /** Format and evidence problems per field. Missing values are not problems here: see `fieldReport`. */
@@ -198,6 +218,22 @@ export function checkFields(fields: FieldDef[], data: CustomRecord, sourceText: 
   return out;
 }
 
+const CURRENCY_SIGNS: Record<string, string> = { "€": "eur", "$": "usd", "£": "gbp", "¥": "jpy" };
+const terms = (s: string) => canonicalForMatch(s).replace(/[€$£¥]/g, (c) => ` ${CURRENCY_SIGNS[c]} `).match(/\p{L}+|\d+/gu) ?? [];
+
+/** Are the value's words and numbers in its quote? Endings may differ ("month", "months"); one- and two-letter words don't count. */
+export function textInQuote(value: string, quote: string): boolean {
+  if (canonicalForMatch(quote).includes(canonicalForMatch(value))) return true;
+  const there = terms(quote);
+  const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && Math.abs(a.length - b.length) <= 2 && (a.startsWith(b) || b.startsWith(a)));
+  return terms(value).every((t) => (/^\p{L}{1,2}$/u.test(t) ? true : there.some((x) => same(t, x))));
+}
+
+function needsCompare(f: FieldDef, fv: FieldValue): boolean {
+  if (f.type === "list") return (fv.value as string[]).some((item, i) => !textInQuote(item, (fv.evidence as string[])[i] ?? ""));
+  return (f.type === "string" || f.type === "email") && !textInQuote(fv.value as string, fv.evidence as string);
+}
+
 export function fieldReport(fields: FieldDef[], data: CustomRecord, sourceText: string): FieldReport[] {
   const problems = checkFields(fields, data, sourceText);
   return fields.map((f) => {
@@ -205,7 +241,8 @@ export function fieldReport(fields: FieldDef[], data: CustomRecord, sourceText: 
     const empty = v === null || v === undefined || (Array.isArray(v) && v.length === 0) || (typeof v === "string" && v.trim() === "");
     const p = problems.get(f.name) ?? [];
     const status: FieldStatus = p.length ? "invalid" : empty ? (f.required ? "missing" : "empty") : "ok";
-    return { name: f.name, required: f.required, status, problems: p };
+    const seen = (status === "missing" || status === "empty") && (f.type === "date" || f.type === "email") ? unused(f.type, fields, data, sourceText) : [];
+    return { name: f.name, required: f.required, status, problems: p, ...(seen.length ? { seen } : {}), ...(status === "ok" && needsCompare(f, data[f.name]!) ? { compare: true as const } : {}) };
   });
 }
 

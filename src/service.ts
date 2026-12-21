@@ -568,7 +568,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
 export type KnowledgeService = ReturnType<typeof createService>;
 
 /** What extraction sees: title plus sections with their headings, as one text. */
-function documentText(doc: NormalizedDocument): string {
+export function documentText(doc: NormalizedDocument): string {
   return [doc.title, ...doc.sections.map((s) => (s.heading ? `${s.heading}\n${s.text}` : s.text))].join("\n\n");
 }
 

@@ -1,0 +1,11 @@
+Invoice no. TW-5521
+Date: April 2, 2026
+
+Seller: Tidewater Office Furniture Inc. (fictional)
+Bill to: Halden Robotics GmbH (fictional)
+Purchase order: PO-88140 of March 19, 2026
+
+3 office chairs, USD 240.00 each
+Delivery, USD 60.00
+
+Payment is due on receipt. No tax applies.

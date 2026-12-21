@@ -234,6 +234,7 @@ describe("configurable extraction fields", () => {
     const two = ["Brightfield Studio", "Northwind Bakery Ltd."];
     expect(parties(two, [`"${line}"`, "null"])).toEqual([line, line]);
     expect(parties(two, [line])).toEqual([line, line]);
+    expect(parties(two, [line, "Questions: hello@brightfield.example"])).toEqual([line, line]);
     // Not named in the quote, a quote that isn't in the document, or more quotes than items: left as given.
     expect(parties(["Brightfield Studio", "Acme"], [line, "null"])).toEqual([line, "null"]);
     expect(parties(two, ["Between Brightfield and others"])).toEqual(["Between Brightfield and others"]);

@@ -30,6 +30,8 @@ export function extractionResultsToCsv(items: BatchItem[]): string {
               ? `${result.code}: ${result.message}`
               : "",
     };
+    const compare = result.status === "error" ? [] : (result.fields ?? []).filter((f) => f.compare).map((f) => f.name);
+    if (compare.length) base["issues"] = [base["issues"], `compare with the quote: ${compare.join(", ")}`].filter(Boolean).join("; ");
     if (result.status === "error" || !isPlainObject(result.data)) {
       rows.push(base);
       continue;

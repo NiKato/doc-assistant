@@ -621,8 +621,10 @@ $("extract-form").addEventListener("submit", async (e) => {
 });
 
 function renderBatch(body) {
-  const { ok, incomplete = 0, invalid, error } = body.counts;
-  const summary = [ok && `${ok} passed checks`, incomplete && `${incomplete} incomplete`, invalid && `${invalid} need${invalid === 1 ? "s" : ""} review`, error && `${error} failed`]
+  const { incomplete = 0, invalid, error } = body.counts;
+  const compare = body.items.filter((i) => i.result.status === "ok" && toCompare(i.result)).length;
+  const ok = body.counts.ok - compare;
+  const summary = [ok && `${ok} passed checks`, compare && `${compare} to compare`, incomplete && `${incomplete} incomplete`, invalid && `${invalid} need${invalid === 1 ? "s" : ""} review`, error && `${error} failed`]
     .filter(Boolean)
     .join(", ");
   return el(
@@ -1375,8 +1377,12 @@ function renderJob(job) {
 
 const RECORD_STATE = { ok: ["ok", "Passed checks"], incomplete: ["ask", "Incomplete"], invalid: ["bad", "Needs review"], error: ["bad", "Failed"] };
 
+/** Values whose quote is real but doesn't say them word for word. */
+const toCompare = (result) => (result.fields || []).filter((f) => f.compare).length;
+
 function renderRecord({ file, result }) {
-  const [state, words] = RECORD_STATE[result.status];
+  const compare = toCompare(result);
+  const [state, words] = result.status === "ok" && compare ? ["ask", `${compare} to compare`] : RECORD_STATE[result.status];
   const head = el("div", { class: "head" }, el("p", { class: "loc" }, file), tag(state, words));
   if (result.status === "error") return sheet(state, head, el("p", {}, describeError(result)));
   const issues = result.status === "invalid" && !result.fields ? result.issues : [];
@@ -1409,11 +1415,12 @@ function fieldRows(data, report) {
       "tr",
       {},
       el("th", { scope: "row" }, f.name),
-      el("td", {}, isEmpty(value) ? el("span", { class: "quiet" }, "Not found") : [].concat(value).join("; "), ...(isEmpty(value) ? [] : quotes.map((q) => quote(q, passedCheck)))),
+      el("td", {}, isEmpty(value) ? el("span", { class: "quiet" }, "Not found") : [].concat(value).join("; "), f.seen ? el("p", { class: "small" }, `Also in the document, not used: ${f.seen.join("; ")}. Check whether it belongs here.`) : null, ...(isEmpty(value) ? [] : quotes.map((q) => quote(q, passedCheck)))),
       el(
         "td",
         {},
-        passedCheck ? tag("ok", quotes.length > 1 ? "Quotes match" : "Quote matches") : f.status === "missing" ? tag("ask", "Required") : f.status === "invalid" ? tag("bad", "Check failed") : null,
+        f.compare ? tag("ask", "Compare") : passedCheck ? tag("ok", quotes.length > 1 ? "Quotes match" : "Quote matches") : f.status === "missing" ? tag("ask", "Required") : f.status === "invalid" ? tag("bad", "Check failed") : null,
+        f.compare ? el("p", { class: "small" }, "The quote is in the document, but doesn’t say this word for word.") : null,
         ...f.problems.map((p) => el("p", { class: "small problem" }, p)),
       ),
     );
