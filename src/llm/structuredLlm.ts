@@ -11,6 +11,11 @@ export interface StructuredRequest<S extends z.ZodType> {
   system: string;
   messages: ChatTurn[];
   schema: S;
+  /**
+   * For a follow-up that asks for part of an earlier record: the schema the conversation started with. A local model
+   * has it in its prompt, and keeping that text the same means the document isn't read again.
+   */
+  statedSchema?: z.ZodType;
   /** Short label for logs, e.g. "qa.answer". */
   purpose: string;
 }

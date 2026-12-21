@@ -15,6 +15,20 @@ interface OllamaChatResponse {
 const systemPrompt = (system: string, jsonSchema: unknown) =>
   `${system}\n\nRespond with a single JSON object that matches this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
 
+const ENTITIES: Record<string, string> = { "&quot;": '"', "&apos;": "'", "&#39;": "'", "&lt;": "<", "&gt;": ">", "&nbsp;": " ", "&amp;": "&" };
+
+/**
+ * Inside JSON, a local model may write a quotation mark as "&quot;": ("Customer") comes back as (&quot;Customer&quot;),
+ * and a correct quote no longer matches its document. Put the character back, unless the text it was given really
+ * contains that code.
+ */
+export function plainCharacters(value: unknown, given: string): unknown {
+  if (typeof value === "string") return value.replace(/&(?:quot|apos|#39|lt|gt|nbsp|amp);/g, (e) => (given.includes(e) ? e : ENTITIES[e]!));
+  if (Array.isArray(value)) return value.map((v) => plainCharacters(v, given));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plainCharacters(v, given)]));
+  return value;
+}
+
 /**
  * Local open-weight model via Ollama's /api/chat. `format` takes a JSON Schema, so
  * output is constrained like the Anthropic adapter — but we still validate with Zod,
@@ -35,7 +49,7 @@ export class OllamaStructuredLlm implements StructuredLlm {
 
   async generate<S extends z.ZodType>(req: StructuredRequest<S>): Promise<StructuredResponse<z.infer<S>>> {
     const jsonSchema = z.toJSONSchema(req.schema);
-    const data = await this.chat({ format: jsonSchema, messages: [{ role: "system", content: systemPrompt(req.system, jsonSchema) }, ...req.messages] });
+    const data = await this.chat({ format: jsonSchema, messages: [{ role: "system", content: systemPrompt(req.system, req.statedSchema ? z.toJSONSchema(req.statedSchema) : jsonSchema) }, ...req.messages] });
     const usage = {
       inputTokens: data.prompt_eval_count ?? 0,
       outputTokens: data.eval_count ?? 0,
@@ -53,7 +67,7 @@ export class OllamaStructuredLlm implements StructuredLlm {
     } catch {
       throw new AppError("LLM_INVALID_OUTPUT", "Ollama returned invalid JSON.", { details: { usage, rawText: rawText.slice(0, 2000) } });
     }
-    const parsed = req.schema.safeParse(json);
+    const parsed = req.schema.safeParse(plainCharacters(json, req.messages.map((m) => m.content).join("\n")));
     if (!parsed.success) {
       throw new AppError("LLM_INVALID_OUTPUT", `Ollama output failed schema validation: ${parsed.error.message.slice(0, 300)}`, {
         details: { usage, rawText: rawText.slice(0, 2000) },

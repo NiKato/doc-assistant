@@ -5,7 +5,7 @@
  * document that states it. Validation, in code:
  *   - shape: types are enforced while the model writes its output (structured output);
  *   - format: dates must be real YYYY-MM-DD dates, emails valid and present in the document;
- *   - evidence: every quote must appear in the document, and a number must appear in its own quote;
+ *   - evidence: every quote must appear in the document, and a number or a date must appear in its own quote;
  *   - required: a required field the document doesn't state is reported as missing, not retried, so the
  *     model is never pushed into guessing a value.
  * Problems with format or evidence go back to the model for a bounded retry (EXTRACTION_MAX_ATTEMPTS).
@@ -85,6 +85,76 @@ export function fieldsSchema(fields: FieldDef[]) {
 
 const digits = (s: string) => s.replace(/\D/g, "");
 
+/**
+ * Quotes that are right but badly wrapped. Nothing here can make a wrong quote pass:
+ *   - quotation marks around a quote, or the <document> tag the prompt puts around the text, are dropped only if what's inside them is in the document and the whole isn't;
+ *   - a list item without a quote of its own gets another item's, only if that quote is in the document and contains
+ *     the item itself ("between A and B" states both A and B).
+ */
+export function tidyQuotes(fields: FieldDef[], data: CustomRecord, sourceText: string): CustomRecord {
+  const src = canonicalForMatch(sourceText);
+  const inDoc = (q: string) => q.trim() !== "" && src.includes(canonicalForMatch(q));
+  const unwrap = (q: string) => {
+    if (inDoc(q)) return q;
+    const inner = q.replace(/^\s*["']?<document>|<\/document>["']?\s*$/g, "").trim().replace(/^["'“”„‘’«»]+|["'“”„‘’«»]+$/gu, "").trim();
+    return inDoc(inner) ? inner : q;
+  };
+  const out: CustomRecord = { ...data };
+  for (const f of fields) {
+    const fv = data[f.name];
+    if (!fv) continue;
+    if (typeof fv.evidence === "string") {
+      // "# Title" is how Markdown writes a heading, not part of the title.
+      const value = f.type === "string" && typeof fv.value === "string" ? fv.value.replace(/^#{1,6}\s+/, "") : fv.value;
+      out[f.name] = { value, evidence: unwrap(fv.evidence) };
+    } else if (Array.isArray(fv.evidence) && Array.isArray(fv.value)) {
+      const quotes = fv.evidence.map(unwrap);
+      const real = quotes.filter(inDoc);
+      const evidence = (fv.value as string[]).map((item, i) => {
+        const own = quotes[i];
+        if (own !== undefined && inDoc(own)) return own;
+        const shared = item.trim() ? real.find((q) => canonicalForMatch(q).includes(canonicalForMatch(item))) : undefined;
+        return shared ?? own;
+      });
+      // Only when every item has one: otherwise the count check should see what the model really gave.
+      out[f.name] = { ...fv, evidence: quotes.length <= evidence.length && evidence.every((q) => q !== undefined) ? (evidence as string[]) : quotes };
+    }
+  }
+  return out;
+}
+
+const MONTH_LANGUAGES = ["en-US", "en-GB", "de", "de-AT", "fr", "es", "it", "nl", "pt", "pl", "cs", "sl", "hr", "sv", "da", "nb", "fi"];
+const words = (s: string) => s.toLowerCase().normalize("NFC").split(/[^\p{L}]+/u).filter(Boolean);
+
+/** The month's names as they stand in a date, long and short, in the languages above. */
+const monthNames = Array.from({ length: 12 }, (_, m) => {
+  const day = new Date(Date.UTC(2026, m, 15));
+  const names = MONTH_LANGUAGES.flatMap((lang) =>
+    (["long", "short"] as const).flatMap((month) =>
+      new Intl.DateTimeFormat(lang, { day: "numeric", month, timeZone: "UTC" }).formatToParts(day).filter((p) => p.type === "month").flatMap((p) => words(p.value)),
+    ),
+  );
+  return new Set(names);
+});
+
+/**
+ * Does the quote state this YYYY-MM-DD date: its year, month and day? A real quote is not enough. "Payable within
+ * 21 days of the invoice date" is in the document, but a due date given with it was worked out or made up.
+ */
+export function dateInQuote(date: string, quote: string): boolean {
+  if (digits(quote).includes(digits(date))) return true;
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  const numbers = (quote.match(/\d+/g) ?? []).map(Number);
+  // Each number counts once: "3 2026" is not 3 March.
+  const take = (n: number) => {
+    const i = numbers.indexOf(n);
+    if (i >= 0) numbers.splice(i, 1);
+    return i >= 0;
+  };
+  const named = words(quote).some((w) => monthNames[month - 1]!.has(w));
+  return (take(year) || take(year % 100)) && take(day) && (named || take(month));
+}
+
 /** Format and evidence problems per field. Missing values are not problems here: see `fieldReport`. */
 export function checkFields(fields: FieldDef[], data: CustomRecord, sourceText: string): Map<string, string[]> {
   const src = canonicalForMatch(sourceText);
@@ -118,6 +188,8 @@ export function checkFields(fields: FieldDef[], data: CustomRecord, sourceText: 
         else if (f.type === "number" && typeof v === "number") {
           const whole = digits(String(Math.trunc(Math.abs(v))));
           if (whole && !digits(ev).includes(whole)) problems.push(`${v} does not appear in its evidence quote`);
+        } else if (f.type === "date" && typeof v === "string" && ISO_DATE.test(v) && !dateInQuote(v, ev)) {
+          problems.push(`the date ${v} is not stated in its evidence quote`);
         }
       }
     }
@@ -156,11 +228,19 @@ export function buildFieldSpec(name: string, description: string, input: unknown
       `Extract these fields from the document:\n${list}\n` +
       "For each field give the value and an exact quote from the document that states it, copied word for word. " +
       "If the document does not state a field, set both value and evidence to null. Never guess or infer a value, even for required fields.",
+    tidy(data, sourceText) {
+      return tidyQuotes(fields, data as CustomRecord, sourceText);
+    },
     validate(data, sourceText) {
       return [...checkFields(fields, data as CustomRecord, sourceText)].flatMap(([field, ps]) => ps.map((p) => `${field}: ${p}`));
     },
     report(data, sourceText) {
       return fieldReport(fields, data as CustomRecord, sourceText);
+    },
+    failing(data, sourceText) {
+      const bad = checkFields(fields, data as CustomRecord, sourceText);
+      const some = fields.filter((f) => bad.has(f.name));
+      return some.length && some.length < fields.length ? { names: some.map((f) => f.name), schema: fieldsSchema(some) } : null;
     },
   };
 }

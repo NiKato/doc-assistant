@@ -15,7 +15,7 @@ import { EvalJobs, type Spawner } from "../server/evalJobs";
 import { loadConfig } from "../src/config";
 import { extract } from "../src/extraction/extract";
 import { extractionResultsToCsv } from "../src/extraction/export";
-import { buildFieldSpec, checkFields, type CustomRecord } from "../src/extraction/fields";
+import { buildFieldSpec, checkFields, dateInQuote, tidyQuotes, type CustomRecord } from "../src/extraction/fields";
 import { resolveSpec } from "../src/extraction/schemas";
 import { safeSource } from "../src/library/library";
 import { MemoryAuditSink } from "../src/observability/audit";
@@ -225,6 +225,51 @@ describe("configurable extraction fields", () => {
     expect(r.attempts).toBe(2);
     expect(llm.requests[1]!.messages.at(-1)!.content).toContain("total_amount: 9500 does not appear in its evidence quote");
     expect(r.status === "ok" && r.fields!.every((f) => f.status === "ok")).toBe(true);
+  });
+
+  it("settles badly wrapped quotes in code, and never makes a wrong one pass", () => {
+    const spec = buildFieldSpec("c", "", fields);
+    const line = "Between Brightfield Studio and Northwind Bakery Ltd.";
+    const parties = (value: string[], evidence: string[]) => tidyQuotes(spec.fields, { ...good, parties: { value, evidence } }, CONTRACT_TEXT).parties!.evidence;
+    const two = ["Brightfield Studio", "Northwind Bakery Ltd."];
+    expect(parties(two, [`"${line}"`, "null"])).toEqual([line, line]);
+    expect(parties(two, [line])).toEqual([line, line]);
+    // Not named in the quote, a quote that isn't in the document, or more quotes than items: left as given.
+    expect(parties(["Brightfield Studio", "Acme"], [line, "null"])).toEqual([line, "null"]);
+    expect(parties(two, ["Between Brightfield and others"])).toEqual(["Between Brightfield and others"]);
+    expect(parties(["Brightfield Studio"], [line, line])).toEqual([line, line]);
+
+    const title = (evidence: string) => tidyQuotes(spec.fields, { ...good, title: { value: "x", evidence } }, CONTRACT_TEXT).title!.evidence;
+    expect(title("“Website Services Agreement”")).toBe("Website Services Agreement");
+    expect(title("<document>\nWebsite Services Agreement")).toBe("Website Services Agreement");
+    expect(tidyQuotes(spec.fields, { ...good, title: { value: "# Website Services Agreement", evidence: "Website Services Agreement" } }, CONTRACT_TEXT).title!.value).toBe("Website Services Agreement");
+    expect(title('"Another Agreement"')).toBe('"Another Agreement"');
+  });
+
+  it("a date must be stated in its own quote, not worked out from it", () => {
+    for (const q of ["effective 1 March 2026", "March 1st, 2026", "on 01.03.2026", "2026-03-01", "03/01/26", "ab dem 1. März 2026", "le 1 mars 2026", "20260301"])
+      expect(dateInQuote("2026-03-01", q), q).toBe(true);
+    for (const q of ["Payable within 21 days of the invoice date.", "March 2026", "on 1 March", "1 April 2026", "1 2026", "2 March 2026"])
+      expect(dateInQuote("2026-03-01", q), q).toBe(false);
+    expect(dateInQuote("2026-01-01", "from 1/1/2026")).toBe(true);
+
+    const text = "Invoice 7. Payable within 21 days of the invoice date.";
+    const spec = buildFieldSpec("c", "", [{ name: "due_date", type: "date" }]);
+    const made = { due_date: { value: "2026-04-10", evidence: "Payable within 21 days of the invoice date." } };
+    expect(checkFields(spec.fields, made, text).get("due_date")).toEqual(["the date 2026-04-10 is not stated in its evidence quote"]);
+  });
+
+  it("retries only the fields that failed, and keeps the checked ones even if the model sends them again", async () => {
+    const spec = buildFieldSpec("c", "", fields.filter((f) => f.name !== "notice_period"));
+    const { notice_period: _, ...right } = good;
+    const wrong = { ...right, total_amount: { value: 9500, evidence: "The total project price is 5,800 EUR." } };
+    const llm = new FakeLlm([wrong, { total_amount: right.total_amount, title: { value: "Changed", evidence: "Changed" } }]);
+    const r = await extract(spec, CONTRACT_TEXT, llm, newTrace().trace, 3);
+    expect(r).toMatchObject({ status: "ok", attempts: 2, data: right });
+    const retry = llm.requests[1]!;
+    expect(retry.messages.at(-1)!.content).toContain("only total_amount, corrected");
+    expect(Object.keys((retry.schema as unknown as { shape: object }).shape)).toEqual(["total_amount"]);
+    expect(retry.statedSchema).toBe(spec.schema); // the same prompt as before, so a local model doesn't read the document again
   });
 
   it("a required field the document doesn't state is 'incomplete', without a retry that would invite a guess", async () => {

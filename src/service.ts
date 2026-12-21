@@ -520,6 +520,16 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     },
 
     /** An uploaded file: `filename`'s extension picks the parser. */
+    /** The file behind a document that is already in the app, for extraction. */
+    async documentFile(source: string): Promise<{ filename: string; bytes: Buffer }> {
+      const filename = safeSource(source);
+      try {
+        return { filename, bytes: await readFile(join(config.docsDir, filename)) };
+      } catch {
+        throw new AppError("NOT_FOUND", `No document ${filename}.`);
+      }
+    },
+
     async extractBytes(
       kind: ExtractionRequest,
       bytes: Buffer,

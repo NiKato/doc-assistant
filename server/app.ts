@@ -12,7 +12,8 @@
  *   GET  /extract/kinds          record types and their fields (policy, contract, invoice, custom)
  *   POST /extract?kind=contract&filename=contract.pdf   body = the file's bytes → ExtractionResult
  *   POST /extract                JSON: {"kind", "text"} or {"kind", "filename", "base64"}; kind "custom" adds "fields"
- *   POST /extract/batch?format=json|csv   {"kind": "policy", "fields"?: [...], "files": [{"filename": "...", "base64": "..."}]}
+ *   POST /extract/batch?format=json|csv   {"kind": "policy", "fields"?: [...], "files": [...]}; each file is {"filename", "base64"},
+ *                                {"source"} (a document already in the app), {"text"} or {"example"} (see /extract/kinds)
  *
  * Admin key only:
  *   POST   /admin/reindex                      sync the documents folder and swap in the new index
@@ -44,6 +45,7 @@ import { z } from "zod";
 import type { AppConfig } from "../src/config";
 import { AppError } from "../src/errors";
 import { extractionResultsToCsv, type BatchItem } from "../src/extraction/export";
+import { extractionExamples, readExample } from "../src/extraction/examples";
 import { describeKinds, resolveSpec } from "../src/extraction/schemas";
 import { readAuditRecords, type AuditRecord } from "../src/observability/audit";
 import type { ExtractionRequest, KnowledgeService } from "../src/service";
@@ -358,7 +360,7 @@ export function createApiHandler(deps: ApiDeps) {
     if (path === "/extract/kinds") {
       needs("GET");
       requireUser();
-      return send(res, 200, { kinds: describeKinds() });
+      return send(res, 200, { kinds: describeKinds(), examples: extractionExamples() });
     }
 
     if (path === "/extract") {
@@ -401,13 +403,16 @@ export function createApiHandler(deps: ApiDeps) {
       if (body.files.length > server.maxBatchFiles) {
         throw new HttpError(400, "INPUT", `At most ${server.maxBatchFiles} files per batch (got ${body.files.length})`);
       }
-      const files = body.files.map((f, i) => {
-        const { filename, base64 } = (f ?? {}) as { filename?: unknown; base64?: unknown };
-        if (typeof filename !== "string" || typeof base64 !== "string") {
-          throw new HttpError(400, "INPUT", `files[${i}] must be {"filename": "...", "base64": "..."}`);
-        }
-        return { filename, bytes: Buffer.from(base64, "base64") };
-      });
+      const files = await Promise.all(
+        body.files.map(async (f, i) => {
+          const { filename, base64, source, text, example } = (f ?? {}) as Record<string, unknown>;
+          if (typeof filename === "string" && typeof base64 === "string") return { filename, bytes: Buffer.from(base64, "base64") };
+          if (typeof source === "string") return service.documentFile(source);
+          if (typeof text === "string") return { filename: "pasted-text.txt", bytes: Buffer.from(text, "utf8") };
+          if (typeof example === "string") return readExample(example);
+          throw new HttpError(400, "INPUT", `files[${i}] must be {"filename": "...", "base64": "..."}, {"source": "..."}, {"text": "..."} or {"example": "..."}`);
+        }),
+      );
       // One file at a time through the limiter, so a big batch doesn't starve people asking questions.
       const items: BatchItem[] = [];
       for (const f of files) items.push({ file: f.filename, result: await limiter.run(() => service.extractBytes(kind, f.bytes, f.filename, ctx())) });

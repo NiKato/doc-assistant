@@ -4,7 +4,7 @@ A small, framework-free TypeScript service that:
 
 1. **Ingests** Markdown, text, JSON, CSV, PDF and Word (.docx) files into a chunked, embedded index, with a stable id and version per document. Documents can be added, replaced, archived, restored and deleted, and the index follows at once.
 2. **Answers questions** with quotes that are checked word for word in code, and **abstains** or **asks for clarification** when the sources don't support an answer. Hidden instructions in documents are removed before indexing, and document text is treated as data, never as instructions.
-3. **Extracts structured records**: the policy record, `contract` and `invoice` templates, or your own fields. Each value needs an exact quote from the document. Format and evidence problems go back to the model for a bounded retry; whatever is still wrong is marked per field, and required fields the document doesn't state are reported as missing, never guessed.
+3. **Extracts structured records**: the policy record, `contract` and `invoice` templates, or your own fields. Each value needs an exact quote from the document. A number or a date must also be stated in its own quote, so a due date worked out from "within 21 days" doesn't pass. Fields with format or evidence problems, and only those, go back to the model for a bounded retry; whatever is still wrong is marked per field, and required fields the document doesn't state are reported as missing, never guessed.
 4. **Measures itself** with eval sets (edge cases, unanswerable, ambiguous and prompt-injection questions), compared case by case with an accepted baseline, plus an audit log and per-request traces.
 5. **Runs as a product:** an HTTP API and a web page where staff ask and extract, and admins manage documents, read the audit log and run the eval suite.
 
@@ -46,7 +46,7 @@ ADMIN_API_KEYS=ops:<key>         # also: read and review obligations, manage doc
 |---|---|---|
 | Ask a question | everyone | answer with quoted sources, "not in the documents", or a clarifying question; "How this was checked" shows the passages searched, their scores and which check decided |
 | Obligations | everyone; admins can change | who must do what, by when, with the checked quote; admins read documents, then confirm, correct, remove or add lines; CSV download |
-| Extract records | everyone | policy, contract, invoice, or custom fields (`name: type, required — description`); per-field value, quote and check result; JSON and CSV download |
+| Extract records | everyone | from uploaded files, a document already in the app, pasted text or a fictional example; policy, contract, invoice, or custom fields (`name: type, required — description`); per-field value, quote and check result; JSON and CSV download |
 | Documents | everyone; admins can change | id, version, passages, removed hidden instructions; admins upload (same path = new version), archive, restore, delete |
 | Audit log | admin | who asked or extracted what, outcomes, quotes kept and rejected, document changes; filter by date, type, outcome |
 | Quality checks | admin | run a saved test set (fast search check, or full check with the model), see pass rate and cases that passed in the baseline and fail now |

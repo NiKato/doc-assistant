@@ -8,6 +8,7 @@ import { createApiHandler, Limiter } from "../server/app";
 import { loadServerConfig, parseKeys } from "../server/config";
 import { codeChangedSince, isThisApp, saidYes } from "../server/runningCopy";
 import { loadConfig } from "../src/config";
+import { readExample } from "../src/extraction/examples";
 import { extractionResultsToCsv } from "../src/extraction/export";
 import { MemoryTraceSink } from "../src/observability/trace";
 import { createService } from "../src/service";
@@ -269,6 +270,25 @@ describe("/extract", () => {
     );
     expect(lines[1]).toContain("clean-desk.md,ok,,Clean Desk Policy");
     expect(lines[2]).toMatch(/^virus\.exe,error,"INPUT: Unsupported file type/);
+  });
+
+  it("extracts from a document already in the app, pasted text or an example", async () => {
+    llm = new FakeLlm([POLICY_RECORD, POLICY_RECORD]);
+    await start();
+    await writeFile(join(dir, "docs", "clean-desk.md"), POLICY_TEXT);
+    const batch = (files: unknown[]) => postJson("/extract/batch", { kind: "policy", files });
+    const body = await json(await batch([{ source: "clean-desk.md" }, { text: POLICY_TEXT }]));
+    expect(body.items.map((i: { file: string; result: { status: string } }) => [i.file, i.result.status])).toEqual([["clean-desk.md", "ok"], ["pasted-text.txt", "ok"]]);
+
+    // Only documents in the folder: no way out of it, and nothing that isn't there.
+    for (const source of ["../index.json", "/etc/hosts.txt", ".archive/old.md"]) expect((await batch([{ source }])).status, source).toBe(400);
+    expect((await batch([{ source: "gone.md" }])).status).toBe(404);
+    expect((await batch([{ example: "../../.env" }])).status).toBe(404);
+    expect((await batch([{}])).status).toBe(400);
+
+    const { examples } = await json(await call("/extract/kinds", { key: USER }));
+    expect(examples.map((e: { kind: string }) => e.kind)).toEqual(["contract", "invoice"]);
+    for (const e of examples) expect((await readExample(e.id)).bytes.toString()).toContain("fictional");
   });
 
   it("limits batch size", async () => {

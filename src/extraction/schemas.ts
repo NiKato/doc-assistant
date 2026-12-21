@@ -14,10 +14,14 @@ export interface ExtractionSpec<S extends z.ZodType> {
   description: string;
   schema: S;
   instructions: string;
+  /** Settles in code what needs no second model call (quotes in extra quotation marks). Runs before `validate`. */
+  tidy?(data: z.infer<S>, sourceText: string): z.infer<S>;
   /** Returns human-readable problems; empty array = valid. */
   validate(data: z.infer<S>, sourceText: string): string[];
   /** Per-field outcome for the final record (field-based specs). Lets missing required fields be reported, not retried. */
   report?(data: z.infer<S>, sourceText: string): FieldReport[];
+  /** Only the fields with problems, for the retry: the others passed their checks and are kept as they are. */
+  failing?(data: z.infer<S>, sourceText: string): { names: string[]; schema: z.ZodType } | null;
 }
 
 export const PolicyRecord = z.object({

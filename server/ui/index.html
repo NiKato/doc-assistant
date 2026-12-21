@@ -104,9 +104,17 @@
     <section id="extract" role="tabpanel" aria-labelledby="tab-extract" class="panel" hidden>
       <form id="extract-form" class="side">
         <h2>Extract records</h2>
-        <label for="files">Documents</label>
-        <input id="files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
-        <p class="quiet small">PDF, Word, Markdown, text, CSV or JSON. Up to 15 MB at a time.</p>
+        <label for="extract-from">Take the text from</label>
+        <select id="extract-from"></select>
+        <div id="from-files">
+          <label for="files">Documents</label>
+          <input id="files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
+          <p class="quiet small">PDF, Word, Markdown, text, CSV or JSON. Up to 15 MB at a time.</p>
+        </div>
+        <div id="from-text" hidden>
+          <label for="extract-text">Text</label>
+          <textarea id="extract-text" rows="8" maxlength="100000" placeholder="Paste the text of one document"></textarea>
+        </div>
         <label for="kind">Record type</label>
         <select id="kind"></select>
         <p id="kind-help" class="quiet small"></p>
@@ -121,7 +129,11 @@
         </div>
       </form>
       <div class="out">
-        <div id="records" aria-live="polite"><p class="empty quiet">Records appear here: every field, its value, and the check it passed or failed.</p></div>
+        <div id="extract-empty" class="empty">
+          <p class="quiet">Records appear here: every field, its value, and the check it passed or failed.</p>
+          <div id="extract-examples" hidden><p class="small quiet">Nothing to extract from yet? Try a fictional document:</p></div>
+        </div>
+        <div id="records" aria-live="polite"></div>
       </div>
     </section>
 

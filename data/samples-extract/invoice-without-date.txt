@@ -1,0 +1,12 @@
+INVOICE BW-2026-0147
+
+From: Brightwater Cleaning Services Ltd. (fictional)
+To: Halden Robotics GmbH (fictional), Accounts Payable
+
+Office cleaning, Berlin, March 2026          EUR 1,344.54
+VAT 19%                                      EUR   255.46
+
+Total to pay                                 EUR 1,600.00
+
+Payable within 21 days of the invoice date.
+Please quote the invoice number with your payment.

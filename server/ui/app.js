@@ -212,6 +212,7 @@ for (const tab of document.querySelectorAll("[role=tab]")) {
       const selected = t === tab;
       t.setAttribute("aria-selected", String(selected));
       $(t.getAttribute("aria-controls")).hidden = !selected;
+      if (selected && t.id === "tab-extract") loadSources();
       if (selected && t.id === "tab-docs") loadDocuments();
       if (selected && t.id === "tab-duties") loadDuties();
       if (selected && t.id === "tab-audit") loadAudit();
@@ -472,13 +473,67 @@ function renderAnswer(r) {
 async function loadKinds(fallback) {
   try {
     const res = await api("/extract/kinds");
-    kinds = res.ok ? (await res.json()).kinds : fallback.map((k) => ({ kind: k, description: "", fields: null }));
+    const body = await res.json();
+    showExamples(body.examples || []);
+    kinds = res.ok ? body.kinds : fallback.map((k) => ({ kind: k, description: "", fields: null }));
   } catch {
     kinds = fallback.map((k) => ({ kind: k, description: "", fields: null }));
   }
   $("kind").replaceChildren(...kinds.map((k) => el("option", { value: k.kind }, k.kind === "custom" ? "custom (your own fields)" : k.kind)));
   showKindHelp();
 }
+
+let examples = [];
+
+/** The fictional examples: a click chooses the document and its record type, and starts. */
+function showExamples(list) {
+  examples = list;
+  $("extract-examples").hidden = !list.length;
+  for (const b of $("extract-examples").querySelectorAll("button")) b.remove();
+  for (const x of list) {
+    const go = () => {
+      $("extract-from").value = `example:${x.id}`;
+      showSource();
+      $("extract-form").requestSubmit();
+    };
+    $("extract-examples").append(el("button", { type: "button", class: "link sample-doc", onclick: go }, x.title));
+  }
+  fillSources([]);
+}
+
+/** Where the text comes from: files, pasted text, a document that is already in the app, or an example. */
+function fillSources(documents) {
+  const now = $("extract-from").value;
+  const group = (label, options) => (options.length ? el("optgroup", { label }, ...options) : null);
+  fill(
+    $("extract-from"),
+    el("option", { value: "files" }, "Files from this computer"),
+    el("option", { value: "text" }, "Pasted text"),
+    group("Already in the app", documents.map((d) => el("option", { value: `source:${d.source}` }, `${d.title} (${d.source})`))),
+    group("Fictional examples", examples.map((x) => el("option", { value: `example:${x.id}` }, `${x.title} (${x.kind})`))),
+  );
+  if ([...$("extract-from").options].some((o) => o.value === now)) $("extract-from").value = now;
+  showSource();
+}
+
+async function loadSources() {
+  const res = await api("/documents").catch(() => null);
+  fillSources(res && res.ok ? (await res.json()).files || [] : []);
+}
+
+function showSource() {
+  const from = $("extract-from").value;
+  $("from-files").hidden = from !== "files";
+  $("files").required = from === "files";
+  $("from-text").hidden = from !== "text";
+  $("extract-text").required = from === "text";
+  const example = examples.find((x) => from === `example:${x.id}`);
+  if (example) {
+    $("kind").value = example.kind;
+    showKindHelp();
+  }
+}
+$("extract-from").addEventListener("change", showSource);
 
 function showKindHelp() {
   const k = kinds.find((x) => x.kind === $("kind").value);
@@ -515,8 +570,10 @@ function toBase64(file) {
 
 $("extract-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const files = [...$("files").files];
-  if (!files.length) return;
+  const from = $("extract-from").value;
+  const [type, id] = [from.split(":", 1)[0], from.slice(from.indexOf(":") + 1)];
+  const files = from === "files" ? [...$("files").files] : [];
+  if (from === "files" && !files.length) return;
   const total = files.reduce((s, f) => s + f.size, 0);
   if (total > MAX_BATCH_BYTES) {
     $("records").replaceChildren(errorBox(`These files add up to ${(total / 1048576).toFixed(1)} MB; send at most 15 MB at a time.`));
@@ -532,12 +589,16 @@ $("extract-form").addEventListener("submit", async (e) => {
   }
   $("extract-btn").disabled = true;
   $("records").replaceChildren();
-  const done = waiting($("extract-wait"), `Reading ${files.length} document${files.length > 1 ? "s" : ""}`);
+  $("extract-empty").hidden = true;
+  const done = waiting($("extract-wait"), files.length > 1 ? `Reading ${files.length} documents` : "Reading the document");
   try {
     const payload = {
       kind: $("kind").value,
       ...(custom ? { fields: custom.fields } : {}),
-      files: await Promise.all(files.map(async (f) => ({ filename: f.name, base64: await toBase64(f) }))),
+      files:
+        type === "files"
+          ? await Promise.all(files.map(async (f) => ({ filename: f.name, base64: await toBase64(f) })))
+          : [type === "text" ? { text: $("extract-text").value } : { [type]: id }],
     };
     // csv=1: the server also returns the CSV export, so downloading it doesn't run the extraction again.
     const res = await api("/extract/batch?format=json&csv=1", {
@@ -1322,7 +1383,7 @@ function renderRecord({ file, result }) {
   const loose = issues.filter((i) => !Object.keys(result.data || {}).some((name) => issueOf(i, name)));
   const why =
     result.status === "incomplete"
-      ? el("p", { class: "small" }, "Required but not in the document: ", el("code", {}, result.missing.join(", ")))
+      ? el("p", { class: "small" }, "Required but not found: ", el("code", {}, result.missing.join(", ")))
       : loose.length
         ? el("ul", { class: "small problem" }, ...loose.map((i) => el("li", {}, i)))
         : null;
@@ -1348,7 +1409,7 @@ function fieldRows(data, report) {
       "tr",
       {},
       el("th", { scope: "row" }, f.name),
-      el("td", {}, isEmpty(value) ? el("span", { class: "quiet" }, "Not in the document") : [].concat(value).join("; "), ...(isEmpty(value) ? [] : quotes.map((q) => quote(q, passedCheck)))),
+      el("td", {}, isEmpty(value) ? el("span", { class: "quiet" }, "Not found") : [].concat(value).join("; "), ...(isEmpty(value) ? [] : quotes.map((q) => quote(q, passedCheck)))),
       el(
         "td",
         {},
@@ -1372,7 +1433,7 @@ const issueOf = (issue, name) => issue.startsWith(name) && /^\W/.test(issue.slic
 function policyRows(data, allPassed, issues) {
   return Object.entries(data).map(([name, v]) => {
     let value;
-    if (isEmpty(v)) value = el("span", { class: "quiet" }, "Not in the document");
+    if (isEmpty(v)) value = el("span", { class: "quiet" }, "Not found");
     else if (Array.isArray(v) && typeof v[0] === "object") {
       value = el(
         "ul",
