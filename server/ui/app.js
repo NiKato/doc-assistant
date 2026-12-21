@@ -131,6 +131,7 @@ let library = { empty: false, samples: null };
 
 function showState(body) {
   showStatus(body);
+  $("outdated").hidden = !body.outdated;
   library = { empty: Boolean(body.index.missing || body.index.documents === 0), samples: body.samples };
   fill($("ask-start"), library.empty ? noDocuments() : null);
   const samples = !library.empty && library.samples && library.samples.state !== "available";

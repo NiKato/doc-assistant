@@ -29,6 +29,8 @@ npm run setup                    # once: .env, an admin key (on macOS also copie
 npm run serve                    # http://127.0.0.1:8080, sign in with the key
 ```
 
+If the app is already running, `npm run serve` offers to stop that copy and start the current version in its place (macOS and Linux). The page tells admins when the program files are newer than the running app.
+
 Setup uses the local models if Ollama has them (`ollama pull qwen2.5:7b` and `ollama pull bge-m3`), and otherwise says what is missing.
 
 **Your own documents.** The app starts with fictional samples. `npm run setup:own` switches to an empty folder of your own, `data/own/docs`, with its own index and register; git ignores all of `data/own/`. Restart the app, then add files in the Documents tab. With nothing to add yet, press **Load the sample documents** there: they go into `samples/`, come with example questions and a filled obligations register (a recorded reading by the local model, labelled as such, `data/samples-reading.json`), and one click removes them. `npm run setup:samples` switches back; nothing is deleted either way.

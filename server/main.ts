@@ -2,13 +2,14 @@
 import { watch } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { createServer } from "node:http";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { loadConfig } from "../src/config";
 import { AppError } from "../src/errors";
 import { pruneAuditLogs } from "../src/observability/audit";
 import { createService } from "../src/service";
 import { createApiHandler } from "./app";
 import { loadServerConfig } from "./config";
+import { askToReplace, codeChangedSince, findRunningCopy, stopCopy } from "./runningCopy";
 
 /** A wrong or missing setting is for whoever starts the app to fix: say what, without a stack trace. */
 function settings() {
@@ -61,20 +62,37 @@ if (app.audit.retentionDays > 0) {
 }
 log({ level: "info", msg: "audit log", mode: app.audit.mode, dir: app.audit.dir, retentionDays: app.audit.retentionDays || "keep" });
 
-const server = createServer(createApiHandler({ service, app, server: serverConfig, log }));
+// When run from the source files: have they changed since this process read them?
+const startedAt = Date.now() - process.uptime() * 1000;
+const outdated = () => import.meta.filename.endsWith(".ts") && codeChangedSince(startedAt, [import.meta.dirname, join(import.meta.dirname, "../src")]);
+
+const server = createServer(createApiHandler({ service, app, server: serverConfig, log, outdated }));
 // Model answers on CPU can take a minute or more; don't let Node cut long requests off.
 server.requestTimeout = app.llm.ollama.timeoutMs + 30_000;
 server.headersTimeout = 60_000;
 
-server.on("error", (err: NodeJS.ErrnoException) => {
+const listen = () => server.listen(serverConfig.port, serverConfig.host);
+let replaced = false;
+server.on("error", async (err: NodeJS.ErrnoException) => {
   if (err.code !== "EADDRINUSE") throw err;
+  const copy = replaced ? null : await findRunningCopy(serverConfig.port);
+  if (copy && process.stdin.isTTY && process.stdout.isTTY) {
+    if (await askToReplace(copy, serverConfig.port)) {
+      replaced = true;
+      console.log("Stopping it…");
+      if (await stopCopy(copy.pid)) return void listen();
+      console.error("It did not stop. Close its window, then try again.");
+    } else console.log("Left it running.");
+    process.exit(1);
+  }
   console.error(
-    `Port ${serverConfig.port} is already in use, most likely by this app in another terminal window.\n` +
-      "Stop that one first (Ctrl+C in its window), or set API_PORT to another number in .env.",
+    copy
+      ? `The app is already running on port ${serverConfig.port}. Stop it first (Ctrl+C in its window).`
+      : `Port ${serverConfig.port} is used by another program. Stop that program, or set API_PORT to another number in .env.`,
   );
   process.exit(1);
 });
-server.listen(serverConfig.port, serverConfig.host, () => {
+server.on("listening", () => {
   log({
     level: "info",
     msg: "listening",
@@ -87,6 +105,7 @@ server.listen(serverConfig.port, serverConfig.host, () => {
   // For a person at a terminal, after the log lines meant for machines.
   if (process.stdout.isTTY) console.log(`\n  Ready. Open http://${serverConfig.host}:${serverConfig.port} and sign in with your key.\n  Keep this window open; Ctrl+C stops the app.\n`);
 });
+listen();
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {

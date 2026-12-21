@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiHandler, Limiter } from "../server/app";
 import { loadServerConfig, parseKeys } from "../server/config";
+import { codeChangedSince, isThisApp, saidYes } from "../server/runningCopy";
 import { loadConfig } from "../src/config";
 import { extractionResultsToCsv } from "../src/extraction/export";
 import { MemoryTraceSink } from "../src/observability/trace";
@@ -491,6 +492,31 @@ describe("warm-up", () => {
     expect((await call("/warm", { method: "POST", key: USER })).status).toBe(202);
     await vi.waitFor(() => expect(logs).toContainEqual(expect.objectContaining({ msg: "warm-up failed", error: "model is down" })));
     expect(await json(await call("/warm", { method: "POST", key: USER }))).toEqual({ warming: true });
+  });
+});
+
+describe("starting while it already runs", () => {
+  it("only ever recognises this app, started from this folder", () => {
+    const real = "/Users/a/.nvm/versions/node/v24.22.2/bin/node --require /p/node_modules/tsx/dist/preflight.cjs --import file:///p/loader.mjs --env-file-if-exists=.env server/main.ts";
+    expect(isThisApp(real, "/p", "/p")).toBe(true);
+    expect(isThisApp(real, "/other", "/p")).toBe(false);
+    expect(isThisApp(real, "", "")).toBe(false);
+    for (const c of ["/usr/bin/python3 server/main.ts", "node other/index.js", "node server/main.ts.bak", "vim server/main.ts", ""]) expect(isThisApp(c, "/p", "/p"), c).toBe(false);
+  });
+
+  it("replaces on Enter or yes, and on nothing else", () => {
+    for (const a of ["", " ", "y", "Y", "yes"]) expect(saidYes(a), a).toBe(true);
+    for (const a of ["n", "no", "N", "q", "yep?", "stop"]) expect(saidYes(a), a).toBe(false);
+  });
+
+  it("notices program files newer than the process", async () => {
+    const before = Date.now() - 60_000;
+    await writeFile(join(dir, "notes.md"), "not a program file");
+    expect(codeChangedSince(before, [dir])).toBe(false);
+    await mkdir(join(dir, "ui"));
+    await writeFile(join(dir, "ui", "app.js"), "x");
+    expect(codeChangedSince(before, [dir])).toBe(true);
+    expect(codeChangedSince(Date.now() + 60_000, [dir])).toBe(false);
   });
 });
 

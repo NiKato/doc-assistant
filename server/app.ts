@@ -178,6 +178,8 @@ export interface ApiDeps {
   log?: (line: Record<string, unknown>) => void;
   /** Eval runs from the admin page. Defaults to the real runner over server.evalsDir. */
   evals?: EvalJobs;
+  /** True if the program files are newer than this process; admins are told to restart. */
+  outdated?: () => boolean;
 }
 
 export function createApiHandler(deps: ApiDeps) {
@@ -258,6 +260,7 @@ export function createApiHandler(deps: ApiDeps) {
             extractionKinds: describeKinds().map((k) => k.kind),
             dataLocation: dataLocation(app),
             samples: await service.samples(),
+            outdated: user.admin && (deps.outdated?.() ?? false),
           }
         : { status: ok ? "ok" : "degraded" };
       return send(res, ok ? 200 : 503, body);
