@@ -8,6 +8,7 @@
  *   GET  /obligations?format=json|csv   the obligations register: lines read from each document, with their checks
  *   POST /ask                    {"question": "...", "fresh"?: true} → QaResult; with Accept: application/x-ndjson,
  *                                one JSON event per line while there is a wait: queued, passages, then result
+ *   POST /warm                   get a local model ready because a question is coming → {"warming": true|false}, at once
  *   GET  /extract/kinds          record types and their fields (policy, contract, invoice, custom)
  *   POST /extract?kind=contract&filename=contract.pdf   body = the file's bytes → ExtractionResult
  *   POST /extract                JSON: {"kind", "text"} or {"kind", "filename", "base64"}; kind "custom" adds "fields"
@@ -336,6 +337,15 @@ export function createApiHandler(deps: ApiDeps) {
       }
       const result = earlier ?? (await limiter.run(() => service.ask(question, ctx(), { fresh })));
       return send(res, result.status === "error" ? (STATUS_BY_CODE[result.code] ?? 500) : 200, result);
+    }
+
+    if (path === "/warm") {
+      needs("POST");
+      requireUser();
+      // If the model is at work for someone, it is loaded, and their request matters more.
+      const warming = limiter.stats.active === 0 ? service.warmUp() : undefined;
+      warming?.catch((err) => log({ level: "warn", msg: "warm-up failed", error: (err as Error).message }));
+      return send(res, 202, { warming: warming !== undefined });
     }
 
     if (path === "/extract/kinds") {

@@ -64,7 +64,7 @@ npm run ingest && npm run eval
 ```
 
 `src/llm/ollama.ts` implements the same `StructuredLlm` interface as the Claude adapter. It passes the Zod schema to Ollama's `format` as JSON Schema and still checks the result with Zod. Nothing else in the codebase knows which provider is in use. Things to expect:
-- **Speed:** on an Intel Mac it runs on the CPU only, so each request takes about 1 minute. The eval runner drops to 1 request at a time for Ollama.
+- **Speed:** on an Intel Mac it runs on the CPU only, so each request takes about 1 minute. Clicking or typing in the question box gets the model ready in the background, so the first question after a break doesn't also wait for it to load (37 s here). Ollama unloads an idle model after 5 minutes; to keep it longer, at the cost of about 7 GB of memory, set `OLLAMA_KEEP_ALIVE` (e.g. `30m`) for Ollama itself. The eval runner drops to 1 request at a time for Ollama.
 - **Quality:** weaker on abstention, clarification and injection resistance. Run the eval to see by how much.
 - **Context limit:** set `OLLAMA_NUM_CTX` large enough for the system prompt plus the top-k chunks. Ollama silently truncates anything beyond it.
 - **Cost:** reported as `null`, since there's no per-token price.

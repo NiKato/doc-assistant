@@ -26,4 +26,9 @@ export interface StructuredResponse<T> {
 export interface StructuredLlm {
   readonly model: string;
   generate<S extends z.ZodType>(req: StructuredRequest<S>): Promise<StructuredResponse<z.infer<S>>>;
+  /**
+   * Get ready for requests that start like this one: load the model and read the fixed instructions.
+   * Only for models that need it (local ones). Must not change what generate() returns.
+   */
+  prepare?(req: Omit<StructuredRequest<z.ZodType>, "purpose">): Promise<void>;
 }

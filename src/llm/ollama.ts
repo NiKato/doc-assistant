@@ -11,6 +11,10 @@ interface OllamaChatResponse {
   eval_count?: number;
 }
 
+/** Small models follow the format far better when the schema is also stated in the prompt. */
+const systemPrompt = (system: string, jsonSchema: unknown) =>
+  `${system}\n\nRespond with a single JSON object that matches this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
+
 /**
  * Local open-weight model via Ollama's /api/chat. `format` takes a JSON Schema, so
  * output is constrained like the Anthropic adapter — but we still validate with Zod,
@@ -31,43 +35,7 @@ export class OllamaStructuredLlm implements StructuredLlm {
 
   async generate<S extends z.ZodType>(req: StructuredRequest<S>): Promise<StructuredResponse<z.infer<S>>> {
     const jsonSchema = z.toJSONSchema(req.schema);
-    // Small models follow the format far better when the schema is also stated in the prompt.
-    const system = `${req.system}\n\nRespond with a single JSON object that matches this JSON Schema:\n${JSON.stringify(jsonSchema)}`;
-
-    let res: Response;
-    try {
-      res = await fetch(`${this.cfg.ollama.host}/api/chat`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: this.model,
-          stream: false,
-          format: jsonSchema,
-          messages: [{ role: "system", content: system }, ...req.messages],
-          options: { temperature: 0, num_ctx: this.cfg.ollama.numCtx },
-        }),
-        signal: AbortSignal.timeout(this.cfg.ollama.timeoutMs),
-      });
-    } catch (err) {
-      const timedOut = err instanceof Error && err.name === "TimeoutError";
-      throw new AppError(
-        timedOut ? "LLM_API" : "LLM_UNAVAILABLE",
-        timedOut
-          ? `Ollama did not respond within ${this.cfg.ollama.timeoutMs} ms.`
-          : `Cannot reach Ollama at ${this.cfg.ollama.host}. Is the Ollama app running?`,
-        { cause: err },
-      );
-    }
-
-    if (!res.ok) {
-      const body = await res.text();
-      if (res.status === 404) {
-        throw new AppError("LLM_UNAVAILABLE", `Ollama model "${this.model}" is not installed. Run: ollama pull ${this.model}`);
-      }
-      throw new AppError("LLM_API", `Ollama HTTP ${res.status}: ${body.slice(0, 300)}`, { details: { status: res.status } });
-    }
-
-    const data = (await res.json()) as OllamaChatResponse;
+    const data = await this.chat({ format: jsonSchema, messages: [{ role: "system", content: systemPrompt(req.system, jsonSchema) }, ...req.messages] });
     const usage = {
       inputTokens: data.prompt_eval_count ?? 0,
       outputTokens: data.eval_count ?? 0,
@@ -92,5 +60,49 @@ export class OllamaStructuredLlm implements StructuredLlm {
       });
     }
     return { data: parsed.data as z.infer<S>, rawText, usage, model: data.model, servedByFallback: false };
+  }
+
+  /**
+   * One output token for the same system prompt and opening words. Ollama then has the model in memory and
+   * keeps what it has read, so the next request with this beginning only reads its own part.
+   */
+  async prepare(req: Omit<StructuredRequest<z.ZodType>, "purpose">): Promise<void> {
+    await this.chat({ messages: [{ role: "system", content: systemPrompt(req.system, z.toJSONSchema(req.schema)) }, ...req.messages] }, { num_predict: 1 });
+  }
+
+  private async chat(body: { format?: unknown; messages: { role: string; content: string }[] }, options: Record<string, number> = {}): Promise<OllamaChatResponse> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.cfg.ollama.host}/api/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          model: this.model,
+          stream: false,
+          ...body,
+          options: { temperature: 0, num_ctx: this.cfg.ollama.numCtx, ...options },
+        }),
+        signal: AbortSignal.timeout(this.cfg.ollama.timeoutMs),
+      });
+    } catch (err) {
+      const timedOut = err instanceof Error && err.name === "TimeoutError";
+      throw new AppError(
+        timedOut ? "LLM_API" : "LLM_UNAVAILABLE",
+        timedOut
+          ? `Ollama did not respond within ${this.cfg.ollama.timeoutMs} ms.`
+          : `Cannot reach Ollama at ${this.cfg.ollama.host}. Is the Ollama app running?`,
+        { cause: err },
+      );
+    }
+
+    if (!res.ok) {
+      const text = await res.text();
+      if (res.status === 404) {
+        throw new AppError("LLM_UNAVAILABLE", `Ollama model "${this.model}" is not installed. Run: ollama pull ${this.model}`);
+      }
+      throw new AppError("LLM_API", `Ollama HTTP ${res.status}: ${text.slice(0, 300)}`, { details: { status: res.status } });
+    }
+
+    return (await res.json()) as OllamaChatResponse;
   }
 }

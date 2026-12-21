@@ -257,6 +257,16 @@ function reusedNote(reused, question) {
   );
 }
 
+// A question is coming: let a local model load and read its instructions meanwhile. The server decides if it's needed.
+// Typing counts too: after a break the cursor may still be in the box, and that is no new focus.
+let warmedAt = -Infinity;
+for (const sign of ["focus", "input"]) {
+  $("question").addEventListener(sign, () => {
+    if (!key || performance.now() - warmedAt < 60_000) return;
+    warmedAt = performance.now();
+    api("/warm", { method: "POST" }).catch(() => {});
+  });
+}
 $("question").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("ask-form").requestSubmit();
 });

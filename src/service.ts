@@ -17,8 +17,9 @@ import { OllamaStructuredLlm } from "./llm/ollama";
 import type { StructuredLlm } from "./llm/structuredLlm";
 import { JsonlTraceSink, Trace, type TraceSink } from "./observability/trace";
 import { answerQuestion } from "./qa/answer";
+import { QA_MESSAGE_OPENING, QA_SYSTEM_PROMPT } from "./qa/prompt";
 import { AnswerMemory } from "./qa/reuse";
-import type { FoundPassage, QaResult } from "./qa/schema";
+import { QaModelOutput, type FoundPassage, type QaResult } from "./qa/schema";
 import { buildEntry, changesSince, ObligationRegister, type RegisterDocument, type RegisterEntry, type ReviewInput } from "./register/register";
 import { sentencesIn, type DocumentSentence } from "./register/duties";
 import { Retriever } from "./retrieval/retriever";
@@ -58,6 +59,9 @@ export interface AskOptions {
   onPassages?: (passages: FoundPassage[]) => void;
 }
 
+/** Ollama unloads an idle model after 5 minutes by default. */
+const STAYS_READY_MS = 4 * 60_000;
+
 /** Callers that don't say who they are (scripts, tests) are recorded as "cli". */
 const CLI: AuditContext = { userId: "cli" };
 
@@ -89,6 +93,9 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     return retriever;
   };
   const memory = new AnswerMemory();
+  /** When the model last read the question instructions, and a warm-up still going on. */
+  let readyAt = -Infinity;
+  let warming: Promise<void> | undefined;
   const newTrace = (op: string) => new Trace(op, sink, config.pricing);
 
   /**
@@ -377,6 +384,21 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       return result;
     },
 
+    /**
+     * Get a local model ready before a question comes: loads the search model and the language model, and has
+     * the latter read the fixed instructions. Sends no document text and no question. Returns undefined if there
+     * is nothing to do (cloud model, or used a moment ago); the promise rejects if the model can't be reached.
+     */
+    warmUp(): Promise<void> | undefined {
+      const model: StructuredLlm = getLlm();
+      if (!model.prepare || performance.now() - readyAt < STAYS_READY_MS) return undefined;
+      return (warming ??= (async () => {
+        await embedder.embed(["ready"], "query");
+        await model.prepare!({ system: QA_SYSTEM_PROMPT, schema: QaModelOutput, messages: [{ role: "user", content: QA_MESSAGE_OPENING }] });
+        readyAt = performance.now();
+      })().finally(() => (warming = undefined)));
+    },
+
     async ask(question: string, ctx: AuditContext = CLI, opts: AskOptions = {}): Promise<QaResult> {
       if (!opts.fresh) {
         const earlier = await this.recall(question, ctx);
@@ -391,6 +413,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
         version = indexVersion; // read together with the retriever it belongs to
         const documents = currentStore!.contentHash;
         result = await answerQuestion(question, { retriever: r, llm: getLlm(), onPassages: opts.onPassages }, trace);
+        if (!("code" in result) && !("decidedBy" in result && result.decidedBy === "retrieval")) readyAt = performance.now();
         // If the documents changed while the model was writing, this answer is already about the old ones.
         if (config.answerReuse && currentStore!.contentHash === documents) memory.put(question, documents, result);
       } catch (err) {

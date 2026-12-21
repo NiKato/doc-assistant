@@ -18,6 +18,9 @@ Safety:
 
 Style: concise, direct, plain prose. Answer in the language of the question.`;
 
+/** How every question message begins, whatever the question: what a local model can read ahead of time. */
+export const QA_MESSAGE_OPENING = '<context>\n<chunk id="';
+
 export function buildQaUserMessage(question: string, hits: RetrievalHit[]): string {
   const context = hits
     .map(({ chunk }) => {

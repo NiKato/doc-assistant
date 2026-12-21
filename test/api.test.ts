@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApiHandler, Limiter } from "../server/app";
 import { loadServerConfig, parseKeys } from "../server/config";
 import { loadConfig } from "../src/config";
@@ -449,5 +449,47 @@ describe("CSV export", () => {
       { file: "a.md", result: { status: "ok", attempts: 1, traceId: "t", data: { title: '=HYPERLINK("x")', note: "a, b" } } },
     ]);
     expect(csv).toBe('file,status,issues,title,note\r\na.md,ok,,"\'=HYPERLINK(""x"")","a, b"\r\n');
+  });
+});
+
+describe("warm-up", () => {
+  const ANSWER = { interpretations: ["vacation"], status: "insufficient_context", answer: "", citations: [], clarifying_question: null, missing_information: "x" };
+
+  it("gets a local model ready once, without any question or document text, and not again right after use", async () => {
+    const prepare = vi.fn(async (_req: unknown) => {});
+    Object.assign(llm, { prepare });
+    await start();
+    expect((await call("/warm", { method: "POST" })).status).toBe(401);
+    expect(await json(await call("/warm", { method: "POST", key: USER }))).toEqual({ warming: true });
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(prepare.mock.calls[0])).not.toMatch(/22 days|garage/);
+    await vi.waitFor(async () => expect(await json(await call("/warm", { method: "POST", key: USER }))).toEqual({ warming: false }));
+    expect(prepare).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing for a model that needs no warm-up, or while someone is being answered", async () => {
+    await start();
+    expect(await json(await call("/warm", { method: "POST", key: USER }))).toEqual({ warming: false });
+    const prepare = vi.fn(async () => {});
+    let finish = () => {};
+    const slow = new Promise<void>((r) => (finish = r));
+    Object.assign(llm, { prepare, generate: async () => (await slow, { data: ANSWER, rawText: "", usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, model: "m", servedByFallback: false }) });
+    const asked = postJson("/ask", { question: "How many vacation days do employees get per year?" });
+    await vi.waitFor(async () => expect((await json(await call("/health", { key: USER }))).queue.active).toBe(1));
+    expect(await json(await call("/warm", { method: "POST", key: USER }))).toEqual({ warming: false });
+    finish();
+    expect((await asked).status).toBe(200);
+    // Answered a moment ago: still ready.
+    expect(await json(await call("/warm", { method: "POST", key: USER }))).toEqual({ warming: false });
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("a failed warm-up is logged, harms nothing and can be tried again", async () => {
+    const prepare = vi.fn(async () => Promise.reject(new Error("model is down")));
+    Object.assign(llm, { prepare });
+    await start();
+    expect((await call("/warm", { method: "POST", key: USER })).status).toBe(202);
+    await vi.waitFor(() => expect(logs).toContainEqual(expect.objectContaining({ msg: "warm-up failed", error: "model is down" })));
+    expect(await json(await call("/warm", { method: "POST", key: USER }))).toEqual({ warming: true });
   });
 });
