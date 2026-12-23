@@ -366,7 +366,7 @@ function reusedNote(reused, question) {
   return el(
     "div",
     { class: "row after" },
-    el("span", { class: "small quiet" }, `Same question, answered at ${when}. The documents haven’t changed since.`),
+    el("span", { class: "small quiet" }, reused.prepared ? `Prepared for this demo by the same model, from the same document text (${when}). “Ask again” runs it live.` : `Same question, answered at ${when}. The documents haven’t changed since.`),
     el("button", { type: "button", class: "link", onclick: () => ask(question, true) }, "Ask again"),
   );
 }
@@ -970,7 +970,7 @@ async function loadDocuments() {
               el("td", { class: "num", "data-label": "Version" }, `${version(f.version)}, ${new Date(f.indexedAt).toLocaleDateString()}`),
               el("td", { class: "num", "data-label": "Passages" }, String(f.chunks)),
               el("td", { class: "small" }, f.removedPassages.length ? `${plural(f.removedPassages.length, "hidden instruction")} removed` : ""),
-              isAdmin ? el("td", { class: "actions" }, action("Archive", f.source), action("Delete", f.source)) : null,
+              isAdmin ? el("td", { class: "actions" }, replaceAction(f.source), action("Archive", f.source), action("Delete", f.source)) : null,
             ),
           ),
         ),
@@ -1020,8 +1020,87 @@ async function docAction(action, source) {
     if (err.message !== "unauthorized") $("upload-result").replaceChildren(errorBox("Could not reach the server."));
   }
   await refreshState();
-  loadDocuments();
+  await loadDocuments();
+  showResult();
 }
+
+/** On a narrow page the message is above the list the button was in. */
+const showResult = () => $("upload-result").scrollIntoView({ block: "nearest" });
+
+/** Replacing from the document's own row keeps its name and folder, whatever the new file is called. */
+let replacing = null;
+const replaceAction = (source) =>
+  el(
+    "button",
+    {
+      type: "button",
+      class: "link",
+      "aria-label": `Replace ${source}`,
+      onclick: () => {
+        replacing = source;
+        $("replace-file").value = "";
+        $("replace-file").accept = extension(source);
+        $("replace-file").click();
+      },
+    },
+    "Replace",
+  );
+/** Only a document whose obligations were read has an earlier text to compare with. */
+const hasChanges = (source) =>
+  api("/obligations")
+    .then((r) => r.json())
+    .then((b) => b.documents.some((d) => d.source === source && d.state === "changed"))
+    .catch(() => false);
+
+/** Straight to the sentences that changed: a filter left on would hide them. */
+async function showChanges(source) {
+  $("duties-text").value = "";
+  $("duties-doc").value = "";
+  for (const id of ["duties-deadline", "duties-binding", "duties-flagged", "duties-open"]) $(id).checked = false;
+  $("tab-duties").click();
+  await loadDuties();
+  renderDuties();
+  const changes = [...document.querySelectorAll("#duties-list details")].find((x) => x.dataset.keep === `${source} changes`);
+  if (!changes) return;
+  changes.open = true;
+  changes.closest(".sheet").scrollIntoView({ block: "start" });
+  changes.querySelector("summary").focus({ preventScroll: true });
+}
+
+const extension = (name) => name.slice(name.lastIndexOf(".")).toLowerCase();
+
+$("replace-file").addEventListener("change", async () => {
+  const file = $("replace-file").files[0];
+  const source = replacing;
+  if (!file || !source) return;
+  if (extension(file.name) !== extension(source)) {
+    return $("upload-result").replaceChildren(errorBox(`${file.name} is another file type. ${source} can only be replaced by a ${extension(source)} file.`));
+  }
+  $("upload-result").replaceChildren(el("p", { class: "quiet small" }, `Replacing ${source} with ${file.name}…`));
+  showResult();
+  try {
+    const res = await api(`/admin/documents?filename=${encodeURIComponent(source)}`, { method: "POST", body: file });
+    const body = await res.json();
+    const compared = res.ok && body.indexed && (await hasChanges(source));
+    $("upload-result").replaceChildren(
+      !res.ok
+        ? errorBox(describeError(body))
+        : !body.indexed
+          ? errorBox(`${source}: saved, but could not be read (${body.failure}). It is not used for answers.`)
+          : el(
+              "div",
+              {},
+              el("p", { class: "small" }, `${source}: replaced (new version). Answers use it from now on.`),
+              compared ? el("button", { type: "button", class: "link", onclick: () => showChanges(source) }, "See what changed") : null,
+            ),
+    );
+  } catch (err) {
+    if (err.message !== "unauthorized") $("upload-result").replaceChildren(errorBox("Could not reach the server."));
+  }
+  await refreshState();
+  await loadDocuments();
+  showResult();
+});
 
 $("upload-form").addEventListener("submit", async (e) => {
   e.preventDefault();

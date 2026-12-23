@@ -20,6 +20,7 @@ import type { StructuredLlm } from "./llm/structuredLlm";
 import { JsonlTraceSink, Trace, type TraceSink } from "./observability/trace";
 import { answerQuestion } from "./qa/answer";
 import { QA_MESSAGE_OPENING, QA_SYSTEM_PROMPT } from "./qa/prompt";
+import { PreparedAnswers } from "./qa/prepared";
 import { AnswerMemory } from "./qa/reuse";
 import { QaModelOutput, type FoundPassage, type QaResult } from "./qa/schema";
 import { buildEntry, changesSince, ObligationRegister, type RegisterDocument, type RegisterEntry, type ReviewInput } from "./register/register";
@@ -98,6 +99,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     return retriever;
   };
   const memory = new AnswerMemory();
+  const prepared = PreparedAnswers.load(config.preparedAnswersPath, modelId);
   /** When the model last read the question instructions, and a warm-up still going on. */
   let readyAt = -Infinity;
   let warming: Promise<void> | undefined;
@@ -338,6 +340,12 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
 
     samples: (): Promise<SamplesState | null> => samples.state(),
 
+    /** Fingerprint of the searchable text: the same as long as no document's text changes. */
+    async documentsVersion(): Promise<string> {
+      await getRetriever();
+      return currentStore!.contentHash;
+    },
+
     /** How many documents can be searched; 0 also when nothing was indexed yet. */
     async documentCount(): Promise<number> {
       await getRetriever();
@@ -434,11 +442,13 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       if (!config.answerReuse) return undefined;
       const started = performance.now();
       const store = await getRetriever().then(() => currentStore, () => undefined); // ask() reports a missing index
-      const hit = store && memory.get(question, store.contentHash);
-      if (!hit) return undefined;
+      const own = store && memory.get(question, store.contentHash);
+      const ready = own || !store ? undefined : prepared.get(question, store.contentHash);
+      const hit = own ?? ready;
+      if (!store || !hit) return undefined;
       const trace = newTrace("qa");
       const { result: earlier, answeredAt } = hit;
-      const result: QaResult = { ...earlier, traceId: trace.traceId, reused: { answeredAt, traceId: earlier.traceId } };
+      const result: QaResult = { ...earlier, traceId: trace.traceId, reused: { answeredAt, traceId: earlier.traceId, ...(ready ? { prepared: true as const } : {}) } };
       trace.recordRetrieval(earlier.retrieved.map(({ chunkId, score }) => ({ chunkId, score })));
       trace.set("reused", true);
       await trace.finish(earlier.status === "answered" ? "answered" : earlier.status === "needs_clarification" ? "clarification" : "abstained:model");

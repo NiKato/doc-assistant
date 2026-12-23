@@ -67,7 +67,7 @@
           <div id="ask-start"></div>
           <p>Every question ends one of three ways:</p>
           <dl class="ends">
-            <div><dt><span class="tag ok">Answer with sources</span></dt><dd>Each quote is matched word for word against the document. <button type="button" class="link sample" data-question="How often are company laptops replaced?" hidden>Try: How often are company laptops replaced?</button></dd></div>
+            <div><dt><span class="tag ok">Answer with sources</span></dt><dd>Each quote is matched word for word against the document. <button type="button" class="link sample" data-question="How quickly must a security incident be reported?" hidden>Try: How quickly must a security incident be reported?</button></dd></div>
             <div><dt><span class="tag no">Not in the documents</span></dt><dd>It says so instead of guessing. <button type="button" class="link sample" data-question="What is the company’s pension matching percentage?" hidden>Try: What is the company’s pension matching percentage?</button></dd></div>
             <div><dt><span class="tag ask">Which one do you mean?</span></dt><dd>More than one thing matches, so it asks. <button type="button" class="link sample" data-question="Who is the site lead?" hidden>Try: Who is the site lead?</button></dd></div>
           </dl>
@@ -155,6 +155,7 @@
           </div>
           <p class="quiet small">A file with the same name and folder replaces the current one and becomes a new version. Answers use the change as soon as the upload finishes.</p>
         </form>
+        <input id="replace-file" type="file" aria-label="New version of the document" hidden>
         <div id="upload-result" aria-live="polite"></div>
       </div>
       <div class="out" id="doclist" aria-live="polite"></div>

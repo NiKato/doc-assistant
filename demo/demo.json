@@ -1,0 +1,12 @@
+{
+  "questions": [
+    { "question": "How quickly must a security incident be reported?", "expect": "answered", "says": "1 hour" },
+    { "question": "What is the company’s pension matching percentage?", "expect": "insufficient_context" },
+    { "question": "Who is the site lead?", "expect": "needs_clarification" }
+  ],
+  "change": {
+    "file": "demo/security-incident.md",
+    "replaces": "samples/policies/security-incident.md",
+    "questions": [{ "question": "How quickly must a security incident be reported?", "expect": "answered", "says": "30 minutes" }]
+  }
+}

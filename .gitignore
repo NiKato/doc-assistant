@@ -3,6 +3,8 @@ node_modules/
 data/index/
 # Your own documents and their index (npm run setup:own)
 data/own/
+# The demo's workspace, made new at every start (npm run demo)
+data/demo/
 # Only the samples already in git are kept there: files added later may be private (git add -f for a new sample)
 data/docs/
 logs/

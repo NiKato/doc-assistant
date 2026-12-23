@@ -66,6 +66,8 @@ const EnvSchema = z.object({
 
   /** Repeat an earlier checked answer when the same question comes in and the documents are unchanged. */
   ANSWER_REUSE: z.enum(["true", "false"]).default("true"),
+  /** Set by `npm run demo`: answers the model wrote beforehand (src/qa/prepared.ts). */
+  PREPARED_ANSWERS_PATH: optionalString,
 
   EXTRACTION_MAX_ATTEMPTS: intWithDefault(2),
 
@@ -138,6 +140,7 @@ export interface AppConfig {
   sanitizeOnIngest: boolean;
   retrieval: { topK: number; minScore: number | undefined };
   answerReuse: boolean;
+  preparedAnswersPath?: string | undefined;
   extraction: { maxAttempts: number };
   pricing: Pricing | undefined;
   traceLogPath: string;
@@ -234,6 +237,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sanitizeOnIngest: e.INGEST_SANITIZE === "true",
     retrieval: { topK: e.RETRIEVAL_TOP_K, minScore: e.RETRIEVAL_MIN_SCORE },
     answerReuse: e.ANSWER_REUSE === "true",
+    preparedAnswersPath: e.PREPARED_ANSWERS_PATH,
     extraction: { maxAttempts: e.EXTRACTION_MAX_ATTEMPTS },
     pricing,
     traceLogPath: e.TRACE_LOG_PATH,

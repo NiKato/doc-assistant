@@ -16,6 +16,7 @@
     "serve": "tsx --env-file-if-exists=.env server/main.ts",
     "audit": "tsx --env-file-if-exists=.env cli/audit.ts",
     "models": "tsx --env-file-if-exists=.env cli/models.ts",
+    "demo": "tsx --env-file-if-exists=.env cli/demo.ts",
     "report": "tsx --env-file-if-exists=.env cli/report.ts",
     "build": "tsx scripts/build.ts",
     "build:site": "tsx scripts/build-site.ts",

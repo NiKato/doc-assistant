@@ -58,7 +58,7 @@ interface QaBase {
   /** Relevance a passage needs for the question to go to the model (absent if the search didn't run). */
   cutoff?: number;
   /** Set when this is an earlier result for the same question and document text (src/qa/reuse.ts). */
-  reused?: { answeredAt: string; traceId: string };
+  reused?: { answeredAt: string; traceId: string; /** Written beforehand for a demo (src/qa/prepared.ts). */ prepared?: true };
 }
 
 /** A passage the search found, with its text: shown while the answer is still being written. */
