@@ -107,6 +107,9 @@ export async function answerQuestion(question: string, deps: QaDeps, trace: Trac
     return { ...base, status: "answered", answer: out.answer.trim(), citations: valid, citationIssues: issues, unsupportedClaims };
   } catch (err) {
     const e = toAppError(err);
+    // A refused or cut-off reply is billed too.
+    const usage = e.details?.["usage"];
+    if (usage) trace.recordLlm(usage as Parameters<Trace["recordLlm"]>[0]);
     await trace.finish("error", { code: e.code, message: e.message });
     return { ...base, status: "error", code: e.code, message: e.message };
   }

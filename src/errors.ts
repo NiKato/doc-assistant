@@ -12,6 +12,8 @@ export type ErrorCode =
   | "LLM_AUTH"
   | "LLM_RATE_LIMIT"
   | "LLM_BAD_REQUEST"
+  /** The spending limit of this process is reached: nothing was sent. */
+  | "LLM_BUDGET"
   | "LLM_UNAVAILABLE"
   | "LLM_API"
   | "LLM_REFUSAL"

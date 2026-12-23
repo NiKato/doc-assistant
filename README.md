@@ -19,7 +19,8 @@ npm run ask -- "How many vacation days do I get?"
 npm run extract -- policy data/docs/policies/travel-expense.md
 npm test                    # unit tests, no network
 npm run eval -- --retrieval-only   # retrieval + gate metrics, no LLM calls
-npm run eval                       # full eval (calls the LLM; costs money)
+npm run eval                       # full eval (calls the LLM; costs money with a hosted model)
+npm run eval:cloud                 # what the eval would cost with Claude models; sends nothing without --run
 ```
 
 ## Run the web page and API
@@ -178,6 +179,7 @@ What gets measured:
 - **HTTP API:** `npm run serve` (needs `API_KEYS`): `/ask`, `/extract`, `/extract/batch` (JSON or CSV), `/admin/reindex`, `/health`. See `docs/DEPLOYMENT.md` §2.
 - **Audit log:** every question and extraction is recorded (who, answer, kept and rejected quotes, index version) in `logs/audit/`, with `AUDIT_LOG_CONTENT=full|hashed|off` and `AUDIT_RETENTION_DAYS`. Review with `npm run audit`.
 - **Keeping the index current:** `npm run sync` re-processes only new and changed files, drops deleted ones, warns about likely duplicate versions of the same document, and saves a report to `logs/ingest/`. `npm run ingest` still forces a full rebuild.
+- **Measuring a hosted model:** `npm run eval:cloud` shows what the eval would cost with each Claude model in `evals/cloud-models.json` and sends nothing. With `--model <id> --run` it runs the same cases with that model for the answers; search stays as configured, so with Ollama embeddings only the question and the passages found for it leave the machine. It first checks the sign-in (free), stops at about `--limit` dollars (default 3), and keeps its results in `results/cloud/<model>/`, compared case by case with the local baseline. `--set fields` and `--set register` do the same for contracts, invoices and duties; `--only <ids>` tries a few cases first. Not run yet, so there are no hosted-model results here.
 - **Client test sets:** `npm run eval -- --dataset evals/clients/<client>/dataset.jsonl` runs a client's own questions against their documents (`docs/` next to the dataset, or `--docs`). Evals build their own index under `evals/.index/` and refuse to run against `INDEX_PATH`, so they can't overwrite a live index; client results stay in the client's folder. See `evals/clients/README.md`.
 - **Retrieval-only mode:** recall@k, MRR, the gate's false abstentions, and the score gap between answerable and unanswerable questions. This is how you tune `RETRIEVAL_MIN_SCORE`.
   - **Section-level evidence:** 20 cases list the sections their answer needs (e.g. `"Page 2"` or `"Meals"`), not just the file. File-level recall can look perfect while the right *page* ranks 4th. `sectionRecallAtK` checks that every needed section is within top-k.

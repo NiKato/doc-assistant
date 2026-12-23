@@ -32,6 +32,7 @@ const EnvSchema = z.object({
   ANTHROPIC_MAX_TOKENS: intWithDefault(16000),
   ANTHROPIC_TIMEOUT_MS: intWithDefault(120_000),
   ANTHROPIC_MAX_RETRIES: intWithDefault(2),
+  ANTHROPIC_SPEND_LIMIT_USD: optionalNumber,
 
   EMBEDDING_PROVIDER: z.enum(["voyage", "ollama", "local"]).default("voyage"),
   OLLAMA_EMBED_MODEL: optionalString,
@@ -114,6 +115,8 @@ export interface AppConfig {
     maxTokens: number;
     timeoutMs: number;
     maxRetries: number;
+    /** Hosted models only: send nothing more once this process has spent this much (estimated from PRICE_*). */
+    spendLimitUsd?: number | undefined;
     ollama: { host: string; numCtx: number; timeoutMs: number };
   };
   embeddings:
@@ -219,6 +222,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       maxTokens: e.ANTHROPIC_MAX_TOKENS,
       timeoutMs: e.ANTHROPIC_TIMEOUT_MS,
       maxRetries: e.ANTHROPIC_MAX_RETRIES,
+      spendLimitUsd: e.ANTHROPIC_SPEND_LIMIT_USD,
       ollama: { host: e.OLLAMA_HOST.replace(/\/+$/, ""), numCtx: e.OLLAMA_NUM_CTX, timeoutMs: e.OLLAMA_TIMEOUT_MS },
     },
     embeddings,

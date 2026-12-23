@@ -1,0 +1,11 @@
+{
+  "checked": "2026-12-23",
+  "source": "https://platform.claude.com/docs/en/models/overview",
+  "charsPerToken": 2.5,
+  "models": [
+    { "id": "claude-opus-5-6", "input": 4, "output": 20, "fallbacks": true, "note": "Anthropic keeps the requests for 30 days" },
+    { "id": "claude-opus-5-5", "input": 4, "output": 20, "fallbacks": true },
+    { "id": "claude-sonnet-5-6", "input": 2, "output": 10, "fallbacks": true },
+    { "id": "claude-haiku-5-5", "input": 0.1, "output": 0.5, "fallbacks": false }
+  ]
+}

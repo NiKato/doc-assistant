@@ -11,6 +11,8 @@
  *                     next to the dataset if there is one, else DOCS_DIR.
  *   --index <file>    where the eval writes its index. Default evals/.index/<dataset>.json.
  *                     Never the configured INDEX_PATH: evals rebuild the index, which would overwrite a live one.
+ *   --results <dir>   where results, traces and the baseline live, instead of the folder below.
+ *                     `npm run eval:cloud` uses it to keep hosted models apart from the local baseline.
  *
  * Results (and the eval's traces) go to evals/results/ for the built-in dataset, and to
  * <dataset folder>/results/ for any other: client answers stay with the client's folder.
@@ -111,7 +113,7 @@ if (resolve(evalIndexPath) === resolve(baseConfig.indexPath)) {
   );
   process.exit(2);
 }
-const resultsDir = isDefaultDataset ? "evals/results" : join(datasetDir, "results");
+const resultsDir = opt("--results") ?? (isDefaultDataset ? "evals/results" : join(datasetDir, "results"));
 const config = { ...baseConfig, docsDir, indexPath: evalIndexPath, traceLogPath: join(resultsDir, "traces.jsonl"), ingestReportDir: join(resultsDir, "ingest"),
   // Eval questions aren't user activity: keep them out of the audit log.
   audit: { ...baseConfig.audit, mode: "off" as const },
@@ -122,7 +124,7 @@ const config = { ...baseConfig, docsDir, indexPath: evalIndexPath, traceLogPath:
 const concurrency = Number(concurrencyArg ?? (config.llm.provider === "ollama" ? 1 : 4));
 
 /** Errors that will repeat identically on every case: stop instead of burning through the dataset. */
-const FATAL_CODES = new Set(["LLM_AUTH", "LLM_BAD_REQUEST", "LLM_UNAVAILABLE", "CONFIG", "INDEX_MISSING"]);
+const FATAL_CODES = new Set(["LLM_AUTH", "LLM_BAD_REQUEST", "LLM_BUDGET", "LLM_UNAVAILABLE", "CONFIG", "INDEX_MISSING"]);
 let abortReason: string | undefined;
 const sink = new TeeSink(new JsonlTraceSink(config.traceLogPath));
 const service = createService(config, { sink });
@@ -367,6 +369,13 @@ if (retrievalOnly) {
   summary["citationValidity"] = ratio(answered.filter((r) => r.checks["citationsAllValid"] === true).length, answered.length);
   summary["claimSupportRate"] = ratio(answered.filter((r) => r.checks["claimsSupported"] === true).length, answered.length);
   summary["latencyMs"] = { p50: percentile(latencies, 50), p95: percentile(latencies, 95) };
+  const traces = [...sink.byId.values()];
+  summary["tokens"] = {
+    input: traces.reduce((s, t) => s + t.usage.inputTokens, 0),
+    output: traces.reduce((s, t) => s + t.usage.outputTokens, 0),
+  };
+  const fallbacks = traces.filter((t) => t.attributes["servedByFallback"]).length;
+  if (fallbacks) summary["servedByFallback"] = fallbacks;
   summary["totalTokens"] = results.reduce((s, r) => s + r.tokens, 0);
   summary["estCostUsd"] = costs.length ? Math.round(costs.reduce((a, b) => a + b, 0) * 1e4) / 1e4 : null;
   const tags = [...new Set(results.flatMap((r) => r.tags))];

@@ -87,7 +87,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
   const modelId = `${config.llm.provider}:${config.llm.model ?? "unknown"}`;
 
   const getLlm = () =>
-    (llm ??= config.llm.provider === "ollama" ? new OllamaStructuredLlm(config.llm) : new AnthropicStructuredLlm(config.llm));
+    (llm ??= config.llm.provider === "ollama" ? new OllamaStructuredLlm(config.llm) : new AnthropicStructuredLlm(config.llm, config.pricing));
   const getRetriever = async () => {
     if (!retriever) {
       const store = await JsonVectorStore.load(config.indexPath, embedder.id);
