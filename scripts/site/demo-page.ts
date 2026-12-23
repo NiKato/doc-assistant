@@ -1,0 +1,47 @@
+/**
+ * The public recorded demo (site/demo/): the app's own page, script and styles, with recorded responses instead of a server.
+ * Everything here is made from server/ui/ and scripts/site/, so it can't drift from the app. test/demo-site.test.ts checks that.
+ */
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+
+const TITLE = "KatoDoc: recorded demo";
+const ABOUT = "Click through the real app with a made-up company’s documents: checked answers, refusals, who must do what, and what happens when a policy changes.";
+
+/** The recording, as the page loads it. Nothing is added or changed here. */
+export const loadRecording = async () => JSON.parse(await readFile("scripts/site/demo-recorded.json", "utf8"));
+
+const swap = (html: string, from: string, to: string) => {
+  if (html.split(from).length !== 2) throw new Error(`server/ui/index.html has changed: expected exactly one ${from}`);
+  return html.replace(from, () => to);
+};
+
+export async function renderDemo(): Promise<string> {
+  const recording = await loadRecording();
+  const date = new Date(recording.before.answers[0].answeredAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const guide = (await readFile("scripts/site/demo/guide.html", "utf8")).replace("{{model}}", recording.model).replace("{{date}}", date);
+  let html = await readFile("server/ui/index.html", "utf8");
+  html = swap(html, "<title>KatoDoc document assistant</title>", `<title>${TITLE}</title>
+<meta name="description" content="${ABOUT}">
+<meta property="og:title" content="${TITLE}">
+<meta property="og:description" content="${ABOUT}">
+<meta property="og:url" content="https://katodoc.vercel.app/demo/">
+<meta property="og:image" content="https://katodoc.vercel.app/og.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">`);
+  html = swap(html, '<link rel="stylesheet" href="/ui/app.css">', '<link rel="stylesheet" href="/ui/app.css">\n<link rel="stylesheet" href="/demo/recorded.css">');
+  html = swap(html, '<script src="/ui/app.js" defer></script>', '<script src="/demo/recorded.js" defer></script>\n<script src="/ui/app.js" defer></script>');
+  html = swap(html, '<h1 class="name">KatoDoc</h1>', '<h1 class="name"><a href="/">KatoDoc</a></h1>');
+  html = swap(html, "</header>\n", `</header>\n\n${guide}`);
+  html = swap(html, "e.g. How long do I have to return my laptop when I leave?", "e.g. Who is the site lead in Toronto?");
+  // Reading your own files needs the model, so that tab isn't part of a recording.
+  return swap(html, 'id="tab-extract" aria-controls="extract" aria-selected="false"', 'id="tab-extract" aria-controls="extract" aria-selected="false" hidden');
+}
+
+export async function buildDemo(): Promise<void> {
+  await mkdir("site/demo", { recursive: true });
+  await mkdir("site/ui", { recursive: true });
+  await writeFile("site/demo/index.html", await renderDemo());
+  await writeFile("site/demo/recorded.json", JSON.stringify(await loadRecording()));
+  for (const f of ["recorded.js", "recorded.css"]) await cp(`scripts/site/demo/${f}`, `site/demo/${f}`);
+  for (const f of ["app.js", "app.css"]) await cp(`server/ui/${f}`, `site/ui/${f}`);
+  await cp("server/ui/fonts", "site/ui/fonts", { recursive: true });
+}

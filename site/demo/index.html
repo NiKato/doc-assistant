@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KatoDoc: recorded demo</title>
+<meta name="description" content="Click through the real app with a made-up company’s documents: checked answers, refusals, who must do what, and what happens when a policy changes.">
+<meta property="og:title" content="KatoDoc: recorded demo">
+<meta property="og:description" content="Click through the real app with a made-up company’s documents: checked answers, refusals, who must do what, and what happens when a policy changes.">
+<meta property="og:url" content="https://katodoc.vercel.app/demo/">
+<meta property="og:image" content="https://katodoc.vercel.app/og.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+<link rel="icon" href="data:,">
+<link rel="preload" href="/ui/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/ui/app.css">
+<link rel="stylesheet" href="/demo/recorded.css">
+<script src="/demo/recorded.js" defer></script>
+<script src="/ui/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <h1 class="name"><a href="/">KatoDoc</a></h1>
+    <p class="by">Document assistant</p>
+    <p id="status" class="status" role="status">Not connected</p>
+    <button id="signout" class="link" type="button" hidden>Sign out</button>
+    <button id="theme" class="theme" type="button" aria-label="Switch between light and dark mode">
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>
+    </button>
+  </div>
+</header>
+
+<section id="guide" aria-labelledby="guide-title"><div class="wrap">
+  <div class="about">
+    <h2 id="guide-title">Recorded demo</h2>
+    <p>This is the real app with the documents of a made-up company. A local AI model (qwen2.5:7b) wrote the answers on a laptop on 23 December 2026, and this page replays them. Nothing you type is sent anywhere.</p>
+    <p class="small"><a href="/#pilot">Try it on your own documents</a> <a href="/#results">What it gets wrong</a></p>
+  </div>
+  <ol>
+    <li><button type="button" class="link" id="step-ask">Ask how fast to report a security incident</button></li>
+    <li><button type="button" class="link" id="step-duties">See who must do what, and by when</button></li>
+    <li><button type="button" class="link" id="step-change">Replace the security policy with a stricter one</button></li>
+    <li><button type="button" class="link" id="step-again">Ask the same question again</button></li>
+  </ol>
+  <p id="guide-state" class="small" role="status"></p>
+</div></section>
+<noscript><p class="wrap">This demo needs JavaScript. The <a href="/#try">case study</a> shows recorded answers without it.</p></noscript>
+<div id="next" hidden>
+  <div class="wrap row"><span id="next-text" class="small"></span><button type="button" class="link" id="next-go"></button><a href="/#pilot" id="next-end" hidden>Try it on your own documents</a></div>
+</div>
+
+<main id="main" class="wrap">
+  <section id="signin" class="signin" hidden>
+    <h2>Sign in</h2>
+    <p class="quiet">Paste the access key you were given. It stays in this browser tab only, unless you tick the box.</p>
+    <form id="signin-form">
+      <label for="key">Access key</label>
+      <input id="key" type="password" autocomplete="off" required minlength="24">
+      <label class="check"><input id="remember" type="checkbox"> Remember on this device</label>
+      <button class="button" type="submit">Sign in</button>
+      <p id="signin-error" class="problem" role="alert"></p>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <div class="bench">
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button role="tab" id="tab-ask" aria-controls="ask" aria-selected="true">Ask a question</button>
+        <button role="tab" id="tab-duties" aria-controls="duties" aria-selected="false">Obligations</button>
+        <button role="tab" id="tab-extract" aria-controls="extract" aria-selected="false" hidden>Extract records</button>
+        <button role="tab" id="tab-docs" aria-controls="docs" aria-selected="false">Documents</button>
+        <button role="tab" id="tab-audit" aria-controls="audit" aria-selected="false" class="admin-only" hidden>Audit log</button>
+        <button role="tab" id="tab-evals" aria-controls="evals" aria-selected="false" class="admin-only" hidden>Quality checks</button>
+      </nav>
+      <p id="where" class="where" hidden></p>
+      <p id="outdated" class="where" hidden><strong>A newer version of this app is on this computer.</strong> To use it, run npm run serve in a terminal, press Enter to replace this one, then reload the page.</p>
+    </div>
+
+    <!-- Every tab has the same two parts: what you do on the left, what comes back on the right. -->
+    <section id="ask" role="tabpanel" aria-labelledby="tab-ask" class="panel">
+      <form id="ask-form" class="side">
+        <h2><label for="question">Your question</label></h2>
+        <textarea id="question" rows="4" maxlength="2000" required placeholder="e.g. Who is the site lead in Toronto?"></textarea>
+        <div class="row">
+          <button type="submit" id="ask-btn" class="button">Ask</button>
+          <span id="ask-wait" class="wait" aria-live="polite"></span>
+        </div>
+        <p class="quiet small">Answers come only from your organization’s documents. Each one shows the exact sentence it’s based on, so you can check it.</p>
+      </form>
+      <div class="out">
+        <div id="ask-empty" class="empty">
+          <div id="ask-start"></div>
+          <p>Every question ends one of three ways:</p>
+          <dl class="ends">
+            <div><dt><span class="tag ok">Answer with sources</span></dt><dd>Each quote is matched word for word against the document. <button type="button" class="link sample" data-question="How quickly must a security incident be reported?" hidden>Try: How quickly must a security incident be reported?</button></dd></div>
+            <div><dt><span class="tag no">Not in the documents</span></dt><dd>It says so instead of guessing. <button type="button" class="link sample" data-question="What is the company’s pension matching percentage?" hidden>Try: What is the company’s pension matching percentage?</button></dd></div>
+            <div><dt><span class="tag ask">Which one do you mean?</span></dt><dd>More than one thing matches, so it asks. <button type="button" class="link sample" data-question="Who is the site lead?" hidden>Try: Who is the site lead?</button></dd></div>
+          </dl>
+        </div>
+        <div id="found"></div>
+        <div id="answer" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section id="duties" role="tabpanel" aria-labelledby="tab-duties" class="panel" hidden>
+      <div class="side">
+        <h2>Obligations</h2>
+        <p>Who must do what, by when, according to which document. Every line has a quote that matches its document word for word.</p>
+        <div id="duties-filters" hidden>
+          <label for="duties-text">Find</label>
+          <input id="duties-text" type="text" maxlength="200" placeholder="e.g. managers, laptop, 30 days">
+          <label for="duties-doc">Document</label>
+          <select id="duties-doc"></select>
+          <label class="check"><input id="duties-deadline" type="checkbox"> Only with a deadline</label>
+          <label class="check"><input id="duties-binding" type="checkbox"> Hide permissions and benefits</label>
+          <label class="check"><input id="duties-flagged" type="checkbox"> Only with a warning</label>
+          <label class="check"><input id="duties-open" type="checkbox"> Only not checked by a person</label>
+          <button id="duties-csv" type="button" class="link">Download all as CSV</button>
+        </div>
+        <div id="duties-admin" class="admin-only" hidden></div>
+        <p class="quiet small">The AI can miss an obligation. Under each document you see the sentences that sound like a duty but have no line, and the sections nothing was taken from.</p>
+      </div>
+      <div class="out">
+        <div id="duties-run" aria-live="polite"></div>
+        <div id="duties-list"></div>
+      </div>
+    </section>
+
+    <section id="extract" role="tabpanel" aria-labelledby="tab-extract" class="panel" hidden>
+      <form id="extract-form" class="side">
+        <h2>Extract records</h2>
+        <label for="extract-from">Take the text from</label>
+        <select id="extract-from"></select>
+        <div id="from-files">
+          <label for="files">Documents</label>
+          <input id="files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
+          <p class="quiet small">PDF, Word, Markdown, text, CSV or JSON. Up to 15 MB each. Several files are read one after the other.</p>
+        </div>
+        <div id="from-text" hidden>
+          <label for="extract-text">Text</label>
+          <textarea id="extract-text" rows="8" maxlength="100000" placeholder="Paste the text of one document"></textarea>
+        </div>
+        <label for="kind">Record type</label>
+        <select id="kind"></select>
+        <p id="kind-help" class="quiet small"></p>
+        <div id="custom-box" hidden>
+          <label for="custom-fields">Your fields, one per line</label>
+          <textarea id="custom-fields" class="mono" rows="5" placeholder="client_name: string, required — the customer&#39;s company name&#10;start_date: date&#10;monthly_fee: number&#10;services: list"></textarea>
+          <p class="quiet small">Write <code>name: type</code>, then optionally <code>, required</code> and <code>— description</code>. Types: string, number, date, email, boolean, list.</p>
+        </div>
+        <div class="row">
+          <button type="submit" id="extract-btn" class="button">Extract</button>
+          <button type="button" id="extract-stop" class="link" hidden>Stop after this one</button>
+          <span id="extract-wait" class="wait" aria-live="polite"></span>
+        </div>
+      </form>
+      <div class="out">
+        <div id="extract-empty" class="empty">
+          <p class="quiet">Records appear here: every field, its value, and the check it passed or failed.</p>
+          <div id="extract-examples" hidden><p class="small quiet">Nothing to extract from yet? Try a fictional document:</p></div>
+        </div>
+        <div id="records" aria-live="polite"></div>
+        <div id="saved" hidden></div>
+      </div>
+    </section>
+
+    <section id="docs" role="tabpanel" aria-labelledby="tab-docs" class="panel" hidden>
+      <div class="side">
+        <h2>Documents</h2>
+        <p>Answers come only from these documents. If something is missing here, the assistant will say it isn’t in the documents.</p>
+        <form id="upload-form" class="admin-only" hidden>
+          <h3>Add or replace</h3>
+          <label for="upload-files">Files</label>
+          <input id="upload-files" type="file" multiple required accept=".pdf,.docx,.md,.txt,.csv,.json">
+          <label for="upload-folder">Folder (optional)</label>
+          <input id="upload-folder" type="text" maxlength="200" placeholder="e.g. policies">
+          <div class="row">
+            <button type="submit" id="upload-btn" class="button">Upload</button>
+            <span id="upload-wait" class="wait" aria-live="polite"></span>
+          </div>
+          <p class="quiet small">A file with the same name and folder replaces the current one and becomes a new version. Answers use the change as soon as the upload finishes.</p>
+        </form>
+        <input id="replace-file" type="file" aria-label="New version of the document" hidden>
+        <div id="upload-result" aria-live="polite"></div>
+      </div>
+      <div class="out" id="doclist" aria-live="polite"></div>
+    </section>
+
+    <section id="audit" role="tabpanel" aria-labelledby="tab-audit" class="panel" hidden>
+      <form id="audit-form" class="side">
+        <h2>Audit log</h2>
+        <p>Who asked what, what came back, and from which sources.</p>
+        <div class="pair">
+          <div><label for="audit-since">From</label><input id="audit-since" type="date" required></div>
+          <div><label for="audit-until">To</label><input id="audit-until" type="date" required></div>
+        </div>
+        <label for="audit-type">Type</label>
+        <select id="audit-type"><option value="">All</option><option value="qa">Questions</option><option value="extract">Extractions</option><option value="record">Record corrections</option><option value="document">Document changes</option><option value="register">Register decisions</option></select>
+        <label for="audit-status">Outcome</label>
+        <select id="audit-status"><option value="">All</option><option value="answered">Answered</option><option value="insufficient_context">Not in the documents</option><option value="needs_clarification">Asked which one</option><option value="error">Error</option><option value="ok">Extraction passed checks</option><option value="incomplete">Extraction incomplete</option><option value="invalid">Extraction needs review</option></select>
+        <div class="row"><button type="submit" class="button">Show</button></div>
+      </form>
+      <div class="out" id="auditlist" aria-live="polite"></div>
+    </section>
+
+    <section id="evals" role="tabpanel" aria-labelledby="tab-evals" class="panel" hidden>
+      <div class="side">
+        <h2>Quality checks</h2>
+        <p>Runs a saved test set: questions with known answers, questions the documents can’t answer, and ambiguous ones. Every run is compared case by case with the accepted baseline.</p>
+        <p class="quiet small">The search check takes seconds. The full check asks the model every question (on a laptop CPU, 30–90 s each) and slows answers for everyone while it runs.</p>
+      </div>
+      <div class="out">
+        <div id="evalrun" aria-live="polite"></div>
+        <div id="evallist" aria-live="polite"></div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
