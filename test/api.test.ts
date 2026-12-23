@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import { codeChangedSince, isThisApp, saidYes } from "../server/runningCopy";
 import { loadConfig } from "../src/config";
 import { readExample } from "../src/extraction/examples";
 import { extractionResultsToCsv } from "../src/extraction/export";
+import { RecordStore } from "../src/extraction/records";
 import { MemoryTraceSink } from "../src/observability/trace";
 import { createService } from "../src/service";
 import { FakeLlm } from "./helpers";
@@ -306,6 +307,134 @@ describe("/extract", () => {
     await start({ API_MAX_BATCH_FILES: "1" });
     const f = { filename: "a.md", base64: "eA==" };
     expect((await postJson("/extract/batch", { kind: "policy", files: [f, f] })).status).toBe(400);
+  });
+});
+
+describe("saved records", () => {
+  const FIELDS = [{ name: "issuer", type: "string", required: true }, { name: "total", type: "number", required: true }];
+  const TEXT = "Invoice from Halden Robotics GmbH. Total 50 EUR.";
+  const RECORD = { issuer: { value: "Halden Robotics GmbH", evidence: "Invoice from Halden Robotics GmbH." }, total: { value: null, evidence: null } };
+  const read = async (key = USER, extra: object = {}) =>
+    (await json(await postJson("/extract/batch", { kind: "custom", fields: FIELDS, files: [{ text: TEXT }], save: true, ...extra }, key))).items[0];
+  const list = async (key = USER) => (await json(await call("/records", { key }))).records;
+  const files = () => readdir(join(dir, "records")).catch(() => []);
+  const twice = () => [RECORD, RECORD]; // the first attempt lacks a required field, so it is asked again
+
+  it("keeps a record with its corrections across a restart, and undoes them", async () => {
+    llm = new FakeLlm(twice());
+    await start();
+    const item = await read();
+    expect(item).toMatchObject({ file: "pasted-text.txt", kind: "custom", result: { status: "incomplete" } });
+    const changes = `/records/${item.id}/changes`;
+    expect((await postJson(changes, { field: "total", value: "fifty" })).status).toBe(400);
+    expect((await postJson(changes, { field: "nope", value: 1 })).status).toBe(400);
+    expect((await postJson(changes, { field: "total" })).status).toBe(400);
+    // Two at once: neither may lose the other.
+    const both = await Promise.all([postJson(changes, { field: "total", value: 50 }), postJson(changes, { field: "issuer", confirm: true })]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect((await stat(join(dir, "records", `${item.id}.json`))).mode & 0o777).toBe(0o600);
+
+    await new Promise((r) => server.close(r));
+    await start();
+    expect(await list()).toEqual([expect.objectContaining({ id: item.id, status: "ok", compare: 0, person: 2, changedAt: expect.any(String) })]);
+    const opened = await json(await call(`/records/${item.id}`, { key: USER }));
+    expect(opened.result.data.total).toEqual({ value: 50, evidence: null });
+    expect(opened).not.toHaveProperty("original");
+    expect(await (await call("/records?format=csv&kind=custom", { key: USER })).text()).toContain("corrected by a person: total");
+    expect((await (await call("/records?format=csv&kind=policy", { key: USER })).text()).trim()).toBe("");
+
+    const undone = await json(await call(`${changes}?field=total`, { method: "DELETE", key: USER }));
+    expect(undone.result).toMatchObject({ status: "incomplete", data: { total: { value: null } } });
+    expect((await call(`${changes}?field=total`, { method: "DELETE", key: USER })).status).toBe(404);
+    expect((await call(changes, { method: "DELETE", key: USER })).status).toBe(400);
+
+    const audit = await json(await call("/admin/audit?type=record", { key: ADMIN }));
+    expect(audit.records.map((r: Record<string, unknown>) => [r["action"], r["field"], r["from"], r["to"], r["userId"]]).sort()).toEqual([
+      ["confirm", "issuer", "Halden Robotics GmbH", "Halden Robotics GmbH", "anna"],
+      ["correct", "total", null, "50", "anna"],
+      ["undo", "total", "50", null, "anna"],
+    ]);
+    expect(audit.records[0]).toMatchObject({ recordId: item.id, extractionTraceId: item.result.traceId });
+  });
+
+  it("shows a record to nobody else, not even an admin", async () => {
+    llm = new FakeLlm(twice());
+    await start();
+    const { id } = await read();
+    expect(await list(ADMIN)).toEqual([]);
+    expect(await (await call("/records?format=csv", { key: ADMIN })).text()).not.toContain("Halden");
+    expect((await call(`/records/${id}`, { key: ADMIN })).status).toBe(404);
+    expect((await call(`/records/${id}`, { method: "DELETE", key: ADMIN })).status).toBe(404);
+    expect((await postJson(`/records/${id}/changes`, { field: "total", value: 1 }, ADMIN)).status).toBe(404);
+    for (const [path, method] of [["/records", "GET"], [`/records/${id}`, "GET"], [`/records/${id}`, "DELETE"], [`/records/${id}/changes`, "POST"]] as const) {
+      expect((await call(path, { method })).status, path).toBe(401);
+    }
+    expect((await call("/records/..%2F..%2Findex", { key: USER })).status).toBe(404);
+    expect(await list()).toHaveLength(1);
+  });
+
+  it("saves only when asked to, never a failed file, and deletes for good", async () => {
+    llm = new FakeLlm([...twice(), ...twice()]);
+    await start();
+    expect(await read(USER, { save: undefined })).not.toHaveProperty("id");
+    expect(await read(USER, { files: [{ filename: "a.exe", base64: "eA==" }] })).not.toHaveProperty("id");
+    expect((await postJson("/extract/batch", { kind: "policy", files: [{ text: "x" }], save: "yes" })).status).toBe(400);
+    expect(await files()).toEqual([]);
+    const { id } = await read();
+    expect(await files()).toEqual([`${id}.json`]);
+    expect((await call(`/records/${id}`, { method: "DELETE", key: USER })).status).toBe(200);
+    expect(await files()).toEqual([]);
+    expect((await call(`/records/${id}`, { method: "DELETE", key: USER })).status).toBe(404);
+  });
+
+  it("hands over a record that can't be saved, and says so", async () => {
+    llm = new FakeLlm(twice());
+    await start();
+    await writeFile(join(dir, "records"), "a file where the folder should be");
+    expect(await read()).toMatchObject({ notSaved: true, result: { status: "incomplete" } });
+    expect(logs.find((l) => l["msg"] === "record not saved")).toBeTruthy();
+  });
+
+  it("skips a damaged file without losing or touching it", async () => {
+    llm = new FakeLlm(twice());
+    await start();
+    const { id } = await read();
+    const damaged = "00000000-0000-0000-0000-000000000000.json";
+    await writeFile(join(dir, "records", damaged), '{"id": "0000');
+    await new Promise((r) => server.close(r));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await start();
+    expect((await list()).map((r: { id: string }) => r.id)).toEqual([id]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining(damaged));
+    error.mockRestore();
+    expect(await readFile(join(dir, "records", damaged), "utf8")).toBe('{"id": "0000');
+  });
+
+  it("goes with its document when that is deleted for good, but not when it is archived", async () => {
+    llm = new FakeLlm([...twice(), ...twice()]);
+    await start();
+    const post = (path: string, body: unknown) => postJson(path, body, ADMIN);
+    await read(USER, { files: [{ source: "./parking.md" }] });
+    const pasted = await read();
+    expect(await list()).toHaveLength(2);
+    expect((await post("/admin/documents/archive", { source: "parking.md" })).status).toBe(200);
+    expect(await list()).toHaveLength(2);
+    expect((await call("/admin/documents?source=parking.md", { method: "DELETE", key: ADMIN })).status).toBe(200);
+    expect((await list()).map((r: { id: string }) => r.id)).toEqual([pasted.id]);
+    const audit = await json(await call("/admin/audit?type=record", { key: ADMIN }));
+    expect(audit.records).toEqual([expect.objectContaining({ action: "delete", file: "parking.md", field: null, reason: "document deleted" })]);
+  });
+
+  it("deletes records past the retention time, and only those", async () => {
+    const store = new RecordStore(join(dir, "records"));
+    const result = { status: "ok" as const, data: {}, attempts: 1, traceId: "t" };
+    await store.save({ owner: "anna", file: "a.txt", kind: "invoice", model: "m", result });
+    const now = Date.now();
+    expect(await store.prune(0, now + 1e12)).toEqual([]);
+    expect(await store.prune(30, now + 29 * 86_400_000)).toEqual([]);
+    expect(await store.prune(30, now + 31 * 86_400_000)).toHaveLength(1);
+    expect(await store.list("anna")).toEqual([]);
+    expect(await files()).toEqual([]);
   });
 });
 

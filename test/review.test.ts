@@ -54,6 +54,8 @@ describe("a person's changes to a record", () => {
     expect(r.data.due).toEqual({ value: "2026-04-23", evidence: null });
     expect(r.field("due").person).toBe("confirmed");
     expect(review({ field: "issuer", confirm: true }).data.issuer!.evidence).toBe("From: Halden Robotics GmbH.");
+    // Typing in the model's own value is the same as confirming it.
+    expect(review({ field: "due", value: "2026-04-23" })).toEqual(expect.objectContaining({ result: r.result }));
   });
 
   it("reports what is still open, and leaves an untouched record as it was", () => {

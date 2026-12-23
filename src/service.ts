@@ -8,6 +8,8 @@ import { VoyageEmbedder } from "./embeddings/voyage";
 import { extract, type ExtractionResult } from "./extraction/extract";
 import { AppError, toAppError } from "./errors";
 import { type ExtractionKind, resolveSpec } from "./extraction/schemas";
+import { RecordStore, recordSummary, recordView, type RecordSummary, type RecordView } from "./extraction/records";
+import type { FieldChange } from "./extraction/review";
 import { type IngestReport, ingestDirectory } from "./ingest/ingest";
 import { parseDocumentBytes } from "./ingest/loaders";
 import { type AuditContext, AuditLog, type AuditSink, DailyJsonlAuditSink } from "./observability/audit";
@@ -113,6 +115,12 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     return { chunks: store.size, createdAt: store.createdAt };
   };
 
+  const records = new RecordStore(config.records.dir);
+  /** A document deleted for good takes the text read from it along: its register lines, and the records people saved. */
+  const forget = async (source: string, ctx: AuditContext) => {
+    await register.remove(source);
+    for (const r of await records.removeSource(source)) await audit.record(ctx, "delete", r, undefined, "document deleted");
+  };
   const register = new ObligationRegister(config.registerPath);
   /** A document's text as the register sees it: planted instructions removed, as in the search index. */
   const readForRegister = async (source: string) => {
@@ -323,8 +331,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     deleteDocument(source: string, ctx: AuditContext = CLI) {
       return changeDocuments("delete", source, ctx, async () => {
         const done = await library.remove(source);
-        // Deleted for good: the lines read from it hold its text, so they go too.
-        if (!(await library.listArchived()).some((a) => a.source === done.source)) await register.remove(done.source);
+        if (!(await library.listArchived()).some((a) => a.source === done.source)) await forget(done.source, ctx);
         return done;
       });
     },
@@ -362,7 +369,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       const files = (await samples.loaded()).map((source) => ({ source }));
       return changeSamples("delete", files, ctx, async (source) => {
         await library.remove(source);
-        await register.remove(source);
+        await forget(source, ctx);
       });
     },
 
@@ -506,6 +513,49 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       }
       await audit.extraction(ctx, result, { kind: kindLabel(kind), model: modelId, latencyMs: Math.round(performance.now() - started), text });
       return result;
+    },
+
+    /** Keep an extracted record for the person who read it. */
+    async saveRecord(input: { kind: ExtractionRequest; file: string; source?: string; result: ExtractionResult<unknown> }, ctx: AuditContext = CLI): Promise<RecordView> {
+      return recordView(await records.save({ ...input, kind: kindLabel(input.kind), owner: ctx.userId, model: modelId }));
+    },
+
+    /** The saved records of this person, newest first; only theirs. */
+    async savedRecords(ctx: AuditContext = CLI): Promise<RecordSummary[]> {
+      return (await records.list(ctx.userId)).map(recordSummary);
+    },
+
+    /** The same with their values, for an export. */
+    async savedRecordItems(ctx: AuditContext = CLI, kind?: string): Promise<RecordView[]> {
+      return (await records.list(ctx.userId)).filter((r) => !kind || r.kind === kind).map(recordView);
+    },
+
+    async savedRecord(id: string, ctx: AuditContext = CLI): Promise<RecordView> {
+      return recordView(await records.get(ctx.userId, id));
+    },
+
+    /** Confirm or correct one value of a saved record. */
+    async changeRecord(id: string, change: FieldChange, ctx: AuditContext = CLI): Promise<RecordView> {
+      const { record, ...value } = await records.change(ctx.userId, id, change.field, change);
+      const fields = record.result.status === "error" ? [] : (record.result.fields ?? []);
+      await audit.record(ctx, fields.find((f) => f.name === change.field)?.person === "confirmed" ? "confirm" : "correct", record, value);
+      return recordView(record);
+    },
+
+    /** Take a change back: the value is as the model left it. */
+    async undoRecordChange(id: string, field: string, ctx: AuditContext = CLI): Promise<RecordView> {
+      const { record, ...value } = await records.change(ctx.userId, id, field, undefined);
+      await audit.record(ctx, "undo", record, value);
+      return recordView(record);
+    },
+
+    async deleteRecord(id: string, ctx: AuditContext = CLI): Promise<void> {
+      await audit.record(ctx, "delete", await records.remove(ctx.userId, id));
+    },
+
+    /** Delete saved records past RECORDS_RETENTION_DAYS. Returns how many. */
+    async pruneRecords(): Promise<number> {
+      return (await records.prune(config.records.retentionDays)).length;
     },
 
     /** Any supported format: the file goes through the same loaders as ingestion (PDF pages, Word headings…). */

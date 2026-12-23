@@ -71,7 +71,7 @@ function samplesOffer() {
 }
 
 async function changeSamples(method, button, wait) {
-  if (method === "DELETE" && !confirm("Remove the sample documents, and the obligations read from them? Your own documents stay.")) return;
+  if (method === "DELETE" && !confirm("Remove the sample documents, and the obligations and saved records read from them? Your own documents stay.")) return;
   button.disabled = true;
   const done = waiting(wait, method === "POST" ? "Loading and reading them" : "Removing");
   try {
@@ -172,6 +172,11 @@ function signOut(message = "") {
   key = null;
   sessionStorage.removeItem(KEY_STORE);
   localStorage.removeItem(KEY_STORE);
+  // The next person at this computer may have another key, and these records aren't theirs.
+  closeRecords();
+  $("saved").replaceChildren();
+  $("extract-btn").disabled = false;
+  $("extract-stop").hidden = true;
   $("app").hidden = true;
   $("signout").hidden = true;
   $("signin").hidden = false;
@@ -212,7 +217,10 @@ for (const tab of document.querySelectorAll("[role=tab]")) {
       const selected = t === tab;
       t.setAttribute("aria-selected", String(selected));
       $(t.getAttribute("aria-controls")).hidden = !selected;
-      if (selected && t.id === "tab-extract") loadSources();
+      if (selected && t.id === "tab-extract") {
+        loadSources();
+        if (!records.running) loadSaved();
+      }
       if (selected && t.id === "tab-docs") loadDocuments();
       if (selected && t.id === "tab-duties") loadDuties();
       if (selected && t.id === "tab-audit") loadAudit();
@@ -587,7 +595,7 @@ $("extract-form").addEventListener("submit", async (e) => {
       return;
     }
   }
-  if (!records.saved && !confirm("Your changes to the records on this page haven’t been downloaded. Extract again and lose them?")) return;
+  if (!mayLeave()) return;
   const documents = type === "files" ? files : [type === "text" ? { text: $("extract-text").value } : { [type]: id }];
   readDocuments(documents, { kind: $("kind").value, ...(custom ? { fields: custom.fields } : {}) });
 });
@@ -595,7 +603,8 @@ $("extract-form").addEventListener("submit", async (e) => {
 /** One request per document, so each record is on the page as soon as it's read, and a failure costs only its own document. */
 async function readDocuments(documents, request) {
   const many = documents.length > 1;
-  records = { original: [], shown: [], changes: [], editing: null, saved: true, running: true, stop: false, note: null };
+  const run = (records = { ...noRecords(), running: true });
+  $("saved").hidden = true;
   $("extract-btn").disabled = true;
   $("extract-stop").hidden = !many;
   $("extract-stop").disabled = false;
@@ -611,9 +620,10 @@ async function readDocuments(documents, request) {
       const res = await api("/extract/batch", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...request, files: [file] }),
+        body: JSON.stringify({ ...request, files: [file], save: true }),
       });
       const body = await res.json();
+      if (records !== run) return void done(); // signed out meanwhile: nothing of this belongs on the page
       // Busy is this document's bad luck. Anything else would go wrong for the next one too.
       if (!res.ok && !(many && body.code === "BUSY")) failure = describeError(body);
       else {
@@ -628,6 +638,7 @@ async function readDocuments(documents, request) {
     done();
     if (failure) break;
   }
+  if (records !== run) return;
   records.running = false;
   $("extract-btn").disabled = false;
   $("extract-stop").hidden = true;
@@ -635,6 +646,7 @@ async function readDocuments(documents, request) {
   if (many && left.length) records.note = `${failure ? `${failure} ` : ""}Not read: ${left.join(", ")}.`;
   else records.note = failure;
   if (records.note) $("records").append(recordsNote());
+  loadSaved();
 }
 $("extract-stop").addEventListener("click", () => {
   records.stop = true;
@@ -645,7 +657,6 @@ const recordsNote = () => (records.stop ? el("p", { class: "records-note" }, rec
 
 /** Adds a record below the others without drawing them again: someone may be correcting one of them. */
 function addRecord(item) {
-  records.original.push(item);
   records.shown.push(item);
   if (records.shown.length === 1) return showRecords();
   $("records").querySelector(".head").replaceWith(recordsHead());
@@ -653,35 +664,34 @@ function addRecord(item) {
 }
 
 /**
- * The records on the page. `original` is what the extraction gave; a person's changes are applied to it on the server
- * (POST /extract/review), so undoing one is leaving it out. Nothing is stored: the download is the result.
+ * The records on the page. Each is saved on the server as soon as it's read, under its `id`, and every change to it at
+ * once. One that couldn't be saved says `notSaved`: it is only here.
  */
-let records = { original: [], shown: [], changes: [], editing: null, saved: true, running: false, stop: false, note: null };
-window.addEventListener("beforeunload", (e) => (!records.saved || records.running) && e.preventDefault());
+const noRecords = () => ({ shown: [], editing: null, running: false, stop: false, note: null });
+let records = noRecords();
+const unsaved = () => records.shown.some((r) => r.notSaved);
+const mayLeave = () => !unsaved() || confirm("A record on this page could not be saved. Go on and lose it?");
+window.addEventListener("beforeunload", (e) => (records.running || unsaved()) && e.preventDefault());
 
 const showRecords = () => fill($("records"), recordsHead(), ...records.shown.map(renderRecord), records.note ? recordsNote() : null);
 const fieldNode = (item, name) => document.querySelector(`#records [data-field="${item}/${name}"]`);
 
-/** Puts one change in place of any earlier one for that field; `change` null takes it back. */
+/** Saves one change, in place of any earlier one for that field; `change` null takes it back. */
 async function changeField(item, name, change) {
-  const changes = records.changes.filter((c) => c.item !== item || c.field !== name);
-  if (change) changes.push({ item, field: name, ...change });
+  const record = records.shown[item];
   const problem = fieldNode(item, name).querySelector(".form-problem");
   try {
-    const res = await api("/extract/review", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ items: [records.original[item]], changes: changes.filter((c) => c.item === item).map((c) => ({ ...c, item: 0 })) }),
-    });
+    const res = change
+      ? await api(`/records/${record.id}/changes`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ field: name, ...change }) })
+      : await api(`/records/${record.id}/changes?${new URLSearchParams({ field: name })}`, { method: "DELETE" });
     const body = await res.json();
     if (!res.ok) return problem.replaceChildren(el("p", { class: "small problem" }, describeError(body)));
-    // Others may have changed or arrived while this was on its way: put in only this one.
-    records.shown[item] = body.items[0];
-    records.changes = records.changes.filter((c) => c.item !== item || c.field !== name).concat(changes.filter((c) => c.item === item && c.field === name));
+    if (records.shown[item] !== record) return; // another record was opened meanwhile
+    records.shown[item] = body;
     records.editing = null;
-    records.saved = !records.changes.length;
     showRecords();
     focusField(item, name);
+    if (!records.running) loadSaved();
   } catch (err) {
     if (err.message !== "unauthorized") problem.replaceChildren(el("p", { class: "small problem" }, "Could not reach the server."));
   }
@@ -770,8 +780,109 @@ function recordsHead() {
       {},
       el("button", { type: "button", class: "link", onclick: () => download("csv") }, "Download CSV"),
       el("button", { type: "button", class: "link", onclick: () => download("json") }, "Download JSON"),
+      records.running ? null : el("button", { type: "button", class: "link", onclick: () => mayLeave() && (closeRecords(), loadSaved()) }, "Close"),
     ),
   );
+}
+
+function closeRecords() {
+  records = noRecords();
+  $("records").replaceChildren();
+  $("extract-empty").hidden = false;
+}
+
+// ---- saved records
+
+const when = (at) => new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
+/** The outcome of a record in one tag, from its status and the values still to compare or settled by a person. */
+const recordState = (status, compare, person) => (status === "ok" && compare ? ["ask", `${compare} to compare`] : status === "ok" && person ? ["ok", "Checked by you"] : RECORD_STATE[status]);
+
+/** The records saved with this key. Not shown while files are being read: opening one would take the place of those. */
+async function loadSaved() {
+  let list;
+  try {
+    const res = await api("/records");
+    const body = await res.json();
+    if (!res.ok) throw new Error(describeError(body));
+    list = body.records;
+  } catch (err) {
+    if (err.message === "unauthorized") return;
+    $("saved").hidden = records.running;
+    return $("saved").replaceChildren(errorBox(err instanceof TypeError ? "The saved records could not be loaded: the server doesn’t answer." : err.message));
+  }
+  $("saved").hidden = records.running || !list.length;
+  $("extract-empty").hidden = records.shown.length > 0 || list.length > 0;
+  const types = [...new Set(list.map((r) => r.kind))].sort();
+  const csv = (words, kind) => el("button", { type: "button", class: "link", onclick: () => downloadSaved(kind) }, words);
+  fill(
+    $("saved"),
+    el(
+      "div",
+      { class: "head" },
+      el("h3", {}, plural(list.length, "saved record")),
+      // Different types have different columns, so each gets its own file.
+      el("div", {}, ...types.map((t) => csv(types.length > 1 ? `CSV: ${t} (${list.filter((r) => r.kind === t).length})` : "Download all as CSV", t))),
+    ),
+    el("p", { class: "small quiet note" }, "Saved as they are read, with your corrections. They open only with your access key."),
+    el(
+      "table",
+      { class: "plain saved" },
+      el("thead", {}, el("tr", {}, ...["File", "Result", "Actions"].map((h) => el("th", {}, h)))),
+      el("tbody", {}, ...list.map(savedRow)),
+    ),
+  );
+}
+
+function savedRow(r) {
+  return el(
+    "tr",
+    { "data-saved": r.id },
+    el("td", {}, el("p", { class: "loc" }, r.file), el("p", { class: "small" }, `${r.kind}, read `, el("time", { datetime: r.savedAt }, when(r.savedAt)))),
+    el("td", {}, tag(...recordState(r.status, r.compare, r.person))),
+    el("td", { class: "actions" }, action("Open", r.file, () => openRecord(r.id)), action("Delete", r.file, () => deleteRecord(r))),
+  );
+}
+
+async function openRecord(id) {
+  if (!records.shown.some((r) => r.id === id)) {
+    if (!mayLeave()) return;
+    try {
+      const res = await api(`/records/${id}`);
+      const body = await res.json();
+      if (!res.ok) throw new Error(describeError(body));
+      if (records.running) return; // files are being read since the click
+      records = { ...noRecords(), shown: [body] };
+    } catch (err) {
+      if (err.message !== "unauthorized") alert(err instanceof TypeError ? "Could not reach the server." : err.message);
+      return;
+    }
+  }
+  $("extract-empty").hidden = true;
+  const find = () => $("records").querySelector(`[data-record="${id}"]`);
+  if (!find()) showRecords();
+  const node = find();
+  node.setAttribute("tabindex", "-1");
+  node.focus({ preventScroll: true });
+  (records.shown.length === 1 ? $("records") : node).scrollIntoView({ block: "start" });
+}
+
+async function deleteRecord(r) {
+  if (!confirm(`Delete the saved record of ${r.file} for good, with your corrections? The document itself isn’t touched.`)) return;
+  try {
+    const res = await api(`/records/${r.id}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) throw new Error(describeError(await res.json()));
+    const left = records.shown.filter((x) => x.id !== r.id);
+    if (left.length !== records.shown.length) {
+      records.shown = left;
+      records.editing = null;
+      if (left.length) showRecords();
+      else closeRecords();
+    }
+    await loadSaved();
+  } catch (err) {
+    if (err.message !== "unauthorized") alert(err instanceof TypeError ? "Could not reach the server." : err.message);
+  }
 }
 
 const DECIDED = {
@@ -893,7 +1004,7 @@ async function loadDocuments() {
 }
 
 async function docAction(action, source) {
-  if (action === "delete" && !confirm(`Delete ${source} for good? This removes the file and can’t be undone from here.`)) return;
+  if (action === "delete" && !confirm(`Delete ${source} for good? This removes the file and everything read from it, including records people saved, and can’t be undone from here.`)) return;
   if (action === "archive" && !confirm(`Archive ${source}? Answers stop using it; the file is kept and can be restored.`)) return;
   $("upload-result").replaceChildren(el("p", { class: "quiet small" }, "Updating the index…"));
   try {
@@ -1360,6 +1471,15 @@ function renderAuditRecord(r) {
   } else if (r.type === "extract") {
     what = `Extraction, ${r.kind}: ${r.file ? r.file.name : "text input"}`;
     detail = [el("p", { class: "small" }, plural(r.attempts, "attempt")), ...r.issues.map((i) => el("p", { class: "small problem" }, i))];
+  } else if (r.type === "record") {
+    what = r.action === "delete" ? `Saved record deleted: ${r.file}` : `Value ${{ confirm: "confirmed", correct: "corrected", undo: "change undone" }[r.action]}: ${r.field}, ${r.file}`;
+    outcome = null;
+    const value = (v) => v ?? "(empty)";
+    detail = [
+      r.reason ? el("p", {}, "The document it was read from was deleted for good.") : null,
+      r.field && r.content !== "hashed" ? el("p", {}, r.action === "confirm" ? value(r.to) : `${value(r.from)} → ${value(r.to)}`) : null,
+      el("p", { class: "loc" }, `${r.kind}, read in trace ${r.extractionTraceId}`),
+    ];
   } else if (r.type === "register") {
     what = `Obligation ${{ confirm: "confirmed", remove: "removed", undo: "decision undone" }[r.action]}: ${r.source}`;
     outcome = null;
@@ -1510,9 +1630,8 @@ const RECORD_STATE = { ok: ["ok", "Passed checks"], incomplete: ["ask", "Incompl
 const byPerson = (result) => (result.fields || []).some((f) => f.person);
 const toCompare = (result) => (result.fields || []).filter((f) => f.compare).length;
 
-function renderRecord({ file, result }, item) {
-  const compare = toCompare(result);
-  const [state, words] = result.status === "ok" && compare ? ["ask", `${compare} to compare`] : result.status === "ok" && byPerson(result) ? ["ok", "Checked by you"] : RECORD_STATE[result.status];
+function renderRecord({ id, file, result, savedAt, notSaved }, item) {
+  const [state, words] = recordState(result.status, toCompare(result), byPerson(result));
   const head = el("div", { class: "head" }, el("p", { class: "loc" }, file), tag(state, words));
   if (result.status === "error") return sheet(state, head, el("p", {}, describeError(result)));
   const issues = result.status === "invalid" && !result.fields ? result.issues : [];
@@ -1524,13 +1643,17 @@ function renderRecord({ file, result }, item) {
         ? el("ul", { class: "small problem" }, ...loose.map((i) => el("li", {}, i)))
         : null;
   const rows = result.fields ? fieldRows(result.data, result.fields, item) : policyRows(result.data, result.status === "ok", issues);
-  return sheet(
+  const node = sheet(
     state,
     head,
+    notSaved ? el("p", { class: "small problem" }, "This record could not be saved on the server, so it can’t be corrected here. Download it before you leave the page.") : null,
+    savedAt ? el("p", { class: "small quiet" }, `Read ${when(savedAt)}`) : null,
     result.attempts > 1 ? el("p", { class: "small quiet" }, `The first version failed its checks; this is attempt ${result.attempts}.`) : null,
     why,
     el("table", { class: "record" }, el("thead", {}, el("tr", {}, el("th", {}, "Field"), el("th", {}, "Value"), el("th", {}, "Check"))), el("tbody", {}, ...rows)),
   );
+  node.setAttribute("data-record", id || "");
+  return node;
 }
 
 const isEmpty = (v) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
@@ -1554,7 +1677,7 @@ function fieldRows(data, report, item) {
         f.person ? el("p", {}, f.person === "confirmed" ? "Confirmed by you" : isEmpty(value) ? "Left empty by you" : "Corrected by you") : f.compare ? tag("ask", "Compare") : passedCheck ? tag("ok", quotes.length > 1 ? "Quotes match" : "Quote matches") : f.status === "missing" ? tag("ask", "Required") : f.status === "invalid" ? tag("bad", "Check failed") : null,
         f.compare ? el("p", { class: "small" }, "The quote is in the document, but doesn’t say this word for word.") : null,
         ...f.problems.map((p) => el("p", { class: "small problem" }, p)),
-        editing ? null : fieldActions(item, f, value),
+        editing || !records.shown[item].id ? null : fieldActions(item, f, value),
       ),
     );
   });
@@ -1597,22 +1720,30 @@ function policyRows(data, allPassed, issues) {
 
 /** Downloads the records as they are on the page; no second extraction. */
 async function download(format) {
-  const items = [...records.shown];
-  const changes = records.changes.length;
-  let blob = new Blob([JSON.stringify(items, null, 2)], { type: "application/json" });
-  if (format === "csv") {
-    try {
-      const res = await api("/extract/review", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items, changes: [] }) });
-      const body = await res.json();
-      if (!res.ok) throw new Error(describeError(body));
-      blob = new Blob([body.csv], { type: "text/csv" });
-    } catch (err) {
-      if (err.message !== "unauthorized") alert(`The CSV could not be made: ${err instanceof TypeError ? "could not reach the server" : err.message}`);
-      return;
-    }
+  const items = records.shown.map(({ file, result }) => ({ file, result }));
+  if (format === "json") return save(new Blob([JSON.stringify(items, null, 2)], { type: "application/json" }), "records.json");
+  downloadCsv(async () => {
+    const res = await api("/extract/review", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items, changes: [] }) });
+    const body = await res.json();
+    if (!res.ok) throw new Error(describeError(body));
+    return new Blob([body.csv], { type: "text/csv" });
+  });
+}
+
+/** Every saved record of one type, or of all. */
+const downloadSaved = (kind) =>
+  downloadCsv(async () => {
+    const res = await api(`/records?${new URLSearchParams({ format: "csv", ...(kind ? { kind } : {}) })}`);
+    if (!res.ok) throw new Error(describeError(await res.json()));
+    return res.blob();
+  }, `${kind || "record"}s.csv`);
+
+async function downloadCsv(make, name = "records.csv") {
+  try {
+    save(await make(), name);
+  } catch (err) {
+    if (err.message !== "unauthorized") alert(`The CSV could not be made: ${err instanceof TypeError ? "could not reach the server" : err.message}`);
   }
-  save(blob, `records.${format}`);
-  if (records.changes.length === changes) records.saved = true;
 }
 
 function save(blob, name) {

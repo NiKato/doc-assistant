@@ -135,6 +135,7 @@
           <div id="extract-examples" hidden><p class="small quiet">Nothing to extract from yet? Try a fictional document:</p></div>
         </div>
         <div id="records" aria-live="polite"></div>
+        <div id="saved" hidden></div>
       </div>
     </section>
 
@@ -168,7 +169,7 @@
           <div><label for="audit-until">To</label><input id="audit-until" type="date" required></div>
         </div>
         <label for="audit-type">Type</label>
-        <select id="audit-type"><option value="">All</option><option value="qa">Questions</option><option value="extract">Extractions</option><option value="document">Document changes</option><option value="register">Register decisions</option></select>
+        <select id="audit-type"><option value="">All</option><option value="qa">Questions</option><option value="extract">Extractions</option><option value="record">Record corrections</option><option value="document">Document changes</option><option value="register">Register decisions</option></select>
         <label for="audit-status">Outcome</label>
         <select id="audit-status"><option value="">All</option><option value="answered">Answered</option><option value="insufficient_context">Not in the documents</option><option value="needs_clarification">Asked which one</option><option value="error">Error</option><option value="ok">Extraction passed checks</option><option value="incomplete">Extraction incomplete</option><option value="invalid">Extraction needs review</option></select>
         <div class="row"><button type="submit" class="button">Show</button></div>

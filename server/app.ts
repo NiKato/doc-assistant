@@ -14,6 +14,12 @@
  *   POST /extract                JSON: {"kind", "text"} or {"kind", "filename", "base64"}; kind "custom" adds "fields"
  *   POST /extract/batch?format=json|csv   {"kind": "policy", "fields"?: [...], "files": [...]}; each file is {"filename", "base64"},
  *                                {"source"} (a document already in the app), {"text"} or {"example"} (see /extract/kinds)
+ *                                "save": true keeps each record for this key; it then comes with an "id"
+ *   GET  /records?format=json|csv&kind=   the records saved with this key, newest first (csv: with their values)
+ *   GET  /records/<id>           one of them, with its values
+ *   DELETE /records/<id>         delete it for good
+ *   POST /records/<id>/changes   {"field": "total", "value": 5} or {"field": "total", "confirm": true}: correct or confirm a value
+ *   DELETE /records/<id>/changes?field=   take that back
  *   POST /extract/review         {"items": [...from a batch], "changes": [{"item": 0, "field": "total", "value": 5} or {..., "confirm": true}]}
  *
  * Admin key only:
@@ -47,7 +53,7 @@ import type { AppConfig } from "../src/config";
 import { AppError } from "../src/errors";
 import { extractionResultsToCsv, type BatchItem } from "../src/extraction/export";
 import { extractionExamples, readExample } from "../src/extraction/examples";
-import { applyReview, ReviewRequest } from "../src/extraction/review";
+import { applyReview, FieldChange, ReviewRequest } from "../src/extraction/review";
 import { describeKinds, resolveSpec } from "../src/extraction/schemas";
 import { readAuditRecords, type AuditRecord } from "../src/observability/audit";
 import type { ExtractionRequest, KnowledgeService } from "../src/service";
@@ -399,8 +405,9 @@ export function createApiHandler(deps: ApiDeps) {
       requireUser();
       const format = url.searchParams.get("format") ?? "json";
       if (format !== "json" && format !== "csv") throw new HttpError(400, "INPUT", "format must be json or csv");
-      const body = (await readJson(req, server.maxBodyBytes)) as { kind?: unknown; fields?: unknown; files?: unknown };
+      const body = (await readJson(req, server.maxBodyBytes)) as { kind?: unknown; fields?: unknown; files?: unknown; save?: unknown };
       const kind = extractionRequest(body.kind, body.fields);
+      if (body.save !== undefined && typeof body.save !== "boolean") throw new HttpError(400, "INPUT", "save must be true or false");
       if (!Array.isArray(body.files) || body.files.length === 0) throw new HttpError(400, "INPUT", "files must be a non-empty array");
       if (body.files.length > server.maxBatchFiles) {
         throw new HttpError(400, "INPUT", `At most ${server.maxBatchFiles} files per batch (got ${body.files.length})`);
@@ -409,15 +416,28 @@ export function createApiHandler(deps: ApiDeps) {
         body.files.map(async (f, i) => {
           const { filename, base64, source, text, example } = (f ?? {}) as Record<string, unknown>;
           if (typeof filename === "string" && typeof base64 === "string") return { filename, bytes: Buffer.from(base64, "base64") };
-          if (typeof source === "string") return service.documentFile(source);
+          if (typeof source === "string") return { ...(await service.documentFile(source)), source };
           if (typeof text === "string") return { filename: "pasted-text.txt", bytes: Buffer.from(text, "utf8") };
           if (typeof example === "string") return readExample(example);
           throw new HttpError(400, "INPUT", `files[${i}] must be {"filename": "...", "base64": "..."}, {"source": "..."}, {"text": "..."} or {"example": "..."}`);
         }),
       );
       // One file at a time through the limiter, so a big batch doesn't starve people asking questions.
-      const items: BatchItem[] = [];
-      for (const f of files) items.push({ file: f.filename, result: await limiter.run(() => service.extractBytes(kind, f.bytes, f.filename, ctx())) });
+      const items: (BatchItem & { id?: string; notSaved?: true })[] = [];
+      for (const f of files) {
+        const result = await limiter.run(() => service.extractBytes(kind, f.bytes, f.filename, ctx()));
+        const item: (typeof items)[number] = { file: f.filename, result };
+        items.push(item);
+        if (!body.save || result.status === "error") continue;
+        try {
+          // The path in the app, not a changed spelling of it, so that deleting the document finds the record.
+          Object.assign(item, await service.saveRecord({ kind, file: f.filename, ...("source" in f ? { source: f.filename } : {}), result }, ctx()));
+        } catch (err) {
+          // Reading took minutes: hand the record over even if it can't be kept.
+          log({ level: "error", msg: "record not saved", error: String(err) });
+          item.notSaved = true;
+        }
+      }
       if (format === "csv") {
         res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="extraction.csv"' });
         return res.end(extractionResultsToCsv(items));
@@ -434,6 +454,35 @@ export function createApiHandler(deps: ApiDeps) {
       if (!body.success) throw new HttpError(400, "INPUT", body.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
       const items = applyReview(body.data);
       return send(res, 200, { counts: countByStatus(items), items, csv: extractionResultsToCsv(items) });
+    }
+
+    if (path === "/records") {
+      needs("GET");
+      requireUser();
+      if (url.searchParams.get("format") !== "csv") return send(res, 200, { records: await service.savedRecords(ctx()) });
+      res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "cache-control": "no-store", "content-disposition": 'attachment; filename="records.csv"' });
+      return res.end(extractionResultsToCsv(await service.savedRecordItems(ctx(), url.searchParams.get("kind") ?? undefined)));
+    }
+
+    const saved = /^\/records\/([^/]+)(\/changes)?$/.exec(path);
+    if (saved) {
+      requireUser();
+      const id = saved[1]!;
+      if (!saved[2]) {
+        if (req.method === "GET") return send(res, 200, await service.savedRecord(id, ctx()));
+        if (req.method !== "DELETE") throw new HttpError(405, "METHOD_NOT_ALLOWED", "Use GET to open a record or DELETE to remove it", { allow: "GET, DELETE" });
+        await service.deleteRecord(id, ctx());
+        return send(res, 200, { deleted: id });
+      }
+      if (req.method === "DELETE") {
+        const field = url.searchParams.get("field");
+        if (!field) throw new HttpError(400, "INPUT", "Add ?field=<name>");
+        return send(res, 200, await service.undoRecordChange(id, field, ctx()));
+      }
+      if (req.method !== "POST") throw new HttpError(405, "METHOD_NOT_ALLOWED", "Use POST to change a value or DELETE to take the change back", { allow: "POST, DELETE" });
+      const body = FieldChange.safeParse(await readJson(req, server.maxBodyBytes));
+      if (!body.success) throw new HttpError(400, "INPUT", body.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+      return send(res, 200, await service.changeRecord(id, body.data, ctx()));
     }
 
     if (path === "/admin/reindex") {
@@ -485,7 +534,7 @@ export function createApiHandler(deps: ApiDeps) {
         return v ?? undefined;
       };
       const type = q.get("type");
-      if (type !== null && !["qa", "extract", "document", "register"].includes(type)) throw new HttpError(400, "INPUT", "type must be qa, extract, document or register");
+      if (type !== null && !["qa", "extract", "record", "document", "register"].includes(type)) throw new HttpError(400, "INPUT", "type must be qa, extract, record, document or register");
       const limit = Math.min(Math.max(Number(q.get("limit") ?? 200) || 200, 1), 1000);
       const records = await readAuditRecords(app.audit.dir, {
         since: day("since"),

@@ -46,6 +46,14 @@ const EnvSchema = z.object({
   INDEX_PATH: z.string().default("data/index/index.json"),
   /** The saved obligations register. Default: obligations.json beside the index. */
   REGISTER_PATH: optionalString,
+  /** Folder for extracted records people save. Default: records/ beside the index. */
+  RECORDS_DIR: optionalString,
+  /** Delete saved records read more than this many days ago. 0 keeps them until their owner deletes them. */
+  RECORDS_RETENTION_DAYS: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined || v.trim() === "" ? 0 : Number(v)))
+    .pipe(z.number().int().nonnegative()),
   CHUNK_MAX_CHARS: intWithDefault(1200),
   CHUNK_OVERLAP_CHARS: z
     .string()
@@ -122,6 +130,7 @@ export interface AppConfig {
   docsDir: string;
   indexPath: string;
   registerPath: string;
+  records: { dir: string; retentionDays: number };
   chunking: { maxChars: number; overlapChars: number };
   sanitizeOnIngest: boolean;
   retrieval: { topK: number; minScore: number | undefined };
@@ -216,6 +225,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     docsDir: e.DOCS_DIR,
     indexPath: e.INDEX_PATH,
     registerPath: e.REGISTER_PATH ?? join(dirname(e.INDEX_PATH), "obligations.json"),
+    records: { dir: e.RECORDS_DIR ?? join(dirname(e.INDEX_PATH), "records"), retentionDays: e.RECORDS_RETENTION_DAYS },
     chunking: { maxChars: e.CHUNK_MAX_CHARS, overlapChars: e.CHUNK_OVERLAP_CHARS },
     sanitizeOnIngest: e.INGEST_SANITIZE === "true",
     retrieval: { topK: e.RETRIEVAL_TOP_K, minScore: e.RETRIEVAL_MIN_SCORE },

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config";
 import {
   type ExtractionAuditRecord,
+  AuditLog,
   MemoryAuditSink,
   pruneAuditLogs,
   type QaAuditRecord,
@@ -164,6 +165,19 @@ describe("audit log: extractions", () => {
     expect(text!.input).toMatchObject({ chars: POLICY_TEXT.length });
     expect(exe).toMatchObject({ status: "error", error: { code: "INPUT" }, file: { name: "virus.exe" } });
     expect(missing).toMatchObject({ status: "error", file: { name: "missing.pdf", bytes: 0 } });
+  });
+});
+
+describe("audit log: changes to saved records", () => {
+  it("keeps the old and new value out of a hashed log", async () => {
+    const audit = new MemoryAuditSink();
+    const log = new AuditLog({ mode: "hashed", dir: "", hashSecret: "s".repeat(32), retentionDays: 0 }, audit);
+    const record = { id: "r", kind: "invoice", file: "a.pdf", original: { traceId: "t" } };
+    await log.record({ userId: "anna" }, "correct", record, { field: "issuer", from: "Acme Ltd.", to: ["Halden"] });
+    await log.record({ userId: "anna" }, "correct", record, { field: "issuer", from: null, to: 5 });
+    expect(JSON.stringify(audit.records)).not.toMatch(/Acme|Halden/);
+    expect(audit.records[0]).toMatchObject({ content: "hashed", field: "issuer", from: expect.stringMatching(/^hmac:/), to: expect.stringMatching(/^hmac:/) });
+    expect(audit.records[1]).toMatchObject({ from: null });
   });
 });
 

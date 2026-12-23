@@ -21,9 +21,13 @@ const Field = z.looseObject({
 });
 const Result = z.looseObject({ status: z.string(), data: z.record(z.string(), z.unknown()).optional(), fields: z.array(Field).optional() });
 
+/** What a person says about one field: the model's value is right, or this is the right one. */
+export const FieldChange = z.object({ field: z.string(), confirm: z.literal(true).optional(), value: Value.optional() });
+export type FieldChange = z.infer<typeof FieldChange>;
+
 export const ReviewRequest = z.object({
   items: z.array(z.object({ file: z.string(), result: Result })).min(1),
-  changes: z.array(z.object({ item: z.number().int().min(0), field: z.string(), confirm: z.literal(true).optional(), value: Value.optional() })).max(5000),
+  changes: z.array(FieldChange.extend({ item: z.number().int().min(0) })).max(5000),
 });
 export type ReviewRequest = z.infer<typeof ReviewRequest>;
 
@@ -46,16 +50,18 @@ export function applyReview(request: ReviewRequest): BatchItem[] {
     if ((change.confirm === true) === (change.value !== undefined)) throw new AppError("INPUT", `${field.name}: send either "confirm": true or "value".`);
 
     const value = change.confirm ? before.value : tidy(change.value!);
+    // Typing in the value that was already there says it is right.
+    const confirms = change.confirm || (!isEmpty(value) && JSON.stringify(value) === JSON.stringify(before.value));
     if (change.confirm && isEmpty(value)) throw new AppError("INPUT", `${field.name} is empty: there is nothing to confirm.`);
     const problem = isEmpty(value) ? null : typeProblem(field.type, value);
     if (problem) throw new AppError("INPUT", `${field.name}: ${problem}.`);
 
     // The model's quote stays only if it passed its check, and states the new value too. Confirming a value doesn't
     // make a quote real that isn't in the document.
-    const keepsQuote = field.status === "ok" && (change.confirm || (!isEmpty(value) && quoteStates(field.type, value, before.evidence)));
+    const keepsQuote = field.status === "ok" && (confirms || (!isEmpty(value) && quoteStates(field.type, value, before.evidence)));
     data[field.name] = { value: isEmpty(value) ? null : value, evidence: keepsQuote ? before.evidence : null };
-    if (!change.confirm) field.was = before.value ?? null;
-    field.person = change.confirm ? "confirmed" : "corrected";
+    if (!confirms) field.was = before.value ?? null;
+    field.person = confirms ? "confirmed" : "corrected";
     field.status = !isEmpty(value) ? "ok" : field.required ? "missing" : "empty";
     field.problems = [];
     delete field.compare;

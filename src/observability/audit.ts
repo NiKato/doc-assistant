@@ -3,7 +3,7 @@
  * index. Separate from traces (timings, tokens, outcomes), with its own content setting and retention,
  * because it holds what people asked and what the documents said.
  *
- * One JSON line per question, extraction, document change or register decision, in a file per UTC day: logs/audit/2026-12-11.jsonl.
+ * One JSON line per question, extraction, change to a saved record, document change or register decision, in a file per UTC day: logs/audit/2026-12-11.jsonl.
  */
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { appendFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
@@ -91,7 +91,26 @@ export interface RegisterAuditRecord extends Common {
   error: null;
 }
 
-export type AuditRecord = QaAuditRecord | ExtractionAuditRecord | DocumentAuditRecord | RegisterAuditRecord;
+/** A person's change to a record they extracted, or its deletion. */
+export interface RecordAuditRecord extends Common {
+  type: "record";
+  action: "confirm" | "correct" | "undo" | "delete";
+  recordId: string;
+  /** The extraction it came from, as in its own audit record. */
+  extractionTraceId: string;
+  kind: string;
+  file: string;
+  /** Null for a deletion. */
+  field: string | null;
+  from: string | null;
+  to: string | null;
+  /** Why it was deleted, when its owner didn't do it: the document it was read from was deleted for good. */
+  reason?: "document deleted";
+  status: "ok";
+  error: null;
+}
+
+export type AuditRecord = RecordAuditRecord | QaAuditRecord | ExtractionAuditRecord | DocumentAuditRecord | RegisterAuditRecord;
 
 export interface AuditQuery {
   /** YYYY-MM-DD, inclusive. Default: today. */
@@ -317,6 +336,36 @@ export class AuditLog {
       who: this.text(line.who ?? null),
       deadline: this.text(line.deadline),
       quote: this.text(line.quote),
+      status: "ok",
+      error: null,
+    });
+  }
+
+  async record(
+    ctx: AuditContext,
+    action: RecordAuditRecord["action"],
+    record: { id: string; kind: string; file: string; original: { traceId: string } },
+    value?: { field: string; from: unknown; to: unknown },
+    reason?: RecordAuditRecord["reason"],
+  ): Promise<void> {
+    if (this.cfg.mode === "off") return;
+    const words = (v: unknown) => this.text(v === null || v === undefined ? null : Array.isArray(v) ? v.join("; ") : String(v));
+    await this.write({
+      type: "record",
+      at: new Date().toISOString(),
+      traceId: `rec-${randomUUID()}`,
+      userId: ctx.userId,
+      content: this.cfg.mode,
+      latencyMs: 0,
+      action,
+      recordId: record.id,
+      extractionTraceId: record.original.traceId,
+      kind: record.kind,
+      file: record.file,
+      field: value?.field ?? null,
+      from: words(value?.from),
+      to: words(value?.to),
+      ...(reason ? { reason } : {}),
       status: "ok",
       error: null,
     });

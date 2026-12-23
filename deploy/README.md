@@ -7,6 +7,7 @@ One install per client, on their machine or a VM of their own. Everything that b
 | `client.env` | settings and access keys (owner-only, 600) | yes, securely |
 | `docs/` (or `DOCS_PATH` in `.env`) | the documents; mounted read-only | client's own copy |
 | `data/index/` | search index and `models.lock.json` (pinned model versions) | yes |
+| `data/index/records/` | extracted records people saved; they hold document text. Kept `RECORDS_RETENTION_DAYS` (0 or missing = until deleted) | yes, for as long as agreed |
 | `data/logs/` | audit log, traces, indexing reports | per the agreed retention |
 | `evals/` | the client's test questions (`dataset.jsonl`) and results | yes |
 

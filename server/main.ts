@@ -62,6 +62,17 @@ if (app.audit.retentionDays > 0) {
 }
 log({ level: "info", msg: "audit log", mode: app.audit.mode, dir: app.audit.dir, retentionDays: app.audit.retentionDays || "keep" });
 
+// The same for saved records and RECORDS_RETENTION_DAYS.
+const pruneRecords = () =>
+  service
+    .pruneRecords()
+    .then((count) => count && log({ level: "info", msg: "saved records past retention deleted", count }))
+    .catch((err) => log({ level: "error", msg: "saved records prune failed", error: String(err) }));
+if (app.records.retentionDays > 0) {
+  void pruneRecords();
+  setInterval(pruneRecords, 86_400_000).unref();
+}
+
 // When run from the source files: have they changed since this process read them?
 const startedAt = Date.now() - process.uptime() * 1000;
 const outdated = () => import.meta.filename.endsWith(".ts") && codeChangedSince(startedAt, [import.meta.dirname, join(import.meta.dirname, "../src")]);
