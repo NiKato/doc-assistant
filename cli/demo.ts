@@ -87,9 +87,9 @@ if (config.llm.provider === "ollama" || config.embeddings.provider === "ollama")
 
 // ---------------------------------------------------------------- answers
 
-/** Anything that could change an answer. If it differs from last time, all are written again. */
+/** Anything that could change an answer, starting with a number to raise when their form changes. If it differs from last time, all are written again. */
 const madeFrom = createHash("sha256")
-  .update(JSON.stringify([demo, await readFile(demo.change.file, "utf8"), config.llm.provider, config.llm.model, config.llm.effort, config.embeddings, config.chunking, config.retrieval, QA_SYSTEM_PROMPT]))
+  .update(JSON.stringify([2, demo, await readFile(demo.change.file, "utf8"), config.llm.provider, config.llm.model, config.llm.effort, config.embeddings, config.chunking, config.retrieval, QA_SYSTEM_PROMPT]))
   .digest("hex");
 const saved = await readFile(ANSWERS, "utf8").then((t) => JSON.parse(t) as Saved, () => undefined);
 const wanted = demo.questions.length + demo.change.questions.length;

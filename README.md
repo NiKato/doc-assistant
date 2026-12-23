@@ -1,6 +1,19 @@
-# Knowledge Base Q&A + Structured Extraction
+# KatoDoc
 
-A small, framework-free TypeScript service that:
+Ask your company's documents a question. KatoDoc answers only from those documents, checks every quote word for word, and says so when the answer isn't there. It also lists who must do what, by when, from a folder of policies.
+
+**[Click through the recorded demo](https://katodoc.vercel.app/demo/)** · [Case study](https://katodoc.vercel.app) · by [KatoCode](https://katocode.com)
+
+[![The KatoDoc case study: an answer with its quoted sentence marked in the source document](site/og.png)](https://katodoc.vercel.app/demo/)
+
+- **Status:** a working pilot, not a hosted service. It runs on your own computer or server.
+- **Measured:** 28 of 29 test cases pass with a small local model (`qwen2.5:7b`) on fictional documents. [What was tested and what failed](#evaluation).
+- **Slow without a graphics card:** about 35 seconds per answer on a laptop. Hosted models are supported but not measured yet.
+- **Licence:** none. You may read the code here; beyond what GitHub's terms allow, there is no permission to use or copy it. For a pilot, write to info@katocode.com.
+
+## What it does
+
+A small TypeScript service without a framework that:
 
 1. **Ingests** Markdown, text, JSON, CSV, PDF and Word (.docx) files into a chunked, embedded index, with a stable id and version per document. Documents can be added, replaced, archived, restored and deleted, and the index follows at once.
 2. **Answers questions** with quotes that are checked word for word in code, and **abstains** or **asks for clarification** when the sources don't support an answer. Hidden instructions in documents are removed before indexing, and document text is treated as data, never as instructions.
@@ -164,6 +177,8 @@ Retry responsibilities are split by layer:
 
 What gets measured:
 - **Product brief:** `docs/PRODUCT.md`: the wedge (policy answers and an obligations register), the core loop, what is measured versus built versus not built, pilot success criteria and a five-minute demo.
+- **Quotes in their paragraph:** the page shows each checked quote inside the paragraph it stands in, with the quoted words marked. A real quote can still mislead: asked how long receipts can *still* be handed in, the local model quoted the 90-day cut-off and left out the 14-day deadline in the sentence before it. The paragraph comes from the document, not the model (`src/qa/context.ts`).
+- **Asking back:** `npm run eval -- --dataset evals/clarify/dataset.jsonl` checks that the app asks when a question fits several things, and doesn't when the answer merely stands next to another number (15 of 16 on 2026-12-23 with `qwen2.5:7b`, one run; the miss was a needless question back about a receipts deadline, which the same model had answered correctly in a run just before, so it comes and goes).
 - **Claim check:** besides checking each quote, every answer is checked for numbers and "not"-claims that none of its kept quotes contains; those parts are flagged beside the answer, in the audit log and in the daily report (`src/qa/claims.ts`; evals report `claimSupportRate`; `npx tsx scripts/replay-claims.ts` replays it over saved eval answers). It is a lexical check: it can't see omissions or wrong claims built from the quotes' own words.
 - **Transparency in the page:** a Documents tab (what it answers from, including removed hidden instructions), "How this was checked" on every answer (passages searched, relevance scores, which check decided), unverified quotes shown word for word, and a plain statement of where data is processed (`GET /documents`, `dataLocation` in `/health`).
 - **Operations report:** `npm run report` (daily by cron; `--days 7` weekly): volumes, outcomes, latency, errors and alerts from the traces and audit log, optional chat webhook without question text. Evals compare every run with an accepted baseline case by case (`--save-baseline` to accept) and exit 1 on regressions.

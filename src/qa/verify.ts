@@ -1,5 +1,6 @@
 import { canonicalForMatch } from "../ingest/normalize";
 import type { RetrievalHit } from "../types";
+import { quoteInContext } from "./context";
 import type { CitationIssue, QaModelOutput, VerifiedCitation } from "./schema";
 
 /**
@@ -40,7 +41,8 @@ export function verifyCitations(
     const key = `${chunk.id}::${quote}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    valid.push({ chunkId: chunk.id, source: chunk.source, section: chunk.section, quote: c.quote });
+    const context = quoteInContext(chunk.text, stripEdges(c.quote));
+    valid.push({ chunkId: chunk.id, source: chunk.source, section: chunk.section, quote: c.quote, ...(context ? { context } : {}) });
   }
   return { valid, issues };
 }

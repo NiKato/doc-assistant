@@ -391,6 +391,28 @@ $("question").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("ask-form").requestSubmit();
 });
 
+/** The quoted words inside their paragraph, so that a condition in the next sentence isn't missed. Shared paragraphs show once. */
+function sourcesOf(citations) {
+  const groups = [];
+  for (const c of citations) {
+    const same = c.context && groups.find((g) => g[0].chunkId === c.chunkId && g[0].context && g[0].context.text === c.context.text);
+    if (same) same.push(c);
+    else groups.push([c]);
+  }
+  return groups.map((g) => el("div", { class: "source" }, locator(g[0].source, g[0].section), g[0].context ? paragraph(g[0].context, g.map((c) => c.context)) : quote(g[0].quote, true)));
+}
+function paragraph({ text, cutBefore, cutAfter }, marks) {
+  const parts = [cutBefore ? "… " : ""];
+  let at = 0;
+  for (const m of [...marks].sort((a, b) => a.start - b.start)) {
+    if (m.end <= at) continue;
+    const from = Math.max(at, m.start);
+    parts.push(text.slice(at, from), el("mark", {}, text.slice(from, m.end)));
+    at = m.end;
+  }
+  return el("blockquote", { class: "quote around" }, ...parts, text.slice(at), cutAfter ? " …" : "");
+}
+
 function renderAnswer(r) {
   const asked = el("p", { class: "asked" }, `“${r.question}”`);
   if (r.status === "answered") {
@@ -403,7 +425,7 @@ function renderAnswer(r) {
       el(
         "div",
         { class: "verdict" },
-        ...r.citations.map((c) => el("div", { class: "source" }, locator(c.source, c.section), quote(c.quote, true))),
+        ...sourcesOf(r.citations),
         tag("ok", r.citations.length === 1 ? "Quote verified" : `${r.citations.length} quotes verified`),
       ),
       rejected.length

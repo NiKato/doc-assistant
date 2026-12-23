@@ -34,7 +34,7 @@ Every start makes the demo new, so you can rehearse as often as you like. Your o
 
 - **The answers are prepared.** The page says so under each one. On this laptop a new question takes about 35 seconds, and sometimes over a minute. "Ask again" shows it live. Faster hardware or a cloud model should be quicker, but that isn't measured yet.
 - **It makes mistakes.** On the fictional test set it passed 28 of 29 cases, and its first draft of the obligations found 22 of 26.
-- **It sometimes asks back when it needn't.** In rehearsal, a question about receipts made it ask "14 days or 90 days?" because the policy has both periods. That's why the script uses the security incident policy.
+- **It sometimes asks back when it needn't.** In rehearsal, a question about receipts made it ask "14 days or 90 days?" because the policy has both periods. In a separate test on 23 December 2026 this happened in 1 of 12 questions that had a clear answer. That's why the script uses the security incident policy.
 - **Their own question, live:** offer it, and say it takes a minute. Their documents aren't in the demo, so expect "not in the documents".
 - **Don't load a visitor's real documents** into the demo without their clear agreement. They stay on this computer when the models are local, and are deleted when the next demo starts.
 

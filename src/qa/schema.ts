@@ -1,4 +1,5 @@
 import type { UnsupportedClaim } from "./claims";
+import type { QuoteContext } from "./context";
 import { z } from "zod";
 
 /**
@@ -41,6 +42,8 @@ export interface VerifiedCitation {
   source: string;
   section: string | null;
   quote: string;
+  /** The paragraph the quote stands in, from the document. */
+  context?: QuoteContext;
 }
 
 export interface CitationIssue {

@@ -117,6 +117,8 @@ input[type=file]::file-selector-button:hover { background: var(--mark); }
 .loc { font: 400 13.5px/1.5 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
 mark { color: var(--ink); background: linear-gradient(var(--mark), var(--mark)) 0 0 / 100% 100% no-repeat; padding: .12em .2em; margin: 0 -.2em; }
 .quote { font: 400 14.5px/1.75 var(--mono); overflow-wrap: anywhere; }
+/* a paragraph with the checked words marked; the rest is there to be read, not checked */
+.quote.around { color: var(--ink-2); white-space: pre-line; }
 
 /* a result: one sheet, its outcome readable from the top edge before a word is read */
 .sheet { position: relative; background: var(--sheet); border: 1px solid var(--ink); overflow-wrap: anywhere; }

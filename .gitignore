@@ -9,6 +9,7 @@ data/demo/
 data/docs/
 logs/
 evals/results/
+evals/clarify/results/
 .vercel
 # Eval indexes are rebuilt on every run
 evals/.index/
