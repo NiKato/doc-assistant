@@ -4,7 +4,7 @@ Ask your company's documents a question. KatoDoc answers only from those documen
 
 **[Click through the recorded demo](https://katodoc.vercel.app/demo/)** · [Website](https://katodoc.vercel.app) · by [KatoCode](https://katocode.com)
 
-[![KatoDoc: ask your documents, check the answer](site/og.png)](https://katodoc.vercel.app/demo/)
+[![KatoDoc: Don’t take the AI’s word for it. Here’s the sentence.](site/og.png)](https://katodoc.vercel.app/demo/)
 
 - **Status:** a working pilot, not a hosted service. It runs on your own computer or server, and it makes mistakes: [what was tested and what failed](#evaluation).
 - **Licence:** none. You may read the code here; beyond what GitHub's terms allow, there is no permission to use or copy it. For a pilot, write to info@katocode.com.

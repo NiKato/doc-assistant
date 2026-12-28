@@ -63,11 +63,19 @@ export function startRoute(main) {
     const wide = innerWidth > 900, width = origin.width, middle = innerHeight / 2 - top, bottom = document.documentElement.scrollHeight - innerHeight;
     const field = rect(find(".field")), end = rect(find(".end")), steps = all(".path li").map(rect);
     // Behind a card the rosette is as large as it can be without touching the words beside or above it.
-    const behind = (card, words, limit = Infinity) => {
+    const behind = (card, words) => {
       const x = card.left + (card.right - card.left) * (wide ? 0.8 : 0.6), y = wide ? card.y : card.bottom;
-      return { x, y, r: Math.min(wide ? x - words.right - 12 : y - words.bottom - 12, limit - y) };
+      return { x, y, r: wide ? x - words.right - 12 : y - words.bottom - 12 };
     };
-    const live = !!find(".live"), first = behind(rect(find(".paper")), rect(find(".say")), live ? Infinity : steps[0].top - 12);
+    // At the top it sits behind the card's corner, on a phone beside the buttons, and touches no line of text.
+    const opening = (limit) => {
+      const card = rect(find(".hero .paper")), go = rect(find(".hero .go"));
+      const x = wide ? card.left + (card.right - card.left) * 0.9 : width, y = wide ? card.y + (card.bottom - card.top) * 0.12 : go.y, range = document.createRange();
+      const lines = all(".hero h1 span, .hero .lede, .hero .go a").flatMap((e) => (range.selectNodeContents(e), [...range.getClientRects()]));
+      const gap = (q) => Math.hypot(Math.max(q.left - origin.left - x, 0, x - q.right + origin.left), Math.max(q.top - origin.top - y, 0, y - q.bottom + origin.top));
+      return { x, y, r: Math.min(...lines.map(gap).map((d) => d - 16), limit - y) };
+    };
+    const live = !!find(".live"), first = opening(live ? Infinity : steps[0].top - 12);
     const last = behind(rect(find(".end .paper")), rect(find(".end .say")));
 
     // Beside the text it is a ball: in the gap between the columns on a computer, along the edge on a phone.
