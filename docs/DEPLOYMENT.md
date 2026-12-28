@@ -213,14 +213,15 @@ Tested on PostgreSQL 14 and 15. Not yet on 17 or 18, which are the versions to i
 
 ### Several organisations
 
-**Not ready for clients.** With `TENANCY=multi` the server has accounts, sign-in, members, invites and access keys, as an API. It has no pages yet, and no documents or questions (step 6 and phase 3 of [the plan](RFC-MULTI-TENANCY.md)). Links in emails point to pages that don't exist yet. A single install is unchanged.
+**Not ready for clients.** With `TENANCY=multi` one server holds several organisations, each with its own documents, questions, register, records and logs. It is an API: there are no pages yet, and links in emails point to pages that don't exist yet (phase 3 of [the plan](RFC-MULTI-TENANCY.md)). Limits per organisation, export and deletion are missing too (step 8). A single install is unchanged.
 
 To try it on your own computer:
 
 1. Set up the database as above.
-2. In `.env`: `TENANCY=multi`, `PUBLIC_URL=http://localhost:8080`, `AUTH_SECRET=` (from `openssl rand -base64 32`) and `MAIL_FOLDER=mail-out`. Emails are then written to that folder, not sent.
-3. `npm run organization -- --address acme --name "Acme" --owner anna@example.com` opens an organisation and invites its first owner. If the invite runs out, the same command sends a new one.
-4. `npm run serve`. The routes are listed in `server/auth/routes.ts`.
+2. Make a master key: `npm run encryption -- new-key`, and keep a copy apart from the data. Everything stored is encrypted here; without the key the server doesn't start.
+3. In `.env`: `TENANCY=multi`, `MASTER_KEY_FILE`, `PUBLIC_URL=http://localhost:8080`, `AUTH_SECRET=` (from `openssl rand -base64 32`) and `MAIL_FOLDER=mail-out`. Emails are then written to that folder, not sent.
+4. `npm run organization -- --address acme --name "Acme" --owner anna@example.com` opens an organisation and invites its first owner. If the invite runs out, the same command sends a new one.
+5. `npm run serve`. Accounts and members: `server/auth/routes.ts`. Documents and questions: the routes at the top of `server/app.ts`, under `/o/acme/w/main`, for example `POST /o/acme/w/main/ask`. Programs with an access key can use the short address (`POST /ask`): the key says which workspace.
 
 On a server, `PUBLIC_URL` must be `https://`. KatoDoc doesn't speak https itself, so a proxy such as Caddy or nginx stands in front, is the only way in, and sets `X-Forwarded-For` and `X-Forwarded-Proto` itself. Then set `TRUST_PROXY=true`. Emails need `SMTP_URL` and `MAIL_FROM`.
 
@@ -232,14 +233,24 @@ How it works:
 - **Sessions** end after three days without use. Membership and role are looked up at every request, so a removed member is out at once.
 - **Roles:** owners and admins manage members, invites and access keys. Only an owner can make, change or remove an owner, and the last one stays.
 - **Access keys** work in one workspace and end after a year unless you choose otherwise. They can't manage people or keys. When a member is removed, their keys go on working; the answer lists them for you to check.
+- **Organisations are kept apart** three times: the address is looked up together with the person's membership or the key, each workspace has its own index, files and answer memory, and its files are encrypted with its organisation's key. Another organisation's address, document or record gives the same 404 as one that doesn't exist. An organisation named in a body, header or query is not read. `test/isolation.test.ts` tries every route from outside; a new route without such a test fails it.
+- **Shared by all:** the model and search model, their settings, and the queue in front of them. `ANTHROPIC_SPEND_LIMIT_USD` is one total for everybody.
+- **Test sets** (`/admin/evals`) don't exist here: they belong to the installation. Neither do commands that work on one organisation's files (`sync`, `ask`, `report` and so on); they stop with a message.
+- **Error messages** about the server's settings, folders or model go to its log. Clients only read that something is wrong.
+- **Retention** (`AUDIT_RETENTION_DAYS`, `RECORDS_RETENTION_DAYS`) runs when a workspace is used, at most once a day. In one that nobody uses, old entries stay.
 - **Requests started by other websites** are refused, by their `Origin`.
-- **Limits:** 10 wrong passwords per account and 60 attempts per address in 15 minutes. They are kept in memory, so run one server process.
+- **Limits:** 10 wrong passwords per account and 60 attempts per address in 15 minutes. They are kept in memory. Only one server can use a database: a second one stops with a message.
 
 Good to know:
 
 - Somebody who knows a person's email address can use up their 10 attempts and keep them from signing in for 15 minutes.
 - Nobody can help a person who loses both phone and backup codes yet. The first pilot needs a procedure for that.
 - Sign-ins and password changes are in the server's log, not in the organisation's security log. Changes to members, invites and keys are in the security log.
+- **Back up three things:** the database, `WORKSPACES_DIR` and, elsewhere, the master key. The database holds each organisation's data key, so database and files only open together. If one of them is missing, the server says so instead of starting an empty organisation.
+- The master key can't be changed yet with several organisations.
+- One organisation can fill the queue and make the others wait, and a waiting person sees how many requests are ahead, whoever they are from (step 8).
+- Every member can ask about every document in a workspace. Restricting single documents is step 7. For a separate group, a workspace can be limited to its members in the database; there is no route for that yet.
+- The database connection must be a direct one: a pooler that shares connections between transactions breaks the rule of one server.
 - Losing `AUTH_SECRET` signs everybody out and makes every second factor unusable. Keep a copy with the other secrets.
 
 ### Access control (production, not pilot)

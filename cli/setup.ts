@@ -13,6 +13,7 @@ import { parseEnv } from "node:util";
 import { withAdminKey } from "../server/adminKey";
 import { loadConfig } from "../src/config";
 import { createService } from "../src/service";
+import { singleOnly } from "./single";
 import { storageOrExit } from "./storage";
 import { localModels, needsModels, OWN, SAMPLES, setEnv } from "./envFile";
 import { printIndexingResult } from "./printIndexing";
@@ -20,6 +21,7 @@ import { printIndexingResult } from "./printIndexing";
 const fresh = !existsSync(".env");
 const before = await readFile(fresh ? ".env.example" : ".env", "utf8");
 let text = before;
+singleOnly(parseEnv(text));
 console.log(fresh ? "Created .env from .env.example." : "Found your .env.");
 
 let missing: string[] = [];

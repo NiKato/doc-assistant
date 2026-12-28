@@ -1,4 +1,5 @@
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,6 +10,7 @@ import { tenancy } from "../src/config";
 import { accountsConfig, multiConfig } from "../server/auth/config";
 import { inviteMail, mailSettings, openMailer, resetMail } from "../server/auth/email";
 import { clientIp } from "../server/security";
+import { forClient, workspacesConfig } from "../server/workspaces";
 
 const good = {
   DATABASE_URL: "postgresql://u:p@localhost/kd", PUBLIC_URL: "https://docs.example.com", AUTH_SECRET: "Zk3v9Qp1Lx7Wm5Rt8Yb2Zk3v9Qp1Lx7Wm5Rt8Yb2", TRUST_PROXY: "true",
@@ -52,6 +54,43 @@ describe("settings for several organisations", () => {
     expect(smtp("smtps://u:p@smtp.example.com:2465")).toMatchObject({ port: 2465, secure: true });
     expect(smtp("smtp://127.0.0.1:1025")).toMatchObject({ port: 1025, requireTLS: false });
   });
+});
+
+describe("settings for the workspaces", () => {
+  const env = { LLM_PROVIDER: "ollama", OLLAMA_MODEL: "m", EMBEDDING_PROVIDER: "local", MASTER_KEY_FILE: "/keys/master.key" };
+  it("has a folder of its own and the limits of a single install", () => {
+    expect(workspacesConfig({ ...env, WORKSPACES_DIR: "/srv/katodoc" })).toMatchObject({ root: "/srv/katodoc", open: 50, masterKeyFile: "/keys/master.key", limits: { maxBodyBytes: 20 * 1024 * 1024, llmConcurrency: 1, maxQueue: 20 } });
+    expect(workspacesConfig(env).root).toBe(join(process.cwd(), "data/workspaces"));
+    expect(workspacesConfig({ ...env, API_MAX_BODY_MB: "5", WORKSPACES_OPEN: "3" })).toMatchObject({ open: 3, limits: { maxBodyBytes: 5 * 1024 * 1024 } });
+  });
+  it("needs a master key, and not beside the data", () => {
+    expect(() => workspacesConfig({ ...env, MASTER_KEY_FILE: "" })).toThrow(/new-key/);
+    expect(() => workspacesConfig({ ...env, WORKSPACES_DIR: "/keys" })).toThrow(/must not be in a folder with the data/);
+    expect(() => workspacesConfig({ ...env, WORKSPACES_DIR: "/" })).toThrow(/must not be in a folder with the data/);
+    for (const open of ["0", "many", "1.5"]) expect(() => workspacesConfig({ ...env, WORKSPACES_OPEN: open })).toThrow(/WORKSPACES_OPEN/);
+  });
+  it("keeps messages for the operator away from clients, and passes on those for them", () => {
+    expect(forClient({ code: "CONFIG", message: "/srv/x is damaged" })).not.toContain("/srv");
+    expect(forClient({ code: "INDEX_MISSING", message: "No index at /srv/x" })).toMatch(/read again/);
+    expect(forClient({ code: "NOT_FOUND", message: "No document a.md." })).toBe("No document a.md.");
+  });
+  it("stops commands made for one organisation, before they read or write anything", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "commands-"));
+    try {
+      await writeFile(join(dir, ".env"), "TENANCY=multi\n");
+      const tsx = import.meta.resolve("tsx");
+      const run = (file: string, ...args: string[]) =>
+        new Promise<{ code: unknown; said: string }>((done) =>
+          execFile(process.execPath, ["--import", tsx, join(import.meta.dirname, "../cli", file), ...args], { cwd: dir, env: { PATH: process.env["PATH"], ...env, TENANCY: "multi" } }, (err, out, said) => done({ code: err?.code ?? 0, said: said + out })),
+        );
+      const all = await Promise.all([run("ask.ts", "hello"), run("sync.ts"), run("ingest.ts"), run("extract.ts", "policy", "x.txt"), run("audit.ts"), run("report.ts"), run("encryption.ts", "on"), run("encryption.ts", "check"), run("setup.ts")]);
+      for (const { code, said } of all) expect([code, said]).toEqual([1, expect.stringMatching(/for an installation with one organisation/)]);
+      expect(await readdir(dir)).toEqual([".env"]);
+      expect(await readFile(join(dir, ".env"), "utf8")).toBe("TENANCY=multi\n");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 describe("emails", () => {

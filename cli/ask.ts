@@ -1,5 +1,5 @@
-import { loadConfig } from "../src/config";
 import { createService } from "../src/service";
+import { singleConfig } from "./single";
 
 const args = process.argv.slice(2);
 const asJson = args.includes("--json");
@@ -9,7 +9,7 @@ if (!question) {
   process.exit(2);
 }
 
-const result = await createService(loadConfig()).ask(question);
+const result = await createService(singleConfig()).ask(question);
 if (asJson) {
   console.log(JSON.stringify(result, null, 2));
 } else {

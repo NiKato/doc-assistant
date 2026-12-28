@@ -40,15 +40,22 @@ async function keysFor({ masterKeyFile, keysPath, orgId }: EncryptionSettings): 
 
 /** A key beside the data it opens protects nothing: whoever takes the folder or its backup has both. */
 export function assertKeyIsApart(config: AppConfig, keyFile: string): void {
-  const inside = Object.values(areasOf(config)).find((dir) => {
+  assertKeyIsOutside(Object.values(areasOf(config)), keyFile);
+}
+
+export function assertKeyIsOutside(dirs: string[], keyFile: string): void {
+  const inside = dirs.find((dir) => {
     const way = relative(resolve(dir), resolve(keyFile));
     return way !== ".." && !way.startsWith(`..${sep}`) && resolve(way) !== way;
   });
   if (inside) throw new AppError("CONFIG", `The master key must not be in a folder with the data it protects (${inside}). Keep it elsewhere, for example in ~/.katodoc/.`);
 }
 
-/** `encrypt`: for the commands that turn encryption on and off; everything else follows the settings. */
-export function openStorage(config: AppConfig, encrypt = config.encryption.masterKeyFile !== undefined): Storage {
+/**
+ * `encrypt`: for the commands that turn encryption on and off; everything else follows the settings.
+ * `dataKeys`: where the keys come from, if not from the file beside the data.
+ */
+export function openStorage(config: AppConfig, encrypt = config.encryption.masterKeyFile !== undefined, dataKeys = () => keysFor(config.encryption)): Storage {
   const { masterKeyFile, keysPath, orgId, workspaceId } = config.encryption;
   if (masterKeyFile === undefined && existsSync(keysPath)) {
     // Going on would look like an empty app, and new files would be written unencrypted beside the others.
@@ -56,7 +63,7 @@ export function openStorage(config: AppConfig, encrypt = config.encryption.maste
   }
   let loading: Promise<DataKeys> | undefined;
   const keys = () =>
-    (loading ??= keysFor(config.encryption).catch((err) => {
+    (loading ??= dataKeys().catch((err) => {
       loading = undefined; // the file may be put back while the app runs
       throw err;
     }));

@@ -100,18 +100,20 @@ export function createApiHandler(deps: ApiDeps) {
     server,
     limiter,
     log,
-    evals: deps.evals ?? new EvalJobs({ evalsDir: server.evalsDir, indexDir: server.evalIndexDir }),
-    outdated: deps.outdated ?? (() => false),
-    checkLlm:
-      deps.checkLlm ??
-      (async () => {
-        if (app.llm.provider !== "ollama") return true;
-        try {
-          return (await fetch(`${app.llm.ollama.host}/api/version`, { signal: AbortSignal.timeout(2000) })).ok;
-        } catch {
-          return false;
-        }
-      }),
+    installation: {
+      evals: deps.evals ?? new EvalJobs({ evalsDir: server.evalsDir, indexDir: server.evalIndexDir }),
+      outdated: deps.outdated ?? (() => false),
+      checkLlm:
+        deps.checkLlm ??
+        (async () => {
+          if (app.llm.provider !== "ollama") return true;
+          try {
+            return (await fetch(`${app.llm.ollama.host}/api/version`, { signal: AbortSignal.timeout(2000) })).ok;
+          } catch {
+            return false;
+          }
+        }),
+    },
   };
   // One client, one workspace: the service this process was started with.
   const workspaces = new WorkspaceRegistry<Workspace>(() => openWorkspace(app, service, limiter), { max: 1, busy: (w) => w.registerRun.active });

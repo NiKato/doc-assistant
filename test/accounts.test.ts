@@ -1,5 +1,5 @@
-import { createHmac, randomUUID } from "node:crypto";
-import { createServer, request as httpRequest, type Server } from "node:http";
+import { randomUUID } from "node:crypto";
+import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Database, openDatabase } from "../src/db/database";
@@ -14,36 +14,21 @@ import type { AccountsConfig } from "../server/auth/config";
 import type { Mail } from "../server/auth/email";
 import { createAccountsHandler } from "../server/auth/handler";
 import { authRoutes } from "../server/auth/routes";
+import { Limiter } from "../server/limiter";
+import type { Workspace } from "../server/workspace";
+import { WorkspaceRegistry } from "../src/tenancy/registry";
+import { appCode, Browser as AnyBrowser, PASSWORD, SITE } from "./browser";
 import { postgresBin, startPostgres, type TestServer } from "./postgres";
 
 const bin = postgresBin();
 if (!bin) console.warn("PostgreSQL is not installed here: the sign-in tests are skipped, not passed.");
 
-const SITE = "https://katodoc.test";
-const PASSWORD = "correct horse battery";
 const operator = { type: "operator", id: "test" } as const;
 
-/** What an authenticator app does with the address in the QR code (RFC 6238). */
-function appCode(uri: string, at = Date.now()): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  const bits = [...new URL(uri).searchParams.get("secret")!.replace(/=+$/, "")].map((c) => alphabet.indexOf(c).toString(2).padStart(5, "0")).join("");
-  const secret = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-  const step = Buffer.alloc(8);
-  step.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
-  const mac = createHmac("sha1", secret).update(step).digest();
-  return String((mac.readUInt32BE(mac.at(-1)! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
 /** A code that is certainly wrong now and in the periods beside it. */
 function wrongCode(uri: string): string {
   const near = [-60_000, -30_000, 0, 30_000, 60_000].map((d) => appCode(uri, Date.now() + d));
   return ["000000", "111111", "222222", "333333", "444444", "555555"].find((c) => !near.includes(c))!;
-}
-
-interface Answer {
-  status: number;
-  body: any;
-  headers: Record<string, string | string[] | undefined>;
-  cookies: string[];
 }
 
 describe.skipIf(!bin)("accounts", () => {
@@ -62,39 +47,9 @@ describe.skipIf(!bin)("accounts", () => {
   const admin = <R = Record<string, any>>(sql: string, values?: unknown[]) => pgServer.admin<R>("kd", sql, values);
   const config: AccountsConfig = { databaseUrl: "", publicUrl: SITE, secure: true, secret: "test-only-Zk3v9Qp1Lx7Wm5Rt8Yb2", mail: { folder: "unused" } };
 
-  /** One browser: keeps cookies, sends the page's Origin. */
-  class Browser {
-    jar = new Map<string, string>();
-    constructor(readonly ip = "198.51.100.7") {}
-    send(method: string, path: string, body?: unknown, headers: Record<string, string | undefined> = {}): Promise<Answer> {
-      const all = {
-        "x-forwarded-proto": "https", "x-forwarded-for": this.ip, "user-agent": "test browser",
-        ...(method !== "GET" && { origin: SITE }), ...(body !== undefined && { "content-type": "application/json" }),
-        ...(this.jar.size && { cookie: [...this.jar].map(([k, v]) => `${k}=${v}`).join("; ") }), ...headers,
-      };
-      return new Promise((resolve, reject) => {
-        const req = httpRequest({ port, host: "127.0.0.1", method, path, headers: Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) }, async (res) => {
-          let text = "";
-          for await (const chunk of res) text += chunk;
-          const cookies = res.headers["set-cookie"] ?? [];
-          for (const c of cookies) {
-            const [, name, value] = /^([^=]+)=([^;]*)/.exec(c)!;
-            if (/max-age=0/i.test(c)) this.jar.delete(name!);
-            else this.jar.set(name!, value!);
-          }
-          resolve({ status: res.statusCode!, body: text ? JSON.parse(text) : undefined, headers: res.headers, cookies });
-        });
-        req.on("error", reject);
-        req.end(body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body));
-      });
-    }
-    get = (path: string) => this.send("GET", path);
-    post = (path: string, body: unknown = {}) => this.send("POST", path, body);
-    del = (path: string) => this.send("DELETE", path);
-    async signIn(email: string, password = PASSWORD) {
-      const a = await this.post("/auth/sign-in", { email, password });
-      expect(a.status, JSON.stringify(a.body)).toBe(200);
-      return a;
+  class Browser extends AnyBrowser {
+    constructor(ip?: string) {
+      super(() => port, ip);
     }
   }
 
@@ -148,10 +103,11 @@ describe.skipIf(!bin)("accounts", () => {
     const log = (line: Record<string, unknown>) => void logs.push(JSON.stringify(line));
     const mailer = { send: async (m: Mail) => { if (!mailWorks) throw new Error("no connection"); mails.push(m); } };
     db = openDatabase(config.databaseUrl, { log });
+    const none = new WorkspaceRegistry<Workspace>(() => { throw new Error("not in these tests: see isolation.test.ts"); }, { max: 1 });
     accounts = openAccounts(config, mailer, log);
     await db.ready();
     await accounts.ready();
-    const deps = { db, accounts, mailer, publicUrl: SITE, site: config, log, attempts: { take: (...a: Parameters<Attempts["take"]>) => attempts.take(...a) } as Attempts };
+    const deps = { db, accounts, mailer, publicUrl: SITE, site: config, log, workspaces: none, shared: { server: { maxBodyBytes: 1000, maxBatchFiles: 1, llmConcurrency: 1, maxQueue: 1 }, limiter: new Limiter(1, 1), log }, attempts: { take: (...a: Parameters<Attempts["take"]>) => attempts.take(...a) } as Attempts };
     server = createServer(createAccountsHandler(deps));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;

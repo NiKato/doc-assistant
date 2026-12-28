@@ -5,7 +5,7 @@
  * It protects against mistakes in this program, not against somebody who has taken it over: that person could name
  * any organisation.
  */
-import pg, { type PoolClient } from "pg";
+import pg, { type Client, type PoolClient } from "pg";
 import { AppError } from "../errors";
 import type { WorkspaceRef } from "../tenancy/context";
 import type { Role } from "../tenancy/permissions";
@@ -43,6 +43,11 @@ export interface Database {
     /** An organisation that nobody has joined yet, for the operator to invite its first owner again. */
     unclaimed(orgSlug: string): Promise<{ orgId: string; name: string } | undefined>;
   };
+  /**
+   * Makes this the only server on the database, until close(). Two would write over each other's files and each count
+   * sign-in attempts for itself. `onLost`: the connection broke and another server was faster.
+   */
+  claim(onLost: () => void): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -62,7 +67,45 @@ export function openDatabase(url: string, opts: { max?: number; log?: (line: Rec
 
   const run = async <R>(on: Pick<PoolClient, "query">, text: string, values: unknown[] = []) => (await on.query<R>({ text, values, queryMode: "extended" })).rows;
 
+  // The lock belongs to this one connection and ends with it, however the process ends.
+  let holder: Client | undefined;
+  let closing = false;
+  const claim = async (onLost: () => void) => {
+    const client = new pg.Client({
+      connectionString: checkedUrl(url, "DATABASE_URL"),
+      connectionTimeoutMillis: 5000,
+      application_name: "katodoc server",
+      // So that the lock of a computer that went off is free again after a minute, not hours.
+      options: "-c tcp_keepalives_idle=30 -c tcp_keepalives_interval=10 -c tcp_keepalives_count=3 -c idle_session_timeout=0",
+    });
+    let lost = false;
+    client.on("error", () => {
+      if (lost || closing) return;
+      lost = true;
+      if (holder === client) void again(onLost);
+    });
+    await client.connect();
+    const { rows } = await client.query<{ mine: boolean }>("SELECT pg_try_advisory_lock(hashtextextended('katodoc server', 0)) AS mine");
+    if (!rows[0]!.mine) {
+      await client.end();
+      throw new AppError("CONFLICT", "Another KatoDoc server is using this database. Stop it first; only one may run. If it just ended, try again in a minute.");
+    }
+    holder = client;
+  };
+  const again = async (onLost: () => void) => {
+    while (!closing) {
+      try {
+        return await claim(onLost);
+      } catch (err) {
+        if (err instanceof AppError) return onLost();
+        await new Promise((r) => setTimeout(r, 1000)); // the database isn't back yet
+      }
+    }
+  };
+
   return {
+    claim,
+
     async ready() {
       const [me] = await run<{ name: string; unbound: boolean }>(
         pool,
@@ -139,6 +182,9 @@ export function openDatabase(url: string, opts: { max?: number; log?: (line: Rec
       },
     },
 
-    close: () => pool.end(),
+    async close() {
+      closing = true;
+      await Promise.all([pool.end(), holder?.end()]);
+    },
   };
 }

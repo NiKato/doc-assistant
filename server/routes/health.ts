@@ -3,7 +3,7 @@ import { describeKinds } from "../../src/extraction/schemas";
 import type { TenantContext } from "../../src/tenancy/context";
 import { can } from "../../src/tenancy/permissions";
 import { send } from "../http";
-import type { Call, Route } from "./route";
+import { type Call, installation, type Route } from "./route";
 
 export const healthRoutes: Route[] = [{ method: "GET", path: "/health", permission: "public", handle: health }];
 
@@ -21,6 +21,7 @@ export function dataLocation(app: AppConfig): { mode: "self-hosted" | "cloud"; p
 }
 
 async function health({ res, ctx, workspace: { app, service }, shared }: Call<TenantContext | undefined>) {
+  const { checkLlm, outdated } = installation({ shared });
   let index: Record<string, unknown>;
   let indexOk = true;
   try {
@@ -31,7 +32,7 @@ async function health({ res, ctx, workspace: { app, service }, shared }: Call<Te
     // Nothing indexed yet, as opposed to an index that is damaged or was made with another model.
     index = { ok: false, error: (err as Error).message, missing: (err as { code?: string }).code === "INDEX_MISSING" };
   }
-  const llmOk = await shared.checkLlm();
+  const llmOk = await checkLlm();
   const ok = indexOk && llmOk;
   const admin = ctx !== undefined && can(ctx, "documents.manage");
   const body = ctx
@@ -46,7 +47,7 @@ async function health({ res, ctx, workspace: { app, service }, shared }: Call<Te
         extractionKinds: describeKinds().map((k) => k.kind),
         dataLocation: dataLocation(app),
         samples: await service.samples(),
-        outdated: admin && shared.outdated(),
+        outdated: admin && outdated(),
       }
     : { status: ok ? "ok" : "degraded" };
   return send(res, ok ? 200 : 503, body);

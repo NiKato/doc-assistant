@@ -278,7 +278,7 @@ const organization: AuthRoute[] = [
       return { status: "ok" };
     },
   },
-  // Documents and questions follow under this address in step 6 of docs/RFC-MULTI-TENANCY.md.
+  // Documents and questions are under this address too: server/routes/, joined in by server/auth/handler.ts.
   { method: "GET", path: "/o/:org/w/:workspace", for: "workspace", permission: "read", handle: ({ params, ctx }) => ({ organization: params["org"], workspace: params["workspace"], role: ctx.role }) },
 ];
 

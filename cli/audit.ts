@@ -6,9 +6,9 @@
  *   npm run audit -- --user anna --type qa
  *   npm run audit -- --json                        # raw records, for jq or a spreadsheet
  */
-import { loadConfig } from "../src/config";
 import { type AuditRecord, readAuditRecords } from "../src/observability/audit";
 import { storageOrExit } from "./storage";
+import { singleConfig } from "./single";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
@@ -19,7 +19,7 @@ const today = new Date().toISOString().slice(0, 10);
 const since = opt("--since") ?? today;
 const until = opt("--until") ?? today;
 
-const storage = await storageOrExit(loadConfig());
+const storage = await storageOrExit(singleConfig());
 const records: AuditRecord[] = await readAuditRecords(storage.folder("audit"), {
   since,
   until,

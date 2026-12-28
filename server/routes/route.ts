@@ -1,24 +1,35 @@
 /**
- * A route says which permission it needs; without one it doesn't compile. server/app.ts checks it before the handler
- * runs, so no handler decides for itself who may call it, and tests can go through every route there is.
+ * A route says which permission it needs; without one it doesn't compile. server/app.ts (one organisation) and
+ * server/auth/handler.ts (several) check it before the handler runs, so no handler decides for itself who may call it, and tests can go through every route there is.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { TenantContext } from "../../src/tenancy/context";
 import type { Permission } from "../../src/tenancy/permissions";
-import type { ServerConfig } from "../config";
+import type { ServerLimits } from "../config";
 import type { EvalJobs } from "../evalJobs";
-import { readBody, readJson } from "../http";
+import { HttpError, readBody, readJson } from "../http";
 import type { Limiter } from "../limiter";
 import type { Workspace } from "../workspace";
 
 /** What every workspace shares. Nothing here holds a client's text. */
 export interface Shared {
-  server: ServerConfig;
+  server: ServerLimits;
   limiter: Limiter;
+  log: (line: Record<string, unknown>) => void;
+  /** Only in a server for one organisation. */
+  installation?: Installation;
+}
+
+/** What concerns the installation and no organisation in it. */
+export interface Installation {
   evals: EvalJobs;
   checkLlm: () => Promise<boolean>;
   outdated: () => boolean;
-  log: (line: Record<string, unknown>) => void;
+}
+
+export function installation({ shared }: Pick<Call, "shared">): Installation {
+  if (!shared.installation) throw new HttpError(404, "NOT_FOUND", "Not here.");
+  return shared.installation;
 }
 
 export interface Call<Ctx = TenantContext> {

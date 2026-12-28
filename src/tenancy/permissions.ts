@@ -21,6 +21,9 @@ const GRANTS = {
 export type Permission = keyof typeof GRANTS;
 export const PERMISSIONS = Object.keys(GRANTS) as Permission[];
 
+/** Belongs to whoever runs the installation. A server for several organisations doesn't have these routes at all. */
+export const isOperatorOnly = (permission: Permission): boolean => GRANTS[permission] === "operator";
+
 export function can(who: { role: Role; operator: boolean }, permission: Permission): boolean {
   const granted: readonly Role[] | "operator" = GRANTS[permission];
   return granted === "operator" ? who.operator : granted.includes(who.role);

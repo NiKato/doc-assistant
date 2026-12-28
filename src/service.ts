@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { AppConfig } from "./config";
+import type { DataKeys } from "./crypto/dataKeys";
 import type { Embedder } from "./embeddings/embedder";
 import { LocalHashEmbedder } from "./embeddings/local";
 import { VoyageEmbedder } from "./embeddings/voyage";
@@ -47,6 +48,8 @@ export function createEmbedder(cfg: AppConfig["embeddings"]): Embedder {
   }
 }
 
+export const createLlm = ({ llm, pricing }: AppConfig): StructuredLlm => (llm.provider === "ollama" ? new OllamaStructuredLlm(llm) : new AnthropicStructuredLlm(llm, pricing));
+
 /** A built-in kind ("policy", "contract", "invoice") or a request's own fields. */
 export type ExtractionRequest = ExtractionKind | { custom: unknown };
 const kindLabel = (k: ExtractionRequest) => (typeof k === "string" ? k : "custom");
@@ -58,6 +61,8 @@ export interface ServiceOverrides {
   audit?: AuditSink;
   /** Folder with the shipped sample documents. */
   samplesDir?: string;
+  /** Where the data keys come from, if not from the file beside the data. */
+  dataKeys?: () => Promise<DataKeys>;
 }
 
 export interface AskOptions {
@@ -79,7 +84,7 @@ const CLI: AuditContext = { userId: "cli" };
  */
 export function createService(config: AppConfig, overrides: ServiceOverrides = {}) {
   const embedder = overrides.embedder ?? createEmbedder(config.embeddings);
-  const storage = openStorage(config);
+  const storage = openStorage(config, undefined, overrides.dataKeys);
   const documents = storage.folder("documents");
   const reports = storage.folder("indexing-reports");
   const sink = overrides.sink ?? new JsonlTraceSink(storage.traces);
@@ -92,8 +97,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
   const audit = new AuditLog(config.audit, overrides.audit ?? new DailyJsonlAuditSink(storage.folder("audit")));
   const modelId = `${config.llm.provider}:${config.llm.model ?? "unknown"}`;
 
-  const getLlm = () =>
-    (llm ??= config.llm.provider === "ollama" ? new OllamaStructuredLlm(config.llm) : new AnthropicStructuredLlm(config.llm, config.pricing));
+  const getLlm = () => (llm ??= createLlm(config));
   const getRetriever = async () => {
     if (!retriever) {
       const store = await JsonVectorStore.load(storage.index, embedder.id);
@@ -295,6 +299,16 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
      */
     sync(dir = config.docsDir) {
       return runIndexing("sync", dir);
+    },
+
+    /**
+     * A new workspace gets its documents folder and an empty index, so that it answers instead of failing. Only a new
+     * one: where there is an index already, a missing folder means that files are missing.
+     */
+    async startEmpty(): Promise<void> {
+      if ((await storage.index.folder.has(storage.index.name)) || (await documents.list({ deep: true, strict: true })).length) return;
+      await mkdir(documents.dir, { recursive: true, mode: 0o700 });
+      await runIndexing("sync", config.docsDir, true);
     },
 
     audit,

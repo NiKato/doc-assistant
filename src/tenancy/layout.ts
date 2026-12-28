@@ -11,9 +11,12 @@ function safeId(id: string): string {
   return id;
 }
 
+/** Everything of one organisation, and nothing else. */
+export const orgDir = (root: string, orgId: string) => join(root, safeId(orgId));
+
 /** `base` with every path and secret that belongs to one workspace replaced; models and limits stay shared. */
 export function workspaceConfig(base: AppConfig, root: string, ref: WorkspaceRef): AppConfig {
-  const dir = join(root, safeId(ref.orgId), safeId(ref.workspaceId));
+  const dir = join(orgDir(root, ref.orgId), safeId(ref.workspaceId));
   const { hashSecret } = base.audit;
   return {
     ...base,
@@ -22,7 +25,7 @@ export function workspaceConfig(base: AppConfig, root: string, ref: WorkspaceRef
     registerPath: join(dir, "obligations.json"),
     records: { ...base.records, dir: join(dir, "records") },
     // One set of data keys per organisation; the workspace is sealed into each file.
-    encryption: { ...base.encryption, keysPath: join(root, ref.orgId, "data-keys.json"), orgId: ref.orgId, workspaceId: ref.workspaceId },
+    encryption: { ...base.encryption, keysPath: join(orgDir(root, ref.orgId), "data-keys.json"), orgId: ref.orgId, workspaceId: ref.workspaceId },
     traceLogPath: join(dir, "logs", "traces.jsonl"),
     ingestReportDir: join(dir, "logs", "ingest"),
     // The same question must not give the same hash for two organisations.

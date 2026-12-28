@@ -8,17 +8,21 @@ export interface ApiKey {
   key: string;
 }
 
-export interface ServerConfig {
-  host: string;
-  port: number;
-  keys: ApiKey[];
-  adminKeys: ApiKey[];
+/** What one request may bring, and how many may wait: the same for one organisation and for several. */
+export interface ServerLimits {
   maxBodyBytes: number;
   maxBatchFiles: number;
   /** Model calls allowed at once. A CPU-bound local model does one at a time; more just queue inside Ollama and time out. */
   llmConcurrency: number;
   /** Requests allowed to wait for a model slot before the server answers 503 "busy". */
   maxQueue: number;
+}
+
+export interface ServerConfig extends ServerLimits {
+  host: string;
+  port: number;
+  keys: ApiKey[];
+  adminKeys: ApiKey[];
   /** Reload the index when the index file is replaced, e.g. by `npm run sync` run from the command line. */
   watchIndex: boolean;
   /** Test sets the admin page can run: <evalsDir>/dataset.jsonl and <evalsDir>/clients/<name>/dataset.jsonl. */
@@ -60,12 +64,26 @@ export function parseKeys(raw: string | undefined, name: string): ApiKey[] {
   });
 }
 
-export function loadServerConfig(app: AppConfig, env: NodeJS.ProcessEnv = process.env): ServerConfig {
+function read(env: NodeJS.ProcessEnv) {
   const parsed = Env.safeParse(env);
   if (!parsed.success) {
     throw new AppError("CONFIG", `Invalid server configuration: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   }
-  const e = parsed.data;
+  return parsed.data;
+}
+
+export function serverLimits(app: AppConfig, env: NodeJS.ProcessEnv = process.env): ServerLimits {
+  const e = read(env);
+  return {
+    maxBodyBytes: (e.API_MAX_BODY_MB ?? 20) * 1024 * 1024,
+    maxBatchFiles: e.API_MAX_BATCH_FILES ?? 50,
+    llmConcurrency: e.LLM_CONCURRENCY ?? (app.llm.provider === "ollama" ? 1 : 4),
+    maxQueue: e.API_MAX_QUEUE ?? 20,
+  };
+}
+
+export function loadServerConfig(app: AppConfig, env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  const e = read(env);
   const keys = parseKeys(e.API_KEYS, "API_KEYS");
   const adminKeys = parseKeys(e.ADMIN_API_KEYS, "ADMIN_API_KEYS");
   if (keys.length === 0 && adminKeys.length === 0) {
@@ -76,10 +94,7 @@ export function loadServerConfig(app: AppConfig, env: NodeJS.ProcessEnv = proces
     port: e.API_PORT ?? 8080,
     keys,
     adminKeys,
-    maxBodyBytes: (e.API_MAX_BODY_MB ?? 20) * 1024 * 1024,
-    maxBatchFiles: e.API_MAX_BATCH_FILES ?? 50,
-    llmConcurrency: e.LLM_CONCURRENCY ?? (app.llm.provider === "ollama" ? 1 : 4),
-    maxQueue: e.API_MAX_QUEUE ?? 20,
+    ...serverLimits(app, env),
     watchIndex: e.API_WATCH_INDEX !== "false",
     evalsDir: e.EVALS_DIR,
     evalIndexDir: e.EVAL_INDEX_DIR,

@@ -1,6 +1,6 @@
 # RFC: KatoDoc for many client organisations
 
-Status: **steps 1 to 5 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
+Status: **steps 1 to 6 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
 Everything under "What exists" was read in the code. Everything else is a proposal.
 
 ## 1. Summary
@@ -90,8 +90,9 @@ Paths first, subdomains later. `acme.katodoc.example` needs a wildcard certifica
 
 `WorkspaceRegistry.get(ctx)` builds the config for one workspace and calls the existing `createService()`. It keeps a limited number open and closes the least recently used. Shared between workspaces: the embedding client, the model client and the fair queue. Never shared: index, answer memory, register, records, register run, audit secret.
 
-- The queue takes turns between organisations, so one client's 50-file batch can't block another's question (F2).
-- Indexes are held in memory, so **one app process at first**. A PostgreSQL advisory lock per workspace protects writes if a second process is ever started by mistake. Scaling out means moving the index behind the existing `VectorStore` interface; it is not part of this plan.
+- Built: one model client for all workspaces, so the spending limit stays one total. Its error messages are logged, and clients get a general one.
+- Step 8: the queue takes turns between organisations, so one client's 50-file batch can't block another's question (F2).
+- Indexes are held in memory, so **one app process at first**. Built: a PostgreSQL advisory lock lets only one server use a database, not one lock per workspace as first planned: sign-in attempts are counted in memory too. Scaling out means moving the index behind the existing `VectorStore` interface; it is not part of this plan.
 - No `pgvector`: vectors in PostgreSQL would have to be readable by the database to be searchable, which works against encrypting them.
 
 ### 4.3 Roles
@@ -187,8 +188,8 @@ PostgreSQL 17 or 18. Built and tested on 14 and 15, the versions at hand; 14 rea
 |---|---|
 | `0001_roles`, built | Roles: `katodoc_owner` (migrations only), `katodoc_app` (no ownership, no `BYPASSRLS`), `katodoc_purge` (retention and deletion), `katodoc_lookup` (owns the few lookup functions, can read only what they need) |
 | `0002_tenancy`, built | `organizations`, `memberships`, `workspaces`, `workspace_members`, `invites`, `api_keys` |
-| `0003_keys`, built | `org_keys` (wrapped data keys, version, provider, key id). Until step 6 the keys are still read from `data-keys.json` |
-| `0004_documents`, built | `documents`, `document_versions`, `document_grants` |
+| `0003_keys`, built | `org_keys` (wrapped data keys, version, provider, key id). The first one is made when an organisation's workspace is first opened. A single install keeps its `data-keys.json` |
+| `0004_documents`, built | `documents`, `document_versions`, `document_grants`. Not filled yet: step 7 uses them for restricted documents |
 | `0005_audit`, built | `audit_logs` |
 | `0006_identity`, built | Better Auth's tables for users, accounts, sessions, second factors and verification, in schema `katodoc_auth` (some hosts already use `auth`), and the foreign key from `memberships`. People belong to no organisation, so no row security there |
 | Step 8 | `org_limits`, `usage_counters`, `jobs` (scan, index, export, delete), `deletion_receipts` |
@@ -253,7 +254,7 @@ Each step is one reviewable commit, with all existing tests passing unchanged in
 | 3, done | **Storage interface** with plain and encrypted versions, a key file, and a command to turn encryption on and off. Off unless `MASTER_KEY_FILE` is set | New `src/storage/{folder,encryptedFolder,storage,convert}.ts`, `src/crypto/{envelope,keyProvider,dataKeys}.ts`, `cli/encryption.ts`; the modules in step 1 plus `register.ts`, `records.ts`, `audit.ts` |
 | 4, done | **PostgreSQL**, migrations, roles, row security, `withTenant`, creating an organisation, the security log's table. The app doesn't use it yet | New `db/migrations/`, `src/db/`, `src/tenancy/organizations.ts`, `cli/migrate.ts`, `test/db.test.ts`; `src/config.ts` |
 | 5, done | **Accounts, sessions, invites, API keys**, role checks, security headers, HSTS. An API only: no pages, no documents | New `server/auth/`, `server/security.ts`, `server/multi.ts`, `src/tenancy/{members,invites,apiKeys,securityLog}.ts`, `cli/organization.ts`, `test/accounts.test.ts`; `server/main.ts` (the single server moved to `server/single.ts`) |
-| 6 | **Tenant addresses and the isolation tests** | `server/routes/`, new `test/isolation.test.ts` |
+| 6, done | **Tenant addresses and the isolation tests.** The routes of the app under `/o/<org>/w/<workspace>`, keys from the database, one server per database | New `server/workspaces.ts`, `src/tenancy/orgKeys.ts`, `cli/single.ts`, `test/isolation.test.ts`; `server/auth/handler.ts`, `server/multi.ts` |
 | 7 | **Documents:** restricted access, signed download, scan, redaction | `src/retrieval/retriever.ts`, `src/store/vectorStore.ts:158`, `src/qa/reuse.ts`, new `src/ingest/{scan,redact}.ts` |
 | 8 | **Security log, quotas, rate limits, fair queue, retention, export, deletion** | New `src/tenancy/{audit,limits,lifecycle}.ts`; `server/app.ts` `Limiter` |
 | 9 | **Import** of an existing install as an organisation (copies, never moves) and the hosted deployment | New `cli/tenant.ts`, `deploy/hosted/`; `Dockerfile` |
@@ -297,7 +298,7 @@ Steps 1 and 2 need none of these.
 - **It weakens the strongest isolation KatoDoc has.** One server per client can't leak between clients. Keep offering that for sensitive clients; `TENANCY=single` exists for this.
 - **It adds duties, not only features:** backups, updates, incident response, a data processing agreement, and a person on call.
 - **Cloud models are unmeasured here.** No accuracy or speed result in this repo used them. D4 depends on that test.
-- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 5 have been built and run.
+- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 6 have been built and run.
 
 ## Sources
 

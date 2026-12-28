@@ -11,19 +11,19 @@
  * and posts the summary (counts and alerts, no question text) to REPORT_WEBHOOK_URL if set.
  * Exit code 1 when there is a critical or warning alert, so a scheduler can flag the run.
  */
-import { loadConfig } from "../src/config";
 import { readAuditRecords } from "../src/observability/audit";
 import { buildReport, formatReport, formatSummary } from "../src/observability/report";
 import type { TraceRecord } from "../src/observability/trace";
 import type { FileRef } from "../src/storage/folder";
 import { storageOrExit } from "./storage";
+import { singleConfig } from "./single";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
-const config = loadConfig();
+const config = singleConfig();
 
 const DAY = 86_400_000;
 const startOfUtcDay = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());

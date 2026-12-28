@@ -6,17 +6,18 @@
  *   npm run encryption -- check              open every encrypted file, e.g. after restoring a backup
  *   npm run encryption -- change-key <file>  switch to another master key; files stay as they are
  *   npm run encryption -- off --delete-encrypted    go back to ordinary files
- * All but new-key need MASTER_KEY_FILE in .env, and all but check need the app stopped. No key is ever printed.
+ * All but new-key need MASTER_KEY_FILE in .env and one organisation, and all but check need the app stopped. No key is ever printed.
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AppConfig, loadConfig } from "../src/config";
+import { type AppConfig, loadConfig, tenancy } from "../src/config";
 import { createDataKeys, rewrapDataKeys } from "../src/crypto/dataKeys";
 import { createMasterKeyFile, fileKeyProvider } from "../src/crypto/keyProvider";
 import { AppError } from "../src/errors";
 import { anyEncrypted, convert, retireDataKeys, type StoredFile, storedFiles } from "../src/storage/convert";
 import { assertKeyIsApart, openStorage } from "../src/storage/storage";
+import { singleConfig } from "./single";
 
 const [command, ...rest] = process.argv.slice(2);
 const file = rest.find((a) => !a.startsWith("--"));
@@ -31,7 +32,7 @@ const count = (files: StoredFile[]) => {
 const names = (files: StoredFile[]) => files.map((f) => `  ${f.area}/${f.name}`).join("\n");
 
 function settings(): AppConfig {
-  const config = loadConfig();
+  const config = singleConfig();
   if (!config.encryption.masterKeyFile) throw new AppError("CONFIG", "Set MASTER_KEY_FILE in .env first. To make a key: npm run encryption -- new-key");
   assertKeyIsApart(config, config.encryption.masterKeyFile);
   return config;
@@ -57,7 +58,7 @@ async function newKey() {
   }
   if (config) assertKeyIsApart(config, path);
   await createMasterKeyFile(path);
-  console.log(`Made a master key: ${path}\n\n${BACKUP}\n\nNext, add this line to .env:\n  MASTER_KEY_FILE=${path}\nand run: npm run encryption -- on`);
+  console.log(`Made a master key: ${path}\n\n${BACKUP}\n\nNext, add this line to .env:\n  MASTER_KEY_FILE=${path}${tenancy() === "multi" ? "" : "\nand run: npm run encryption -- on"}`);
 }
 
 async function on() {
