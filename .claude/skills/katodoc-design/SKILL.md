@@ -54,7 +54,9 @@ Headline, one real answer, the scene, four recorded answers (not in the document
 - One main action per screen: the demo at the top, writing to us at the end.
 
 - One three.js scene (the user asked for it), driven by scroll, never taking the scroll over. Real sample text on the sheets, checked by a test. Without WebGL, with reduced motion or data saving, the five steps are a plain list.
-- No scroll effects besides the scene and the rosette, no fade-ins, nothing that can get stuck hidden.
+- One ball (the user asked for it, 2026-12-28; `scripts/site/route.js`) follows the scroll down the whole page and draws a line behind it: from the checked quote, past every step, answer and deadline, to the contact button. It carries the engraved pattern and rolls. It stays in empty space and never touches text; it swings across only between sections. A new section needs its own stretch of the route. With reduced motion there is no ball.
+- Everything that follows the scroll eases by the same amount (95 ms).
+- No scroll effects besides the scene, the rosette and the ball, no fade-ins, nothing that can get stuck hidden.
 
 ## Check before shipping
 

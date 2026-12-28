@@ -1,6 +1,6 @@
 /**
  * `npm run build:site`: bundle the case study's scroll scene (three.js, only the parts used) into
- * site/js/scene.js and the pattern behind it into site/js/seal.js, write the saved answers and obligations into the page, make the recorded demo (site/demo/), then refresh the client/ copy of the page, its fonts and its script.
+ * site/js/scene.js and the pattern behind it into site/js/seal.js and the rolling ball into site/js/route.js, write the saved answers and obligations into the page, make the recorded demo (site/demo/), then refresh the client/ copy of the page, its fonts and its script.
  */
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
@@ -9,7 +9,7 @@ import { buildDemo } from "./site/demo-page";
 import { insertDuties, renderDuties } from "./site/duties";
 
 await build({
-  entryPoints: ["scripts/site/scene.js", "scripts/site/seal.js"],
+  entryPoints: ["scripts/site/scene.js", "scripts/site/seal.js", "scripts/site/route.js"],
   outdir: "site/js",
   bundle: true,
   minify: true,

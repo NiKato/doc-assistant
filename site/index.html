@@ -43,6 +43,16 @@
   /* js/seal.js: engraved lines, as on a banknote or a certificate; it stays in view while the blue scrolls by */
   .seal { display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100svh; margin-bottom: -100vh; margin-bottom: -100svh; }
   .field > .wrap { position: relative; }
+  /* js/route.js: the ball that rolls down the page with the scroll, in empty space only */
+  main { position: relative; }
+  .route svg { position: absolute; left: 0; z-index: 1; overflow: hidden; pointer-events: none; --line: #fff; --under: var(--field); }
+  .route .ground { --line: var(--blue); --under: var(--ground); }
+  .route path { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-linejoin: round; }
+  .route .ahead { stroke-width: 1.5; opacity: .3; }
+  .route circle { fill: var(--under); stroke: var(--line); stroke-width: 2; transition: fill .25s; }
+  .route circle.on, .route .ball circle { fill: var(--line); }
+  .route .ball circle { stroke: none; }
+  .route ellipse { fill: none; stroke: var(--under); stroke-width: .07; }
   .field a { color: #fff; }
   .field :focus-visible { outline-color: #fff; }
   header { display: flex; align-items: center; gap: 28px; min-height: 80px; }
@@ -162,7 +172,7 @@
     .end .paper { padding: 28px 24px; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .live .path li { transition: none; } }
-  @media print { .field { background: none; color: #15326e; } .stage, .seal, .go, header a { display: none !important; } }
+  @media print { .field { background: none; color: #15326e; } .stage, .seal, .route, .go, header a { display: none !important; } }
 </style>
 </head>
 <body>
@@ -290,15 +300,20 @@
     let scene;
     try { scene = await (await import("./js/scene.js")).createScene(stage); }
     catch { journey.classList.remove("live"); stage.hidden = true; return; }
-    let frame = 0;
-    const follow = () => {
+    let frame = 0, eased = null, before = 0;
+    const follow = (time = 0) => {
       frame = 0;
       const middle = innerHeight / 2, at = steps.map((li) => { const r = li.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
       let p = 0;
       if (middle >= at.at(-1)) p = steps.length - 1;
       else for (let i = 0; i < at.length - 1; i++) if (middle >= at[i] && middle < at[i + 1]) p = i + (middle - at[i]) / (at[i + 1] - at[i]);
       steps.forEach((li, i) => li.classList.toggle("now", i === Math.round(p)));
-      scene.set(p);
+      // The documents ease after the scroll in step with the ball.
+      eased = eased === null ? p : p + (eased - p) * Math.exp(-Math.min(50, time - before || 16) / 95);
+      if (Math.abs(p - eased) < 0.0005) eased = p;
+      before = time;
+      scene.set(eased);
+      if (eased !== p) wake();
     };
     const wake = () => { frame ||= requestAnimationFrame(follow); };
     addEventListener("scroll", wake, { passive: true });
@@ -359,6 +374,8 @@
     calm.addEventListener("change", wake);
     wake();
   }).catch(() => {});
+
+  import("./js/route.js").then(({ startRoute }) => startRoute(document.querySelector("main"))).catch(() => {});
 
   if (!calm.matches && !navigator.connection?.saveData && webgl()) start();
 </script>

@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain JavaScript module, shared with the browser bundle
 import * as scene from "../scripts/site/scene-text.js";
+// @ts-expect-error plain JavaScript module, shared with the browser bundle
+import { at, trace } from "../scripts/site/route.js";
 import { loadDocument } from "../src/ingest/loaders";
 import { canonicalForMatch } from "../src/ingest/normalize";
 import { sanitizeText } from "../src/ingest/sanitize";
@@ -35,6 +37,29 @@ describe("scroll scene text", () => {
     expect(await readFile("client/katocode-case-study.html", "utf8")).toBe(html);
     expect(await readFile("client/js/scene.js", "utf8")).toBe(await readFile("site/js/scene.js", "utf8"));
     expect(await readFile("client/js/seal.js", "utf8")).toBe(await readFile("site/js/seal.js", "utf8"));
+    expect(await readFile("client/js/route.js", "utf8")).toBe(await readFile("site/js/route.js", "utf8"));
+  });
+});
+
+describe("the ball's route", () => {
+  const points = trace([
+    { x: 700, y: 600, r: 18 }, { x: 44, y: 1000, r: 14 }, { x: 44, y: 3000, r: 14 },
+    { x: 530, y: 3200, r: 14, swell: 6 }, { x: 420, y: 3400, r: 18, side: true },
+  ]) as { x: number; y: number; r: number; s: number }[];
+
+  it("only ever goes down, in small steps, and ends beside the button", () => {
+    for (let i = 1; i < points.length; i++) {
+      expect(points[i]!.y).toBeGreaterThanOrEqual(points[i - 1]!.y);
+      expect(points[i]!.s).toBeGreaterThan(points[i - 1]!.s);
+      expect(points[i]!.s - points[i - 1]!.s).toBeLessThan(25);
+    }
+    expect(points.at(-1)).toMatchObject({ x: 420, y: 3400, r: 18 });
+  });
+
+  it("stays at its two ends when the page is scrolled past them", () => {
+    expect(at(points, "y", -100)).toMatchObject({ x: 700, y: 600 });
+    expect(at(points, "y", 9999)).toMatchObject({ x: 420, y: 3400 });
+    expect(at(points, "y", 2000)).toMatchObject({ x: 44 });
   });
 });
 
