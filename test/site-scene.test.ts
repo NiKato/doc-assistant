@@ -36,7 +36,6 @@ describe("scroll scene text", () => {
     for (const text of [scene.QUESTION, scene.ANSWER, scene.QUOTE]) expect(html).toContain(text);
     expect(await readFile("client/katocode-case-study.html", "utf8")).toBe(html);
     expect(await readFile("client/js/scene.js", "utf8")).toBe(await readFile("site/js/scene.js", "utf8"));
-    expect(await readFile("client/js/seal.js", "utf8")).toBe(await readFile("site/js/seal.js", "utf8"));
     expect(await readFile("client/js/route.js", "utf8")).toBe(await readFile("site/js/route.js", "utf8"));
   });
 });
@@ -44,10 +43,10 @@ describe("scroll scene text", () => {
 describe("the ball's route", () => {
   const points = trace([
     { x: 700, y: 600, r: 18 }, { x: 44, y: 1000, r: 14 }, { x: 44, y: 3000, r: 14 },
-    { x: 530, y: 3200, r: 14, swell: 6 }, { x: 420, y: 3400, r: 18, side: true },
+    { x: 530, y: 3200, r: 14, swell: 6 }, { x: 420, y: 3400, r: 18, grow: (t: number) => t ** 2 },
   ]) as { x: number; y: number; r: number; s: number }[];
 
-  it("only ever goes down, in small steps, and ends beside the button", () => {
+  it("only ever goes down, in small steps, and ends behind the offer", () => {
     for (let i = 1; i < points.length; i++) {
       expect(points[i]!.y).toBeGreaterThanOrEqual(points[i - 1]!.y);
       expect(points[i]!.s).toBeGreaterThan(points[i - 1]!.s);

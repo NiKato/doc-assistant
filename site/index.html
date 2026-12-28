@@ -39,20 +39,16 @@
   .field { background: var(--field); color: #fff; overflow-x: clip; }
   /* the header lies on the same blue, so the pattern runs up behind it */
   .bar { position: relative; z-index: 2; background: none; }
-  main > .field:first-child { margin-top: -80px; }
-  /* js/seal.js: engraved lines, as on a banknote or a certificate; it stays in view while the blue scrolls by */
-  .seal { display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100svh; margin-bottom: -100vh; margin-bottom: -100svh; }
-  .field > .wrap { position: relative; }
-  /* js/route.js: the ball that rolls down the page with the scroll, in empty space only */
+  main > .seal + .field { margin-top: -80px; }
+  /* js/route.js: engraved lines, as on a banknote; the rosette follows the scroll, as a ball where the page is not blue */
   main { position: relative; }
-  .route svg { position: absolute; left: 0; z-index: 1; overflow: hidden; pointer-events: none; --line: #fff; --under: var(--field); }
-  .route .ground { --line: var(--blue); --under: var(--ground); }
-  .route path { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-linejoin: round; }
+  .seal { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; pointer-events: none; }
+  main .wrap { position: relative; }
+  .route svg { position: absolute; left: 0; overflow: hidden; pointer-events: none; }
+  .route path { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; }
   .route .ahead { stroke-width: 1.5; opacity: .3; }
-  .route circle { fill: var(--under); stroke: var(--line); stroke-width: 2; transition: fill .25s; }
-  .route circle.on, .route .ball circle { fill: var(--line); }
-  .route .ball circle { stroke: none; }
-  .route ellipse { fill: none; stroke: var(--under); stroke-width: .07; }
+  .route circle { fill: var(--ground); stroke: var(--blue); stroke-width: 2; transition: fill .25s; }
+  .route circle.on { fill: var(--blue); }
   .field a { color: #fff; }
   .field :focus-visible { outline-color: #fff; }
   header { display: flex; align-items: center; gap: 28px; min-height: 80px; }
@@ -122,8 +118,6 @@
 
   /* the page closes as it opened: the offer, on the engraved blue */
   .end { margin-top: 120px; padding: 0; }
-  .end .seal { position: absolute; inset: 0; height: 100%; margin: 0; }
-  .end { position: relative; overflow: hidden; }
   .end .open { padding-block: 104px; }
   .end h2 { color: #fff; font-size: clamp(38px, 5.2vw, 64px); line-height: 1.04; }
   .end .paper { transform: none; padding: 36px 40px; }
@@ -181,8 +175,8 @@
   <header class="wrap"><b>KatoDoc</b><a href="demo/">Demo</a><a href="#duties">Obligations</a><a href="#pilot">Pilot</a></header>
 </div>
 <main id="main">
+<canvas class="seal" aria-hidden="true"></canvas>
 <div class="field">
-  <canvas class="seal" aria-hidden="true"></canvas>
   <div class="wrap open">
     <div class="say">
       <h1><span>Ask your documents.</span> <span>Check the answer.</span></h1>
@@ -267,7 +261,6 @@
 </div>
 
 <section class="field end" id="pilot">
-  <canvas class="seal" aria-hidden="true"></canvas>
   <div class="wrap open">
     <div class="say">
       <h2>Try it on your own documents</h2>
@@ -326,55 +319,7 @@
     follow();
   };
 
-  // The seal opens once behind the example, then moves to the documents and turns with the scroll.
-  const seal = document.querySelector(".seal"), paper = document.querySelector(".paper"), say = document.querySelector(".say");
-  const mix = (a, b, t) => a + (b - a) * t, ease = (t) => 1 - (1 - t) ** 3;
-  import("./js/seal.js").then(({ createSeal }) => {
-    const paint = createSeal(seal);
-    if (!paint) return;
-    let frame = 0, begun = 0;
-    const draw = (now) => {
-      frame = 0;
-      begun ||= now;
-      if (seal.parentElement.getBoundingClientRect().bottom < 0) return;
-      const wide = innerWidth > 900, h = seal.clientHeight, top = seal.getBoundingClientRect().top;
-      const live = journey.classList.contains("live"), card = paper.getBoundingClientRect(), text = say.getBoundingClientRect();
-      // Each place is as large as it can be without touching the words beside it.
-      const a = wide ? { x: card.left + card.width * 0.8, y: card.top + card.height * 0.5 } : { x: card.left + card.width * 0.6, y: card.bottom };
-      a.r = wide ? a.x - text.right - 12 : a.y - text.bottom - 12;
-      let b = a, t = 0;
-      if (!live) a.r = Math.min(a.r, steps[0].getBoundingClientRect().top - a.y - 12);
-      else {
-        const box = stage.getBoundingClientRect(), words = steps[0].getBoundingClientRect();
-        b = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-        b.r = wide ? b.x - words.right - 8 : box.height * 0.56;
-        t = Math.min(1, Math.max(0, 1 - box.top / (h * 0.75)));
-      }
-      const open = calm.matches ? 1 : ease(Math.min(1, (now - begun) / 1800));
-      paint({
-        x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) - top, radius: mix(a.r, b.r, t), fade: 80 - scrollY,
-        weave: open,
-        turn: calm.matches ? 0 : scrollY / 2600 - (1 - open) * 0.5,
-      });
-      if (open < 1) wake();
-    };
-    const wake = () => { frame ||= requestAnimationFrame(draw); };
-    // The one at the end stands still behind the offer, and is drawn when the reader gets near it.
-    const end = document.querySelector(".end .seal"), offer = document.querySelector(".end .paper"), words = document.querySelector(".end .say");
-    let paintEnd;
-    const close = () => {
-      paintEnd ??= createSeal(end);
-      const box = end.getBoundingClientRect(), card = offer.getBoundingClientRect(), text = words.getBoundingClientRect(), wide = innerWidth > 900;
-      const x = card.left + card.width * (wide ? 0.8 : 0.6), y = wide ? card.top + card.height / 2 : card.bottom;
-      paintEnd?.({ x: x - box.left, y: y - box.top, radius: wide ? x - text.right - 12 : y - text.bottom - 12 });
-    };
-    new IntersectionObserver(([e], me) => { if (e.isIntersecting) { me.disconnect(); close(); addEventListener("resize", close); } }, { rootMargin: "400px" }).observe(end);
-    addEventListener("scroll", wake, { passive: true });
-    addEventListener("resize", wake);
-    calm.addEventListener("change", wake);
-    wake();
-  }).catch(() => {});
-
+  // The engraved rosette follows the scroll down the whole page.
   import("./js/route.js").then(({ startRoute }) => startRoute(document.querySelector("main"))).catch(() => {});
 
   if (!calm.matches && !navigator.connection?.saveData && webgl()) start();

@@ -1,14 +1,16 @@
 /**
- * The ball on the KatoDoc page: it leaves the checked quote at the top, rolls down the page with the scroll, draws a line
- * behind it, passes every step, answer and deadline, and stops at the contact button. Built by `npm run build:site`
- * into site/js/route.js.
+ * The engraved rosette of the KatoDoc page, which follows the scroll as one object from top to bottom. It opens behind the
+ * checked quote, turns behind the documents, winds itself up into a ball where the blue ends, rolls past the questions
+ * and deadlines with a line behind it, and opens again behind the offer. Built by `npm run build:site` into site/js/route.js.
  *
- * The route only uses empty space: the page margin, the gap between two columns and the bands between sections. It lies in
- * the page itself, so it scrolls with the text; only the ball and the end of the line are redrawn. It is white on blue
- * and blue on the page's ground, and changes exactly at the edge, because each part of the page has its own drawing.
+ * As a ball it only uses empty space: the page margin, the gap between two columns and the bands between sections. The
+ * canvas lies behind the text and in front of the coloured grounds. The line lies in the page itself.
  */
+import { createSeal } from "./seal.js";
+
 const NS = "http://www.w3.org/2000/svg";
 const mix = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const el = (name, attributes, parent) => {
   const e = document.createElementNS(NS, name);
   for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v);
@@ -25,10 +27,9 @@ export function trace(nodes) {
     const steps = Math.max(1, Math.ceil(a.x === b.x ? (b.y - a.y) / 16 : Math.hypot(b.x - a.x, b.y - a.y) / 5));
     for (let k = 1; k <= steps; k++) {
       const t = k / steps, last = points.at(-1);
-      // It swings from side to side in an S, and into the button from the side.
-      const x = b.side ? cubic(a.x, a.x, mix(a.x, b.x, 0.45), b.x, t) : cubic(a.x, a.x, b.x, b.x, t);
-      const y = b.side ? cubic(a.y, mix(a.y, b.y, 0.75), b.y, b.y, t) : cubic(a.y, a.y + bend, b.y - bend, b.y, t);
-      points.push({ x, y, r: mix(a.r, b.r, t) + (b.swell ?? 0) * Math.sin(Math.PI * t), s: last.s + Math.hypot(x - last.x, y - last.y) });
+      // It swings from side to side in an S. `b.grow` bends how the size changes on the way.
+      const x = cubic(a.x, a.x, b.x, b.x, t), y = cubic(a.y, a.y + bend, b.y - bend, b.y, t);
+      points.push({ x, y, r: mix(a.r, b.r, (b.grow ?? ((v) => v))(t)) + (b.swell ?? 0) * Math.sin(Math.PI * t), s: last.s + Math.hypot(x - last.x, y - last.y) });
     }
   }
   return points;
@@ -46,91 +47,114 @@ export function at(points, key, value) {
 
 export function startRoute(main) {
   const find = (q) => main.querySelector(q), all = (q) => [...main.querySelectorAll(q)];
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const canvas = find(".seal"), paint = createSeal(canvas);
+  if (!paint) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)"), dark = matchMedia("(prefers-color-scheme: dark)");
   const box = document.createElement("div");
   box.className = "route"; box.setAttribute("aria-hidden", "true");
   main.append(box);
 
-  let points = [], parts = [], first = 0, begin = 0, last = 0, finish = 0, top = 0, now = null, angle = 0, before = 0, frame = 0;
+  let points = [], keys = [], line = null, edges = [0, 0, 0], ground = [1, 1, 1], top = 0, now = null, before = 0, begun = 0, spin = 0, frame = 0;
 
   const layout = () => {
-    if (calm.matches) return;
     const origin = main.getBoundingClientRect();
     top = origin.top + scrollY;
     const rect = (e) => { const r = e.getBoundingClientRect(); return { left: r.left - origin.left, right: r.right - origin.left, top: r.top - origin.top, bottom: r.bottom - origin.top, y: (r.top + r.bottom) / 2 - origin.top }; };
-    const steps = all(".path li").map(rect), live = !!find(".live"), card = rect(find(".paper")), field = rect(find(".field")), end = rect(find(".end"));
-    const button = rect(find(".end .button")), lede = rect(find(".end .lede"));
-    const wide = innerWidth > 900, content = steps[0].left, width = origin.width;
-    // Room beside the text: half the margin on a computer, a narrow strip along the edge on a phone.
-    const margin = wide ? content - Math.min(content / 2, 44) : 8, r = wide ? Math.min(14, content / 2 - 2) : 6, big = wide ? 18 : 11, swell = wide ? 6 : 7;
-    const column = (id) => rect(find(`${id} > :last-child`)).left - 36, other = width - margin;
-    const x2 = wide ? column("#try") : other, x3 = wide ? column("#duties") : margin, x4 = wide ? (rect(find(".end .say")).right + rect(find(".end .paper")).left) / 2 : other;
-    const from = card.left + (wide ? 64 : 44), tilt = (card.right - from) * Math.tan(0.021);
-    const rows = all("#try summary").map(rect), lines = all("#duties tbody th").map(rect), head = (s) => rect(find(`${s} h2`)).top;
-    const down = live ? steps : [{ y: steps[0].top }, { y: steps.at(-1).bottom }];
+    const wide = innerWidth > 900, width = origin.width, middle = innerHeight / 2 - top, bottom = document.documentElement.scrollHeight - innerHeight;
+    const field = rect(find(".field")), end = rect(find(".end")), steps = all(".path li").map(rect);
+    // Behind a card the rosette is as large as it can be without touching the words beside or above it.
+    const behind = (card, words, limit = Infinity) => {
+      const x = card.left + (card.right - card.left) * (wide ? 0.8 : 0.6), y = wide ? card.y : card.bottom;
+      return { x, y, r: Math.min(wide ? x - words.right - 12 : y - words.bottom - 12, limit - y) };
+    };
+    const live = !!find(".live"), first = behind(rect(find(".paper")), rect(find(".say")), live ? Infinity : steps[0].top - 12);
+    const last = behind(rect(find(".end .paper")), rect(find(".end .say")));
 
-    points = trace([
-      { x: from, y: card.bottom - tilt + big, r: big },
-      { x: margin, y: live && wide ? down[0].y - 40 : card.bottom + 72, r },
-      { x: margin, y: live ? (wide ? down.at(-1).y + 60 : Math.max(rect(all(".path span").at(-1)).bottom + 16, field.bottom - 60)) : field.bottom - 40, r },
-      { x: x2, y: head("#try") - 14, r, swell },
-      { x: x2, y: rect(find("#try > :last-child")).bottom + 8, r },
-      { x: x3, y: head("#duties") - 14, r, swell: wide ? 0 : swell },
-      { x: x3, y: rect(find("#duties > :last-child")).bottom + 8, r },
-      { x: x4, y: head(".end"), r, swell: wide ? 3 : swell },
-      { x: x4, y: Math.max(lede.y, button.y - 90), r },
-      { x: button.right + big + 14, y: button.y, r: big, side: true },
-    ]);
-    const stops = [...(live ? steps : []), ...rows, ...lines].map((b) => at(points, "y", b.bottom - b.top > 90 && !steps.includes(b) ? b.top + 32 : b.y));
+    // Beside the text it is a ball: in the gap between the columns on a computer, along the edge on a phone.
+    const r = wide ? 26 : 7, swell = wide ? 0 : 14, column = (id) => (wide ? rect(find(`${id} > :last-child`)).left - 36 : 0);
+    const right = width - 8, head = (id) => rect(find(`${id} h2`)).top - (wide ? 0 : 16), foot = (id) => rect(find(`${id} > :last-child`)).bottom;
+    const x2 = wide ? column("#try") : right, x3 = wide ? column("#duties") : 8;
+    const close = (t) => 1 - (1 - t) ** 2.2, open = (t) => t ** 2.2;
+    const nodes = [first];
+    if (live) {
+      const j = find("#journey"), h = find(".stage").clientHeight, from = rect(j).top, to = rect(j).bottom - parseFloat(getComputedStyle(j).paddingBottom);
+      const stage = rect(find(".stage")), x = (stage.left + stage.right) / 2, big = wide ? x - steps[0].right - 8 : h * 0.56;
+      nodes.push({ x, y: from + h / 2, r: big, scroll: from + top }, { x, y: to - h / 2, r: big, scroll: to - h + top });
+      // On a phone it winds up behind the documents and comes out as a small rosette in the space beside the last caption.
+      if (!wide) {
+        const words = document.createRange(), last = steps.at(-1);
+        let text = all(".path li").at(-1);
+        while (text.firstElementChild) text = text.firstElementChild;
+        words.selectNodeContents(text); // only the words: their box is as wide as the page
+        const edge = Math.max(...[...words.getClientRects()].map((q) => q.right)) - origin.left, beside = { x: (edge + width) / 2, r: clamp((width - edge) / 2 - 14, r, 52) };
+        nodes.push({ ...beside, y: last.top - 8, grow: close }, { ...beside, y: last.bottom });
+      }
+    }
+    nodes.push({ x: x2, y: head("#try"), r, grow: close }, { x: x2, y: foot("#try") + 8, r }, { x: x3, y: head("#duties"), r, swell }, { x: x3, y: foot("#duties") + 8, r });
+    if (!wide) nodes.push({ x: right, y: head(".end"), r, swell }, { x: right, y: rect(find(".end .say")).bottom, r });
+    nodes.push({ ...last, grow: open });
+    points = trace(nodes);
 
-    // Where the ball should be on the screen: at its start when the page opens, then in the middle, at the button at the end.
-    const middle = innerHeight / 2, bottom = document.documentElement.scrollHeight - innerHeight;
-    begin = points[0].y + top - middle;
-    first = Math.max(1, begin * 1.7, live && wide ? steps[0].y + top - middle : 0);
-    last = Math.max(first, bottom - innerHeight * 0.8);
-    finish = Math.max(0, points.at(-1).y + top - bottom - middle);
+    // Which height it has at which scroll position: at the card, at the documents, then in the middle of the screen, then at the offer.
+    keys = nodes.map((n, i) => ({ scroll: i === 0 ? 0 : i === nodes.length - 1 ? Math.min(bottom, n.y - middle) : n.scroll ?? n.y - middle, y: n.y }));
+    // It stays with the card until the documents come up, so it doesn't cross the words beside the card.
+    if (live) keys.splice(1, 0, { scroll: Math.max(0, keys[1].scroll - innerHeight * 0.5), y: first.y });
+    const stop = keys.pop();
+    while (keys.at(-1).scroll > stop.scroll - 150 && keys.length > 1) keys.pop();
+    keys.push(stop);
 
-    box.replaceChildren();
-    parts = [["", field.top, field.bottom], ["ground", field.bottom, end.top], ["", end.top, end.bottom]].map(([kind, a, b]) => {
-      const svg = el("svg", { class: kind, width, height: b - a, viewBox: `0 ${a} ${width} ${b - a}`, style: `top:${a}px` }, box);
+    edges = [field.bottom, end.top, end.bottom];
+    ground = getComputedStyle(main).getPropertyValue("--blue").match(/[0-9a-f]{2}/gi).map((v) => parseInt(v, 16) / 255);
+    box.replaceChildren(); line = null;
+    if (!calm.matches) {
+      const [a, b] = edges, svg = el("svg", { width, height: b - a, viewBox: `0 ${a} ${width} ${b - a}`, style: `top:${a}px` }, box);
       const mine = points.filter((p, i) => (points[i + 1] ?? p).y >= a - 4 && (points[i - 1] ?? p).y <= b + 4);
       const d = "M" + mine.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("L"), length = mine.at(-1).s - mine[0].s;
       el("path", { d, class: "ahead" }, svg);
-      const line = el("path", { d, class: "line", "stroke-dasharray": `${length + 1} ${length + 9}` }, svg);
-      const dots = stops.filter((p) => p.y >= a && p.y < b).map((p) => ({ s: p.s, dot: el("circle", { cx: p.x, cy: p.y, r: wide ? 5 : 3.5 }, svg) }));
-      const ball = el("g", { class: "ball" }, svg);
-      el("circle", { r: 1 }, ball);
-      for (let k = 0; k < 4; k++) el("ellipse", { rx: 0.8, ry: 0.34, transform: `rotate(${k * 45})` }, ball);
-      return { a, b, start: mine[0].s, length, line, dots, ball, drawn: -1 };
-    });
-    if (now) now = Math.min(now, points.at(-1).s);
+      const path = el("path", { d, "stroke-dasharray": `${length + 1} ${length + 9}` }, svg);
+      const stops = [...all("#try summary"), ...all("#duties tbody th")].map(rect).map((q) => at(points, "y", q.bottom - q.top > 90 ? q.top + 32 : q.y));
+      line = { path, start: mine[0].s, length, drawn: -1, dots: stops.map((p) => ({ s: p.s, dot: el("circle", { cx: p.x, cy: p.y, r: wide ? 5 : 3.5 }, svg) })) };
+    }
+    if (now !== null) now = Math.min(now, points.at(-1).s);
     wake();
   };
 
-  const target = () => {
-    const s = clamp(scrollY, 0, 1e9), middle = innerHeight / 2;
-    const extra = s < first ? begin * (1 - s / first) : s > last ? finish * Math.min(1, (s - last) / Math.max(1, document.documentElement.scrollHeight - innerHeight - last)) : 0;
-    return at(points, "y", s + middle - top + extra).s;
+  const height = () => {
+    let i = 1;
+    while (i < keys.length - 1 && scrollY > keys[i].scroll) i++;
+    const a = keys[i - 1], b = keys[i];
+    return mix(a.y, b.y, clamp((scrollY - a.scroll) / Math.max(1, b.scroll - a.scroll), 0, 1));
   };
 
   const draw = (time) => {
     frame = 0;
-    if (!points.length || calm.matches) return;
-    const goal = target(), past = now;
-    // It eases after the scroll by about a tenth of a second, the same on every screen.
-    now = now === null ? goal : goal + (now - goal) * Math.exp(-Math.min(50, time - before || 16) / 95);
-    if (Math.abs(goal - now) < 0.2) now = goal;
-    before = time;
-    const p = at(points, "s", now);
-    angle += ((now - (past ?? now)) / p.r) * 57.3;
-    for (const part of parts) {
-      const drawn = clamp(now - part.start, 0, part.length);
-      if (drawn !== part.drawn) { part.drawn = drawn; part.line.setAttribute("stroke-dashoffset", part.length + 1 - drawn); for (const { s, dot } of part.dots) dot.classList.toggle("on", s <= now); }
-      const here = p.y + p.r > part.a && p.y - p.r < part.b;
-      part.ball.style.display = here ? "" : "none";
-      if (here) part.ball.setAttribute("transform", `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)}) rotate(${(angle % 360).toFixed(1)}) scale(${p.r.toFixed(2)})`);
+    if (!points.length) return;
+    begun ||= time;
+    const shift = top - scrollY, seen = edges.map((y) => y + shift);
+    if (calm.matches) {
+      // Without motion there are two still rosettes, one behind each card.
+      const p = seen[0] > 0 ? points[0] : points.at(-1);
+      paint({ x: p.x, y: p.y + shift, radius: p.r, fade: 80 - scrollY, edges: seen, outside: 0 });
+      return;
     }
-    if (now !== goal) wake();
+    const goal = at(points, "y", height()), past = now;
+    // The ball eases after the scroll by about a tenth of a second, the same on every screen. The large rosette stays with the documents.
+    now = now === null ? goal.s : goal.s + (now - goal.s) * Math.exp(-Math.min(50, time - before || 16) / 95);
+    if (Math.abs(goal.s - now) < 0.2) now = goal.s;
+    before = time;
+    const eased = at(points, "s", now), held = smooth(60, 260, Math.min(eased.r, goal.r));
+    const x = mix(eased.x, goal.x, held), y = mix(eased.y, goal.y, held), r = mix(eased.r, goal.r, held), small = 1 - smooth(20, 64, r);
+    spin += (now - (past ?? now)) / (r * 1.4 + 60);
+    const opening = 1 - (1 - Math.min(1, (time - begun) / 1800)) ** 3;
+    paint({
+      x, y: y + shift, radius: r, fade: 80 - scrollY, edges: seen, ground, outside: 1 - smooth(70, 240, r),
+      weave: opening, strength: mix(1, 0.6, small), spin, turn: now / 2600 - (1 - opening) * 0.5,
+    });
+    if (line) {
+      const drawn = clamp(now - r - line.start, 0, line.length);
+      if (drawn !== line.drawn) { line.drawn = drawn; line.path.setAttribute("stroke-dashoffset", line.length + 1 - drawn); for (const { s, dot } of line.dots) dot.classList.toggle("on", s <= now); }
+    }
+    if (now !== goal.s || opening < 1) wake();
   };
   const wake = () => { frame ||= requestAnimationFrame(draw); };
 
@@ -139,7 +163,7 @@ export function startRoute(main) {
   new ResizeObserver(relayout).observe(main);
   addEventListener("resize", relayout);
   addEventListener("scroll", wake, { passive: true });
-  calm.addEventListener("change", () => { box.replaceChildren(); parts = []; relayout(); });
+  for (const query of [calm, dark]) query.addEventListener("change", relayout);
   document.fonts?.ready.then(relayout);
   relayout();
 }

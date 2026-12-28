@@ -21,7 +21,7 @@ The user rejected the first design (stone and cream paper, lime highlighter, tes
 | `--fail` | `#c01616` | `#ff9184` | a failed check, nothing else |
 
 - The public page opens on a solid blue field (`#0046b8`, in dark mode too) that holds the headline, one real answer and the 3D scene. That is the one bold thing; the rest is white and quiet.
-- The blue is never flat: it carries a guilloche, the fine woven rosette engraved on banknotes and certificates to show they are genuine (`scripts/site/seal.js`). It opens once behind the example answer, then sits behind the documents and turns slowly with the scroll. Pale lines only, one rosette at the top and one, standing still, behind the offer at the end, never touching the headline, captions or menu. The user rejected a wall of document text here.
+- The blue is never flat: it carries a guilloche, the fine woven rosette engraved on banknotes and certificates to show they are genuine (`scripts/site/seal.js`). Pale lines only, never touching the headline or menu. The user rejected a wall of document text here.
 - Light or dark follows the computer. No theme button.
 - No black and no neutral grey: the user said blue and black don't go together (2026-12-28). Every dark tone, dark mode included, is a navy from the same blue.
 - No cream, beige, stone, lime, purple, gradients, glow, shadows, glass or cards.
@@ -54,9 +54,9 @@ Headline, one real answer, the scene, four recorded answers (not in the document
 - One main action per screen: the demo at the top, writing to us at the end.
 
 - One three.js scene (the user asked for it), driven by scroll, never taking the scroll over. Real sample text on the sheets, checked by a test. Without WebGL, with reduced motion or data saving, the five steps are a plain list.
-- One ball (the user asked for it, 2026-12-28; `scripts/site/route.js`) follows the scroll down the whole page and draws a line behind it: from the checked quote, past every step, answer and deadline, to the contact button. It carries the engraved pattern and rolls. It stays in empty space and never touches text; it swings across only between sections. A new section needs its own stretch of the route. With reduced motion there is no ball.
+- One rosette follows the scroll down the whole page (`scripts/site/route.js`), and there is only ever one. It opens behind the example answer, turns behind the documents, winds itself up into a ball where the blue ends, rolls past every question and deadline with a line behind it, and opens again behind the offer. A separate ball with its own drawing was rejected (2026-12-28): it looked like the React logo and had nothing to do with the background. As a ball it stays in empty space and never touches text; a new section needs its own stretch of the route. It must be seen changing from pattern to ball and back. With reduced motion there is one still rosette at the top and one at the end, and no ball.
 - Everything that follows the scroll eases by the same amount (95 ms).
-- No scroll effects besides the scene, the rosette and the ball, no fade-ins, nothing that can get stuck hidden.
+- No scroll effects besides the scene and the rosette, no fade-ins, nothing that can get stuck hidden.
 
 ## Check before shipping
 
