@@ -5,7 +5,7 @@ description: Visual and UX identity for KatoDoc (the document Q&A, citation-chec
 
 # KatoDoc design
 
-**The idea: a printed form.** What the interface says is printed in one blue ink. What documents and people say is filled in, in black, on white paper. A thick blue underline means "these words were checked against the document".
+**The idea: a printed form.** What the interface says is printed in one blue ink. What documents and people say is filled in, in deep navy, on white paper. A thick blue underline means "these words were checked against the document".
 
 The user rejected the first design (stone and cream paper, lime highlighter, test scores, long explanations) as "AI slop already seen everywhere". Don't bring any of it back.
 
@@ -13,16 +13,17 @@ The user rejected the first design (stone and cream paper, lime highlighter, tes
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--ground` | `#fff` | `#15181d` | the page |
-| `--ink` | `#000` | `#fff` | document text, answers, values |
-| `--ink-2` | `#56606e` | `#a9b3c0` | locators, small notes |
-| `--rule` | `#c5cfdc` | `#3a424e` | thin lines between rows |
+| `--ground` | `#fff` | `#10285a` | the page |
+| `--ink` | `#15326e` | `#f2f6ff` | document text, answers, values |
+| `--ink-2` | `#526385` | `#aebddb` | locators, small notes |
+| `--rule` | `#c8d4e8` | `#3a5388` | thin lines between rows |
 | `--blue` | `#0046b8` | `#8dbbff` | headings, labels, links, buttons, checked quotes |
 | `--fail` | `#c01616` | `#ff9184` | a failed check, nothing else |
 
-- The public page opens on a solid blue field (`#0046b8`, dark `#003a99`) that holds the headline, one real answer and the 3D scene. That is the one bold thing; the rest is white and quiet.
+- The public page opens on a solid blue field (`#0046b8`, in dark mode too) that holds the headline, one real answer and the 3D scene. That is the one bold thing; the rest is white and quiet.
 - The blue is never flat: it carries a guilloche, the fine woven rosette engraved on banknotes and certificates to show they are genuine (`scripts/site/seal.js`). It opens once behind the example answer, then sits behind the documents and turns slowly with the scroll. Pale lines only, one rosette at the top and one, standing still, behind the offer at the end, never touching the headline, captions or menu. The user rejected a wall of document text here.
 - Light or dark follows the computer. No theme button.
+- No black and no neutral grey: the user said blue and black don't go together (2026-12-28). Every dark tone, dark mode included, is a navy from the same blue.
 - No cream, beige, stone, lime, purple, gradients, glow, shadows, glass or cards.
 - "Not in the documents" and a question back are correct outcomes: plain words, no warning colour.
 - Status never depends on colour alone: ✓ and ✕ go with the words.
