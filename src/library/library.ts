@@ -6,10 +6,11 @@
  * which ingestion skips, so its passages stop being searchable on the next sync but the file is kept.
  * Permanent deletion removes the file from the folder or the archive.
  */
-import { access, constants, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, constants, mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { dirname, join, normalize, posix } from "node:path";
 import { AppError } from "../errors";
 import { sourceTypeFor } from "../ingest/loaders";
+import { writePrivate } from "../privateFiles";
 
 export const ARCHIVE_DIR = ".archive";
 const ARCHIVE_MANIFEST = "archive.json";
@@ -73,10 +74,9 @@ export class DocumentLibrary {
     await this.assertWritable();
     const target = this.abs(s);
     const replaced = await exists(target);
-    await mkdir(dirname(target), { recursive: true });
-    const tmp = join(dirname(target), `.${posix.basename(s)}.upload`);
-    await writeFile(tmp, bytes);
-    await rename(tmp, target); // a sync running at the same moment sees the old or the new file, never half of one
+    // A new file is for this app only. One that others were given access to (a shared folder) keeps its permissions.
+    // A sync running at the same moment sees the old or the new file, never half of one.
+    await writePrivate(target, bytes, replaced ? (await stat(target)).mode & 0o777 : undefined);
     // Uploading a document that was archived brings it back as the current one.
     await this.forget(s);
     return { source: s, replaced };
@@ -142,9 +142,7 @@ export class DocumentLibrary {
   }
 
   private async saveManifest(list: ArchivedDocument[]) {
-    const dir = join(this.docsDir, ARCHIVE_DIR);
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, ARCHIVE_MANIFEST), JSON.stringify(list, null, 2));
+    await writePrivate(join(this.docsDir, ARCHIVE_DIR, ARCHIVE_MANIFEST), JSON.stringify(list, null, 2));
   }
 }
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { AppConfig } from "./config";
 import type { Embedder } from "./embeddings/embedder";
@@ -8,10 +8,11 @@ import { VoyageEmbedder } from "./embeddings/voyage";
 import { extract, type ExtractionResult } from "./extraction/extract";
 import { AppError, toAppError } from "./errors";
 import { type ExtractionKind, resolveSpec } from "./extraction/schemas";
-import { RecordStore, recordSummary, recordView, type RecordSummary, type RecordView } from "./extraction/records";
+import { RecordStore, recordSummary, recordView, type RecordSummary, type RecordView, type SavedRecord } from "./extraction/records";
 import type { FieldChange } from "./extraction/review";
 import { type IngestReport, ingestDirectory } from "./ingest/ingest";
 import { parseDocumentBytes } from "./ingest/loaders";
+import { forgetExcerpts, saveReport } from "./ingest/reports";
 import { type AuditContext, AuditLog, type AuditSink, DailyJsonlAuditSink } from "./observability/audit";
 import type { NormalizedDocument } from "./types";
 import { AnthropicStructuredLlm } from "./llm/anthropic";
@@ -29,7 +30,7 @@ import { Retriever } from "./retrieval/retriever";
 import { JsonVectorStore } from "./store/vectorStore";
 import { OllamaEmbedder } from "./embeddings/ollama";
 import type { PolicyRecord } from "./extraction/schemas";
-import { sanitizeText } from "./ingest/sanitize";
+import { type RemovedPassage, sanitizeDocument, sanitizeText } from "./ingest/sanitize";
 import { DocumentLibrary, safeSource } from "./library/library";
 import { SampleDocuments, type SamplesState } from "./library/samples";
 import type { DocumentAuditRecord } from "./observability/audit";
@@ -118,18 +119,26 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
   };
 
   const records = new RecordStore(config.records.dir);
-  /** A document deleted for good takes the text read from it along: its register lines, and the records people saved. */
-  const forget = async (source: string, ctx: AuditContext) => {
-    await register.remove(source);
-    for (const r of await records.removeSource(source)) await audit.record(ctx, "delete", r, undefined, "document deleted");
+  /**
+   * Documents deleted for good take the text read from them along: register lines, records people saved, and what the
+   * logs quote. That a document was there, who asked and when stays in the logs.
+   */
+  const forget = async (sources: string[], ctx: AuditContext) => {
+    const gone: SavedRecord[] = [];
+    for (const source of sources) {
+      await register.remove(source);
+      gone.push(...(await records.removeSource(source)));
+    }
+    await forgetExcerpts(config.ingestReportDir, sources);
+    await audit.forgetDocuments(sources, gone.map((r) => r.id));
+    for (const r of gone) await audit.record(ctx, "delete", r, undefined, "document deleted");
   };
   const register = new ObligationRegister(config.registerPath);
   /** A document's text as the register sees it: planted instructions removed, as in the search index. */
   const readForRegister = async (source: string) => {
     const bytes = await readFile(join(config.docsDir, source));
     const doc = await parseDocumentBytes(bytes, source);
-    if (config.sanitizeOnIngest) doc.sections = doc.sections.map((s) => ({ ...s, text: sanitizeText(s.text).text })).filter((s) => s.text.trim());
-    return { bytes, doc };
+    return { bytes, doc: config.sanitizeOnIngest ? sanitizeDocument(doc).doc : doc };
   };
   /** One document read by the model and checked line by line. Saves nothing. */
   const readEntry = async (source: string) => {
@@ -214,6 +223,11 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       config.extraction.maxAttempts,
     );
 
+  /** With what was left out before reading, so nobody has to guess why something isn't in the record. */
+  const withRemoved = (result: ExtractionResult<unknown>, removed: Pick<RemovedPassage, "section" | "pattern">[]): ExtractionResult<unknown> =>
+    removed.length ? { ...result, removedPassages: removed.map(({ section, pattern }) => ({ section, pattern })) } : result;
+  const onlyInstructions = (name: string) => new AppError("INPUT", `${name} contains nothing but instructions to an AI, which are not followed.`);
+
   // One index write at a time per process: two overlapping syncs would race on the same file.
   let indexing: Promise<unknown> = Promise.resolve();
   const runIndexing = async (operation: "ingest" | "sync", dir: string, allowEmpty = false): Promise<IndexingResult> => {
@@ -233,7 +247,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
         await trace.stage("reload", reloadIndex);
         const { store, ...rest } = report;
         const result: IndexingResult = { ...rest, indexPath: config.indexPath, indexCreatedAt: store.createdAt, reportPath: "" };
-        result.reportPath = await saveIngestReport(config.ingestReportDir, operation, dir, embedder.id, result);
+        result.reportPath = await saveReport(config.ingestReportDir, operation, store.createdAt, { operation, docsDir: dir, embedderId: embedder.id, ...rest, indexPath: config.indexPath, indexCreatedAt: store.createdAt });
         for (const [k, v] of Object.entries({
           mode: result.mode,
           documents: result.documents,
@@ -333,7 +347,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     deleteDocument(source: string, ctx: AuditContext = CLI) {
       return changeDocuments("delete", source, ctx, async () => {
         const done = await library.remove(source);
-        if (!(await library.listArchived()).some((a) => a.source === done.source)) await forget(done.source, ctx);
+        if (!(await library.listArchived()).some((a) => a.source === done.source)) await forget([done.source], ctx);
         return done;
       });
     },
@@ -375,10 +389,9 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     /** Take the samples out again, with what was read from them. A sample somebody has changed stays. */
     async removeSamples(ctx: AuditContext = CLI) {
       const files = (await samples.loaded()).map((source) => ({ source }));
-      return changeSamples("delete", files, ctx, async (source) => {
-        await library.remove(source);
-        await forget(source, ctx);
-      });
+      const done = await changeSamples("delete", files, ctx, (source) => library.remove(source));
+      await forget(files.map((f) => f.source), ctx);
+      return done;
     },
 
     /** The obligations register: every searchable document, with the lines read from it. */
@@ -513,7 +526,10 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       const started = performance.now();
       let result: ExtractionResult<unknown>;
       try {
-        result = await runExtraction(kind, text);
+        const { text: kept, removed } = config.sanitizeOnIngest ? sanitizeText(text) : { text, removed: [] };
+        if (removed.length && !kept.trim()) throw onlyInstructions("The text");
+        // Untouched unless something was removed, so its spacing stays as it was sent.
+        result = withRemoved(await runExtraction(kind, removed.length ? kept : text), removed.map((r) => ({ section: null, pattern: r.pattern })));
       } catch (err) {
         // Only a bad spec (unknown kind, invalid custom fields) throws before the model is called.
         const trace = newTrace("extract");
@@ -607,7 +623,9 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
         if (doc.sections.every((sec) => sec.text.trim() === "")) {
           throw new AppError("INPUT", `${filename} contains no readable text (a scanned PDF needs OCR first).`);
         }
-        result = await runExtraction(kind, documentText(doc));
+        const { doc: clean, removed } = config.sanitizeOnIngest ? sanitizeDocument(doc) : { doc, removed: [] };
+        if (removed.length && !clean.sections.length) throw onlyInstructions(filename);
+        result = withRemoved(await runExtraction(kind, documentText(clean)), removed);
       } catch (err) {
         const trace = newTrace("extract");
         const e = toAppError(err);
@@ -633,17 +651,3 @@ export function documentText(doc: NormalizedDocument): string {
 }
 
 export type IndexingResult = Omit<IngestReport, "store"> & { indexPath: string; indexCreatedAt: string; reportPath: string };
-
-async function saveIngestReport(
-  dir: string,
-  operation: string,
-  docsDir: string,
-  embedderId: string,
-  result: IndexingResult,
-): Promise<string> {
-  await mkdir(dir, { recursive: true });
-  const path = join(dir, `${result.indexCreatedAt.replace(/[:.]/g, "-")}-${operation}.json`);
-  const { reportPath: _, ...body } = result;
-  await writeFile(path, JSON.stringify({ operation, docsDir, embedderId, ...body }, null, 2));
-  return path;
-}

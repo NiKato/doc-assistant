@@ -6,9 +6,10 @@
  * undoing one is leaving it out; `result` is the two together. It holds document text, like the index beside it.
  */
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { AppError } from "../errors";
+import { writePrivate } from "../privateFiles";
 import type { ExtractionResult } from "./extract";
 import type { CustomRecord } from "./fields";
 import { applyReview, type FieldChange, type ReviewRequest } from "./review";
@@ -103,9 +104,7 @@ export class RecordStore {
 
   /** The file first: what is in memory is never more than what is on disk. */
   private async write(records: Map<string, SavedRecord>, record: SavedRecord): Promise<void> {
-    await mkdir(this.dir, { recursive: true });
-    await writeFile(`${this.path(record.id)}.tmp`, JSON.stringify(record), { mode: 0o600 });
-    await rename(`${this.path(record.id)}.tmp`, this.path(record.id));
+    await writePrivate(this.path(record.id), JSON.stringify(record));
     records.set(record.id, record);
   }
 

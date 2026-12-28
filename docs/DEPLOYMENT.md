@@ -11,7 +11,7 @@ Labels used below: **[measured]** = observed in this repo's runs; **[estimate]**
 | Piece | Where | State |
 |---|---|---|
 | Loaders (PDF per page, DOCX → headings, MD, TXT, CSV rows, JSON records) | `src/ingest/loaders.ts`, `binaryLoaders.ts` | Done. Pure JS (`unpdf`, `mammoth`), no native deps, so it containerizes cleanly. Scanned PDFs fail with an `INGEST` error (no OCR). |
-| Safety filter (prompt-injection paragraphs removed at ingest) | `src/ingest/sanitize.ts` | Done. Regex patterns; quarantined paragraphs are returned in the ingest report and printed by `cli/ingest.ts`, not persisted. |
+| Safety filter (prompt-injection paragraphs removed at ingest) | `src/ingest/sanitize.ts` | Done. Regex patterns; quarantined paragraphs are listed in the ingest report. Files read into records are filtered too, and the record says so. |
 | Chunking + embeddings | `src/ingest/chunker.ts`, `src/embeddings/` | Done. Embedders: `local` (lexical hashing, offline) and `voyage` (cloud API). |
 | Vector store | `src/store/vectorStore.ts` | One JSON file, loaded fully into memory, brute-force cosine search. Atomic save (write tmp, rename). Refuses to load an index built with a different embedder. |
 | Q&A with gates and citation check | `src/qa/` | Done. Outcomes: `answered`, `answered:with_citation_issues`, `clarification`, `abstained:retrieval|model|verification`, `error`. |
@@ -147,6 +147,9 @@ No build step and no third-party code: plain HTML, CSS and JavaScript, read into
 
 - The index file now carries a manifest: per file its path, sha256, title, chunk ids, quarantined paragraphs and when it was indexed, plus the chunking/sanitize settings used.
 - `npm run sync` (or `service.sync()`): unchanged bytes → chunks and vectors reused; new/changed → parsed, sanitized, chunked, embedded; gone → dropped. A changed file that now fails to parse is dropped too and reported with `wasIndexed: true`, so an unreadable new version never leaves the old one searchable. Falls back to a full rebuild, and says why, when there is no previous index, the embedder changed, or chunking/sanitize settings changed.
+- Before a file is read, its content is checked against its extension, and a Word file that unpacks to more than 200 MB is refused (`src/ingest/fileCheck.ts`). PDF and Word files are opened in a separate thread, up to 2 minutes and 1 GB of memory each (`src/ingest/isolated.ts`). This limits time and memory; it is not a sandbox or a virus scan.
+- Files the app writes are readable by its own account only. At start it also closes an index, register, trace file and reports left open by an earlier version.
+- Deleting a document for good also removes its text from the register, saved records, indexing reports and the audit log. The questions, file names and times stay. Backups are not touched.
 - Every ingest and sync writes a report to `INGEST_REPORT_DIR` (default `logs/ingest/`): added / updated / removed / unchanged, failures, quarantined paragraphs, possible duplicates. Exit code 1 if any file failed.
 - Duplicate warnings: same content, same extracted title, or same file name once version endings are stripped (`-v2`, `_2025-01`, `(1)`, `final`, …). [measured] With a `travel-expense-v2.md` added next to the original, the meal-limit question retrieved both versions at 0.620 and 0.615, so the model could have cited either; the sync warned about exactly that pair.
 - Writes are serialized within a process; after saving, the service swaps in the new index (`reloadIndex()`); requests already running finish on the old one.

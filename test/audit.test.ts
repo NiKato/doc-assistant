@@ -137,7 +137,7 @@ describe("audit log: questions", () => {
     const svc = createService(config, {
       llm: new FakeLlm([ANSWER]),
       sink: new MemoryTraceSink(),
-      audit: { write: async () => Promise.reject(new Error("disk full")) },
+      audit: { write: async () => Promise.reject(new Error("disk full")), rewrite: async () => {} },
     });
     await svc.sync();
     const res = await svc.ask("How many vacation days?");

@@ -28,7 +28,7 @@ export class RegisterRun {
     return this.run;
   }
 
-  private get active() {
+  get active(): boolean {
     return this.run?.status === "running" || this.run?.status === "stopping";
   }
 

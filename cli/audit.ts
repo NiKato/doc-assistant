@@ -46,9 +46,9 @@ for (const r of records) {
   if (r.type === "qa") {
     console.log(`${head}\n  Q: ${r.question}`);
     if (r.answer) console.log(`  A: ${r.answer}`);
-    for (const c of r.citations) console.log(`     ↳ ${c.source}${c.section ? ` [${c.section}]` : ""}: "${c.quote}"`);
-    for (const c of r.rejectedCitations) console.log(`     ✗ rejected ${c.chunkId} (${c.problem}): "${c.quote}"`);
-    for (const u of r.unsupportedClaims ?? []) console.log(`     ⚑ not in the quotes (${u.reason} "${u.detail}"): ${u.sentence}`);
+    for (const c of r.citations) console.log(`     ↳ ${c.source}${c.section ? ` [${c.section}]` : ""}${r.textRemoved ? "" : `: "${c.quote}"`}`);
+    if (!r.textRemoved) for (const c of r.rejectedCitations) console.log(`     ✗ rejected ${c.chunkId} (${c.problem}): "${c.quote}"`);
+    if (!r.textRemoved) for (const u of r.unsupportedClaims ?? []) console.log(`     ⚑ not in the quotes (${u.reason} "${u.detail}"): ${u.sentence}`);
     if (r.clarifyingQuestion) console.log(`  Asked back: ${r.clarifyingQuestion}`);
     if (r.declineReason) console.log(`  Declined (${r.decidedBy}): ${r.declineReason}`);
     if (r.error) console.log(`  Error ${r.error.code}: ${r.error.message}`);
@@ -57,13 +57,14 @@ for (const r of records) {
     if (r.error) console.log(`  Error ${r.error.code}: ${r.error.message}`);
   } else if (r.type === "record") {
     console.log(`${head}  ${r.file}${r.reason ? `  (${r.reason})` : ""}`);
-    if (r.field) console.log(`  ${r.field}: ${r.from ?? "(empty)"} → ${r.to ?? "(empty)"}`);
+    if (r.field && !r.textRemoved) console.log(`  ${r.field}: ${r.from ?? "(empty)"} → ${r.to ?? "(empty)"}`);
   } else if (r.type === "register") {
-    console.log(`${head}  ${r.source}\n  Line: ${r.who ? `${r.who}: ` : ""}${r.requirement}${r.deadline ? ` (${r.deadline})` : ""}\n     ↳ "${r.quote}"`);
+    console.log(r.textRemoved ? `${head}  ${r.source}` : `${head}  ${r.source}\n  Line: ${r.who ? `${r.who}: ` : ""}${r.requirement}${r.deadline ? ` (${r.deadline})` : ""}\n     ↳ "${r.quote}"`);
   } else {
     console.log(`${head}  ${r.file?.name ?? `text (${r.input?.chars} chars)`}  attempts=${r.attempts}`);
     for (const i of r.issues) console.log(`  issue: ${i}`);
     if (r.error) console.log(`  Error ${r.error.code}: ${r.error.message}`);
   }
+  if (r.textRemoved) console.log("  Text removed: its document was deleted for good");
   console.log(`  trace ${r.traceId} · index ${"indexVersion" in r ? r.indexVersion : "-"} · ${r.latencyMs} ms\n`);
 }

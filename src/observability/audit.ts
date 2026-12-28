@@ -6,11 +6,14 @@
  * One JSON line per question, extraction, change to a saved record, document change or register decision, in a file per UTC day: logs/audit/2026-12-11.jsonl.
  */
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { appendFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { AppConfig } from "../config";
 import type { ExtractionResult } from "../extraction/extract";
+import { appendPrivate, writePrivate } from "../privateFiles";
 import type { QaResult } from "../qa/schema";
+
+const DAILY_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/;
 
 export type AuditMode = AppConfig["audit"]["mode"];
 
@@ -26,6 +29,8 @@ interface Common {
   /** "full" or "hashed": tells a reader whether text fields hold text or keyed hashes. */
   content: Exclude<AuditMode, "off">;
   latencyMs: number;
+  /** The text in this record was taken out later, because the document it came from was deleted for good. */
+  textRemoved?: "document deleted";
 }
 
 export interface QaAuditRecord extends Common {
@@ -134,7 +139,7 @@ export async function readAuditRecords(dir: string, q: AuditQuery = {}): Promise
   } catch {
     return [];
   }
-  const files = names.filter((n) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(n) && n.slice(0, 10) >= since && n.slice(0, 10) <= until).sort();
+  const files = names.filter((n) => DAILY_FILE.test(n) && n.slice(0, 10) >= since && n.slice(0, 10) <= until).sort();
   const out: AuditRecord[] = [];
   for (const f of files) {
     for (const line of (await readFile(join(dir, f), "utf8")).split("\n")) {
@@ -156,13 +161,86 @@ export async function readAuditRecords(dir: string, q: AuditQuery = {}): Promise
 
 export interface AuditSink {
   write(record: AuditRecord): Promise<void>;
+  /** Replace every stored record for which `change` returns another one. */
+  rewrite(change: (record: AuditRecord) => AuditRecord): Promise<void>;
+}
+
+const chunkSource = (chunkId: string) => chunkId.replace(/#\d+$/, "");
+
+/**
+ * The record without what it says of the documents in `sources` and the saved records in `recordIds`: who, when,
+ * which document and how it ended stay. An answer goes as a whole, since any part of it can rest on the document;
+ * the question is the person's own words and stays. Hashes hold no text and stay.
+ */
+export function withoutDocumentText(r: AuditRecord, sources: ReadonlySet<string>, recordIds: ReadonlySet<string>): AuditRecord {
+  if (r.content === "hashed" || r.textRemoved) return r;
+  const removed = { textRemoved: "document deleted" as const };
+  switch (r.type) {
+    case "qa": {
+      const from = (list: { chunkId: string }[]) => list.some((c) => sources.has(chunkSource(c.chunkId)));
+      // Most searches find passages of several documents. An answer rests on the ones it quotes; what the model says
+      // without a quote (a part that isn't in the quotes, a reason to decline) can come from any passage found.
+      const unquoted = r.status !== "answered" || (r.unsupportedClaims?.length ?? 0) > 0;
+      if (!from([...r.citations, ...r.rejectedCitations]) && !(unquoted && from(r.retrieved))) return r;
+      if (r.answer === null && r.clarifyingQuestion === null && r.declineReason === null) return r;
+      const blank = <T extends { quote: string }>(list: T[]) => list.map((c) => ({ ...c, quote: "" }));
+      return {
+        ...r,
+        ...removed,
+        answer: null,
+        citations: blank(r.citations),
+        rejectedCitations: blank(r.rejectedCitations),
+        ...(r.unsupportedClaims ? { unsupportedClaims: r.unsupportedClaims.map((u) => ({ ...u, sentence: "", detail: "" })) } : {}),
+        clarifyingQuestion: null,
+        declineReason: null,
+      };
+    }
+    case "extract":
+      return r.file && sources.has(r.file.name) ? { ...r, ...removed, issues: [], record: null } : r;
+    case "register":
+      return sources.has(r.source) ? { ...r, ...removed, requirement: "", who: null, deadline: null, quote: "" } : r;
+    case "record":
+      return recordIds.has(r.recordId) ? { ...r, ...removed, from: null, to: null } : r;
+    case "document":
+      return r;
+  }
 }
 
 export class DailyJsonlAuditSink implements AuditSink {
+  private working: Promise<unknown> = Promise.resolve();
+
   constructor(private readonly dir: string) {}
-  async write(record: AuditRecord): Promise<void> {
-    await mkdir(this.dir, { recursive: true });
-    await appendFile(join(this.dir, `${record.at.slice(0, 10)}.jsonl`), `${JSON.stringify(record)}\n`, { mode: 0o600 });
+
+  /** One file operation at a time, so a record written during a rewrite isn't lost. */
+  private queue(work: () => Promise<void>): Promise<void> {
+    const run = this.working.then(work);
+    this.working = run.catch(() => undefined);
+    return run;
+  }
+
+  write(record: AuditRecord): Promise<void> {
+    return this.queue(() => appendPrivate(join(this.dir, `${record.at.slice(0, 10)}.jsonl`), `${JSON.stringify(record)}\n`));
+  }
+
+  rewrite(change: (record: AuditRecord) => AuditRecord): Promise<void> {
+    return this.queue(async () => {
+      const names = await readdir(this.dir).catch(() => [] as string[]);
+      for (const name of names.filter((n) => DAILY_FILE.test(n)).sort()) {
+        const path = join(this.dir, name);
+        const before = (await readFile(path, "utf8")).split("\n").filter((l) => l.trim());
+        const after = before.flatMap((line) => {
+          let record: AuditRecord;
+          try {
+            record = JSON.parse(line) as AuditRecord;
+          } catch {
+            return []; // cut off by a crash: nobody can read it as a record, but it may still hold text
+          }
+          const changed = change(record);
+          return changed === record ? line : JSON.stringify(changed);
+        });
+        if (after.join("\n") !== before.join("\n")) await writePrivate(path, after.map((l) => `${l}\n`).join(""));
+      }
+    });
   }
 }
 
@@ -170,6 +248,9 @@ export class MemoryAuditSink implements AuditSink {
   readonly records: AuditRecord[] = [];
   async write(record: AuditRecord): Promise<void> {
     this.records.push(record);
+  }
+  async rewrite(change: (record: AuditRecord) => AuditRecord): Promise<void> {
+    this.records.splice(0, this.records.length, ...this.records.map(change));
   }
 }
 
@@ -183,7 +264,7 @@ export async function pruneAuditLogs(dir: string, days: number, now = new Date()
   } catch {
     return [];
   }
-  const old = names.filter((n) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(n) && n.slice(0, 10) < cutoff);
+  const old = names.filter((n) => DAILY_FILE.test(n) && n.slice(0, 10) < cutoff);
   await Promise.all(old.map((n) => rm(join(dir, n))));
   return old;
 }
@@ -210,6 +291,12 @@ export class AuditLog {
   private text(value: string | null): string | null {
     if (value === null || this.cfg.mode !== "hashed") return value;
     return `hmac:${createHmac("sha256", this.cfg.hashSecret!).update(value).digest("hex")}`;
+  }
+
+  /** Documents deleted for good: take out what earlier records quote from them. Fails loudly, unlike a write. */
+  async forgetDocuments(sources: string[], recordIds: string[]): Promise<void> {
+    const [s, r] = [new Set(sources), new Set(recordIds)];
+    await this.sink.rewrite((record) => withoutDocumentText(record, s, r));
   }
 
   async qa(

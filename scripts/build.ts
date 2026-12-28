@@ -15,6 +15,8 @@ const entries = {
   models: "cli/models.ts",
   report: "cli/report.ts",
   eval: "evals/run.ts",
+  // Started by the server itself (src/ingest/isolated.ts), not from the command line.
+  "parse-worker": "src/ingest/parseWorker.ts",
 };
 
 await rm("dist", { recursive: true, force: true });

@@ -9,7 +9,7 @@
  * The model misses duties. `uncovered` lists the sentences that sound like one but that no line quotes, and
  * `sectionsWithout` the other parts nothing came from, so a person knows where to look. Neither is complete.
  */
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { ExtractionResult } from "../extraction/extract";
 import { csvTable } from "../extraction/export";
@@ -20,6 +20,7 @@ import { deadlineIn, whoAtStart } from "./details";
 import { compareSentences, type SentenceChange } from "./changes";
 import { kindOf, sentencesIn, uncoveredDuties, type DocumentSentence, type LineKind } from "./duties";
 import { AppError } from "../errors";
+import { writePrivate } from "../privateFiles";
 import type { NormalizedDocument } from "../types";
 import { applyDecisions, overlap, type Decision, type OpenSentence, type RemovedLine, type ReviewedLine } from "./review";
 
@@ -189,11 +190,7 @@ interface Saved {
 
 const BACKUPS_KEPT = 30;
 
-async function replaceFile(path: string, content: object): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(`${path}.tmp`, JSON.stringify(content, null, 1), { mode: 0o600 });
-  await rename(`${path}.tmp`, path);
-}
+const replaceFile = (path: string, content: object) => writePrivate(path, JSON.stringify(content, null, 1));
 
 /** The register on disk: one JSON file, replaced in one step. It holds document text, like the index beside it. */
 export class ObligationRegister {

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { appendFile, mkdir } from "node:fs/promises";
-import { dirname } from "node:path";
 import type { Pricing } from "../config";
+import { appendPrivate } from "../privateFiles";
 import { addUsage, emptyUsage, type TokenUsage } from "../types";
 import { estimateCostUsd } from "./cost";
 
@@ -29,8 +28,7 @@ export interface TraceSink {
 export class JsonlTraceSink implements TraceSink {
   constructor(private readonly path: string) {}
   async write(record: TraceRecord): Promise<void> {
-    await mkdir(dirname(this.path), { recursive: true });
-    await appendFile(this.path, `${JSON.stringify(record)}\n`, "utf8");
+    await appendPrivate(this.path, `${JSON.stringify(record)}\n`);
   }
 }
 

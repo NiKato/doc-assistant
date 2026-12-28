@@ -5,7 +5,9 @@ import { createServer } from "node:http";
 import { basename, dirname, join } from "node:path";
 import { loadConfig } from "../src/config";
 import { AppError } from "../src/errors";
+import { listReports } from "../src/ingest/reports";
 import { pruneAuditLogs } from "../src/observability/audit";
+import { makePrivate } from "../src/privateFiles";
 import { createService } from "../src/service";
 import { createApiHandler } from "./app";
 import { loadServerConfig } from "./config";
@@ -25,6 +27,13 @@ function settings() {
 const { app, serverConfig } = settings();
 const service = createService(app);
 const log = (line: Record<string, unknown>) => console.log(JSON.stringify(line));
+
+// Earlier versions wrote these so that every account on the computer could read them.
+const tightened = await makePrivate([app.indexPath, app.registerPath, app.traceLogPath, ...(await listReports(app.ingestReportDir))]).catch((err) => {
+  log({ level: "warn", msg: "file permissions can't be changed", error: String(err) });
+  return [];
+});
+if (tightened.length) log({ level: "info", msg: "files can now be read by this account only", count: tightened.length });
 
 try {
   const { chunks } = await service.reloadIndex();

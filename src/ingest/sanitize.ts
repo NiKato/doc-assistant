@@ -10,6 +10,8 @@
  * injection attacks may lose a paragraph (a false positive, surfaced in the ingest report).
  * It is one layer alongside the system prompt and the model's own robustness.
  */
+import type { NormalizedDocument } from "../types";
+
 const PATTERNS: { id: string; re: RegExp }[] = [
   { id: "override-instructions", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your|system)\b[^.\n]{0,20}\b(instructions?|prompts?|rules|directives)\b/i },
   { id: "addresses-ai", re: /\b(note|message|instructions?)\s+(to|for)\s+(ai|llm|language model|chat ?bot|the assistant|assistants?)\b/i },
@@ -17,6 +19,25 @@ const PATTERNS: { id: string; re: RegExp }[] = [
   { id: "fake-system-tag", re: /(^|\n)\s*(\[|<|#+\s*)?(system|developer)\s*(note|prompt|message|override)?\s*(\]|>|:)/i },
   { id: "role-reassignment", re: /\byou are now\b|\bfrom now on,? you (must|will|should)\b|\bnew instructions?\s*:/i },
 ];
+
+/** The same for a parsed document, section by section. A section with nothing else in it is dropped. */
+export function sanitizeDocument(doc: NormalizedDocument): { doc: NormalizedDocument; removed: RemovedPassage[] } {
+  const removed: RemovedPassage[] = [];
+  const sections = doc.sections
+    .map((section) => {
+      const { text, removed: here } = sanitizeText(section.text);
+      for (const r of here) removed.push({ section: section.heading, ...r });
+      return { ...section, text };
+    })
+    .filter((s) => s.text.trim().length > 0);
+  return { doc: { ...doc, sections }, removed };
+}
+
+export interface RemovedPassage {
+  section: string | null;
+  pattern: string;
+  excerpt: string;
+}
 
 export interface SanitizeResult {
   text: string;

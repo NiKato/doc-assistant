@@ -3,6 +3,8 @@ import { basename, extname } from "node:path";
 import { AppError } from "../errors";
 import type { NormalizedDocument, Section, SourceType } from "../types";
 import { docxToMarkdown, parsePdf } from "./binaryLoaders";
+import { checkContent } from "./fileCheck";
+import { IsolatedParser } from "./isolated";
 import { normalizeText } from "./normalize";
 
 const EXTENSIONS: Record<string, SourceType> = {
@@ -27,15 +29,18 @@ export async function loadDocument(absPath: string, source: string): Promise<Nor
   return parseDocumentBytes(await readFile(absPath), source);
 }
 
-/** Parse file contents already in memory (e.g. an upload). The type comes from `source`'s extension. */
+const isolated = new IsolatedParser();
+
+/** Parse file contents already in memory (e.g. an upload). The type comes from `source`'s extension, and the content must fit it. */
 export async function parseDocumentBytes(bytes: Buffer, source: string): Promise<NormalizedDocument> {
   const type = sourceTypeFor(source);
   if (!type) throw new AppError("INPUT", `Unsupported file type: ${source} (use .md, .txt, .json, .csv, .pdf or .docx)`);
-  if (type === "pdf" || type === "docx") return parseBinaryDocument(bytes, source, type);
+  checkContent(bytes, source, type);
+  if (type === "pdf" || type === "docx") return isolated.parse({ bytes, source, type });
   return parseDocument(bytes.toString("utf8"), source, type);
 }
 
-/** Binary formats: PDF (one section per page) and Word (heading-based sections, like Markdown). */
+/** Without the checks and limits above; they are around the thread this runs in. Binary formats: PDF (one section per page) and Word (heading-based sections, like Markdown). */
 export async function parseBinaryDocument(data: Buffer, source: string, type: "pdf" | "docx"): Promise<NormalizedDocument> {
   const fallbackTitle = titleFromPath(source);
   if (type === "pdf") return parsePdf(data, source, fallbackTitle);

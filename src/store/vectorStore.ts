@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { dot } from "../embeddings/embedder";
 import { AppError } from "../errors";
+import { writePrivate } from "../privateFiles";
 import type { Chunk, RetrievalHit } from "../types";
 
 export interface VectorStore {
@@ -106,10 +106,7 @@ export class JsonVectorStore implements VectorStore {
   }
 
   async save(path: string): Promise<void> {
-    await mkdir(dirname(path), { recursive: true });
-    const tmp = `${path}.tmp`;
-    await writeFile(tmp, JSON.stringify(this.data), "utf8");
-    await rename(tmp, path); // atomic replace: readers never see a half-written index
+    await writePrivate(path, JSON.stringify(this.data)); // readers never see a half-written index
   }
 
   get createdAt(): string {

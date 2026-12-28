@@ -63,7 +63,7 @@ ADMIN_API_KEYS=ops:<key>         # also: read and review obligations, manage doc
 | Audit log (under More) | admin | who asked or extracted what, outcomes, quotes kept and rejected, corrections to records, document changes; filter by date, type, outcome |
 | Tests (under More) | admin | run a saved test set (fast search test, or full test with the model), see pass rate and cases that passed in the baseline and fail now |
 
-API routes are listed at the top of `server/app.ts` and in `docs/DEPLOYMENT.md`. Everything the page does goes through them.
+API routes are listed at the top of `server/app.ts`, defined with their permissions in `server/routes/`, and described in `docs/DEPLOYMENT.md`. Everything the page does goes through them.
 
 **Where documents live.** `DOCS_DIR` is the source of truth. Uploads write into it; archiving moves a file to `DOCS_DIR/.archive/`, which indexing skips; every change is followed by a sync and an audit record, so an archived or deleted document stops being used for answers immediately. Removing the last document leaves an empty index rather than a stale one. In the Docker install the documents folder is mounted read-only by default, so documents are managed in the shared folder and the page reports "read-only"; remove `:ro` from `deploy/compose.yaml` to manage them from the page instead. Earlier versions are recorded (hash and date), not kept as files.
 
@@ -101,9 +101,10 @@ src/
   qa/                   schema, prompt, citation verifier, answer pipeline
   extraction/           spec registry, field-based specs (fields.ts, templates.ts), repair loop, CSV export
   observability/        traces, audit log (questions, extractions, document changes), daily report
+  tenancy/              roles and permissions, who is asking, open workspaces (one built-in workspace today)
   service.ts            composition root: wires implementations together
   index.ts              public API
-server/                 HTTP API (app.ts), config, eval runs from the API (evalJobs.ts), web page (ui/)
+server/                 HTTP API (app.ts; routes/ with the permission each one needs), config, eval runs from the API (evalJobs.ts), web page (ui/)
 cli/                    thin wrappers: ingest, sync, ask, extract, audit, report, models
 evals/                  dataset.jsonl, runner, metrics; results/ is git-ignored
 test/                   Vitest unit tests with a scripted fake LLM

@@ -73,7 +73,7 @@ export function applyReview(request: ReviewRequest): BatchItem[] {
       if (!f.seen.length) delete f.seen;
     }
   }
-  return items.map(({ file, result }) => ({ file, result: settle(result) }));
+  return items.map(({ file, result }) => ({ file, result: { ...settle(result), ...(result.removedPassages ? { removedPassages: result.removedPassages } : {}) } }));
 }
 
 /** The record's own status, from its fields as they are now. */

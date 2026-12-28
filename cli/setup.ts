@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { withAdminKey } from "../server/adminKey";
 import { loadConfig } from "../src/config";
@@ -58,6 +58,8 @@ if (missing.length) {
 
 const config = loadConfig(parseEnv(text));
 await mkdir(config.docsDir, { recursive: true });
+// The app's own folder for your documents: closed to other accounts on this computer. A folder you chose is left as it is.
+if (resolve(config.docsDir) === resolve(OWN.DOCS_DIR)) await chmod(dirname(OWN.DOCS_DIR), 0o700);
 const samples = resolve(config.docsDir) === resolve(SAMPLES.DOCS_DIR);
 console.log(`Documents: ${config.docsDir}${samples ? " (fictional samples; for your own: npm run setup:own)" : ""}`);
 // An empty folder has nothing to index: the page says how to add the first document.

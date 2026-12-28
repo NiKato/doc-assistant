@@ -6,7 +6,12 @@ import type { FieldReport } from "./fields";
 import type { ExtractionSpec } from "./schemas";
 
 /** `fields`: per-field outcome, for field-based specs (contract, invoice, custom). */
-export type ExtractionResult<T> =
+export type ExtractionResult<T> = Outcome<T> & {
+  /** Paragraphs left out before reading, because they give instructions to an AI (src/ingest/sanitize.ts). */
+  removedPassages?: { section: string | null; pattern: string }[];
+};
+
+type Outcome<T> =
   | { status: "ok"; data: T; attempts: number; traceId: string; fields?: FieldReport[] }
   /** Every value checks out, but required fields the document doesn't state are null: listed in `missing`. */
   | { status: "incomplete"; data: T; missing: string[]; attempts: number; traceId: string; fields: FieldReport[] }

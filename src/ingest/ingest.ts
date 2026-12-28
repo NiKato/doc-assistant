@@ -7,7 +7,7 @@ import { type FileRecord, type IndexEntry, type IngestSettings, JsonVectorStore 
 import type { Chunk } from "../types";
 import { type ChunkOptions, chunkDocument, embeddingText } from "./chunker";
 import { loadDocument, sourceTypeFor } from "./loaders";
-import { sanitizeText } from "./sanitize";
+import { sanitizeDocument } from "./sanitize";
 
 type Quarantined = FileRecord["quarantined"][number];
 
@@ -94,17 +94,8 @@ export async function ingestDirectory(
         // Manifest and entries disagree (hand-edited index?): fall through and rebuild this file.
       }
 
-      const doc = await loadDocument(abs, source);
-      const quarantined: Quarantined[] = [];
-      if (opts.sanitize) {
-        doc.sections = doc.sections
-          .map((section) => {
-            const { text, removed } = sanitizeText(section.text);
-            for (const r of removed) quarantined.push({ section: section.heading, ...r });
-            return { ...section, text };
-          })
-          .filter((s) => s.text.length > 0);
-      }
+      const loaded = await loadDocument(abs, source);
+      const { doc, removed: quarantined } = opts.sanitize ? sanitizeDocument(loaded) : { doc: loaded, removed: [] as Quarantined[] };
       const docChunks = chunkDocument(doc, chunking);
       if (docChunks.length === 0) throw new Error("document produced no text");
       fresh.push(...docChunks);

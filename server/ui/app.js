@@ -1487,15 +1487,16 @@ function renderAuditRecord(r) {
   let outcome = AUDIT_STATUS[r.status] || ["", r.status];
   let detail = [];
   const bad = (text, words) => el("div", {}, tag("bad", text), " ", words);
+  const textRemoved = r.textRemoved ? el("p", { class: "quiet" }, "The text was removed when its document was deleted for good.") : null;
   if (r.type === "qa") {
     what = r.content === "hashed" ? "Question (stored as a hash)" : r.question;
     if (r.status === "answered" && (r.rejectedCitations.length || (r.unsupportedClaims || []).length)) outcome = ["bad", "Answered, flagged"];
     const readable = r.content !== "hashed";
     detail = [
       r.answer ? el("p", {}, r.answer) : null,
-      ...r.citations.map((c) => el("div", {}, locator(c.source, c.section), quote(c.quote, readable))),
-      ...r.rejectedCitations.map((c) => el("div", {}, tag("bad", c.problem === "quote_too_short" ? "Quote too short" : c.problem === "unknown_chunk" ? "Unknown source" : "Quote rejected"), quote(c.quote, false))),
-      ...(r.unsupportedClaims || []).map((u) => bad("Not in the quotes", `${u.sentence} (${u.reason === "number" ? "" : "“not” claim: "}${u.detail})`)),
+      ...r.citations.map((c) => el("div", {}, locator(c.source, c.section), textRemoved ? null : quote(c.quote, readable))),
+      ...(textRemoved ? [] : r.rejectedCitations).map((c) => el("div", {}, tag("bad", c.problem === "quote_too_short" ? "Quote too short" : c.problem === "unknown_chunk" ? "Unknown source" : "Quote rejected"), quote(c.quote, false))),
+      ...((!textRemoved && r.unsupportedClaims) || []).map((u) => bad("Not in the quotes", `${u.sentence} (${u.reason === "number" ? "" : "“not” claim: "}${u.detail})`)),
       r.clarifyingQuestion ? el("p", {}, `Asked back: ${r.clarifyingQuestion}`) : null,
       r.declineReason ? el("p", {}, `Declined: ${r.declineReason}`) : null,
     ];
@@ -1508,13 +1509,13 @@ function renderAuditRecord(r) {
     const value = (v) => v ?? "(empty)";
     detail = [
       r.reason ? el("p", {}, "The document it was read from was deleted for good.") : null,
-      r.field && r.content !== "hashed" ? el("p", {}, r.action === "confirm" ? value(r.to) : `${value(r.from)} → ${value(r.to)}`) : null,
+      r.field && r.content !== "hashed" && !textRemoved ? el("p", {}, r.action === "confirm" ? value(r.to) : `${value(r.from)} → ${value(r.to)}`) : null,
       el("p", { class: "loc" }, `${r.kind}, read in trace ${r.extractionTraceId}`),
     ];
   } else if (r.type === "register") {
     what = `Obligation ${{ confirm: "confirmed", remove: "removed", undo: "decision undone" }[r.action]}: ${r.source}`;
     outcome = null;
-    detail = r.content === "hashed" ? [] : [el("p", {}, r.requirement), r.who ? el("p", { class: "small" }, `Who: ${r.who}`) : null, r.deadline ? el("p", { class: "small" }, `Deadline: ${r.deadline}`) : null, quote(r.quote, false)];
+    detail = r.content === "hashed" || textRemoved ? [] : [el("p", {}, r.requirement), r.who ? el("p", { class: "small" }, `Who: ${r.who}`) : null, r.deadline ? el("p", { class: "small" }, `Deadline: ${r.deadline}`) : null, quote(r.quote, false)];
   } else {
     what = `Document ${r.action}: ${r.source}`;
     // A document change has no check to pass: only a failure gets a tag.
@@ -1532,6 +1533,7 @@ function renderAuditRecord(r) {
         "div",
         { class: "detail" },
         ...detail,
+        textRemoved,
         el("p", { class: "loc" }, `trace ${r.traceId}, ${r.latencyMs} ms${r.reusedFrom ? `, repeats the answer of trace ${r.reusedFrom}` : ""}`),
       ),
     ),
@@ -1678,6 +1680,7 @@ function renderRecord({ id, file, result, savedAt, notSaved }, item) {
     head,
     notSaved ? el("p", { class: "small problem" }, "This record could not be saved on the server, so it can’t be corrected here. Download it before you leave the page.") : null,
     savedAt ? el("p", { class: "small quiet" }, `Read ${when(savedAt)}`) : null,
+    result.removedPassages ? el("p", { class: "small" }, `${plural(result.removedPassages.length, "hidden instruction")} to the AI removed before reading`) : null,
     result.attempts > 1 ? el("p", { class: "small quiet" }, `The first version failed its checks; this is attempt ${result.attempts}.`) : null,
     why,
     el("table", { class: "record" }, el("thead", {}, el("tr", {}, el("th", {}, "Field"), el("th", {}, "Value"), el("th", {}, "Check"))), el("tbody", {}, ...rows)),
