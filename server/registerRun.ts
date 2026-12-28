@@ -20,7 +20,7 @@ export class RegisterRun {
 
   constructor(
     private readonly service: Pick<KnowledgeService, "obligations" | "readObligations">,
-    /** Waits for a free model slot, so questions get their turn between documents. */
+    /** Waits for a free model slot, within the organisation's limit, so questions get their turn between documents. */
     private readonly slot: <T>(fn: () => Promise<T>) => Promise<T>,
     private readonly retryMs = 5_000,
   ) {}
@@ -61,12 +61,17 @@ export class RegisterRun {
         const entry = await this.slot(async () => (run.status === "running" ? this.service.readObligations(source, who) : null));
         if (!entry) break;
         if (entry.error) run.failures.push({ source, message: entry.error.message });
+        if (entry.error?.code === "LIMIT_REACHED") run.status = "stopping";
       } catch (err) {
         if ((err as { code?: string }).code === "BUSY") {
           await new Promise((r) => setTimeout(r, this.retryMs)); // the queue is full of questions: they go first
           continue;
         }
         run.failures.push({ source, message: toAppError(err).message });
+        if ((err as { code?: string }).code === "LIMIT_REACHED") {
+          run.status = "stopping"; // the rest would only fail the same way
+          break;
+        }
       }
       run.done += 1;
       i += 1;

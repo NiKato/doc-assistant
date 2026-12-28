@@ -37,7 +37,8 @@ type Cookies = string[];
 
 export type Accounts = ReturnType<typeof openAccounts>;
 
-export function openAccounts(config: AccountsConfig, mailer: Mailer, log: (line: Record<string, unknown>) => void) {
+/** `onReset`: somebody has set a new password with a link from an email. */
+export function openAccounts(config: AccountsConfig, mailer: Mailer, log: (line: Record<string, unknown>) => void, onReset?: (userId: string) => Promise<void>) {
   // The same login as the rest of the server; only the schema differs, because Better Auth names tables without one.
   const pool = new pg.Pool({
     connectionString: checkedUrl(config.databaseUrl, "DATABASE_URL"),
@@ -74,6 +75,7 @@ export function openAccounts(config: AccountsConfig, mailer: Mailer, log: (line:
       onPasswordReset: async ({ user }) => {
         await endPending(user.id);
         sendLater(passwordChangedMail(user.email));
+        await onReset?.(user.id);
       },
     },
     // Ends after three days without use: a weekend, not a holiday. No copy in the cookie, so ending one works at once.
@@ -110,6 +112,8 @@ export function openAccounts(config: AccountsConfig, mailer: Mailer, log: (line:
     return { data, cookies: res.headers.getSetCookie() };
   }
 
+  const idOf = async (email: string): Promise<string | undefined> => (await pool.query<{ id: string }>({ text: 'SELECT "id" FROM katodoc_auth."user" WHERE "email" = $1', values: [email] })).rows[0]?.id;
+
   const checkCode = (from: Caller, code: string) => call(from, "POST", /^\d{6}$/.test(code) ? "/two-factor/verify-totp" : "/two-factor/verify-backup-code", { code });
 
   return {
@@ -131,7 +135,21 @@ export function openAccounts(config: AccountsConfig, mailer: Mailer, log: (line:
       return { codeNeeded: data?.["twoFactorRedirect"] === true, cookies };
     },
     /** The app's code, or one of the backup codes, which then is used up. */
-    finishSignIn: async (from: Caller, code: string): Promise<Cookies> => (await checkCode(from, code)).cookies,
+    async finishSignIn(from: Caller, code: string): Promise<{ userId: string; cookies: Cookies }> {
+      const { data, cookies } = await checkCode(from, code);
+      return { userId: (data!["user"] as { id: string }).id, cookies };
+    },
+    /** For somebody signed in who is about to do something that can't be undone. */
+    async checkPassword(from: Caller, password: string): Promise<void> {
+      try {
+        // Not one of its web routes: it only answers a call from inside the server.
+        await auth.api.verifyPassword({ body: { password }, headers: new Headers({ cookie: from.cookie ?? "" }) });
+      } catch (err) {
+        const { statusCode, body } = err as { statusCode?: number; body?: { code?: string } };
+        if (statusCode === undefined) throw err;
+        throw refusal(statusCode, body?.code ?? "");
+      }
+    },
     signOut: async (from: Caller): Promise<Cookies> => (await call(from, "POST", "/sign-out", {})).cookies,
     async signOutEverywhere(from: Caller, person: Person): Promise<Cookies> {
       await endPending(person.id);
@@ -174,8 +192,17 @@ export function openAccounts(config: AccountsConfig, mailer: Mailer, log: (line:
       return (await call(from, "POST", "/two-factor/generate-backup-codes", { password })).data!["backupCodes"] as string[];
     },
 
-    async hasAccount(email: string): Promise<boolean> {
-      return (await pool.query({ text: 'SELECT 1 FROM katodoc_auth."user" WHERE "email" = $1', values: [email] })).rows.length > 0;
+    idOf,
+    hasAccount: async (email: string): Promise<boolean> => (await idOf(email)) !== undefined,
+    /**
+     * For somebody who has lost their phone and their backup codes, once the operator is sure who is asking. Their
+     * password stays. They are signed out everywhere, and as an owner or admin have to set up a new one first.
+     */
+    async loseSecondFactor(userId: string): Promise<void> {
+      await pool.query({ text: 'DELETE FROM katodoc_auth."twoFactor" WHERE "userId" = $1', values: [userId] });
+      await pool.query({ text: 'UPDATE katodoc_auth."user" SET "twoFactorEnabled" = false, "updatedAt" = now() WHERE "id" = $1', values: [userId] });
+      await endPending(userId);
+      await endSessions(userId);
     },
     /** For somebody who has shown that they read this address's email. Undefined if it has an account by now. */
     async createPerson({ email, name, password }: { email: string; name: string; password: string }): Promise<{ id: string; email: string } | undefined> {

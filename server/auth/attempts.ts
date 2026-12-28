@@ -16,6 +16,11 @@ export const LIMITS = {
   resetMail: { max: 3, ms: 60 * MINUTE },
   /** Invites one organisation can send. */
   invites: { max: 50, ms: 24 * 60 * MINUTE },
+  /** Each reads and encrypts everything there is. */
+  exports: { max: 5, ms: 24 * 60 * MINUTE },
+  /** Requests of any kind. Far above what a person does, or a program that waits for its answers. */
+  requests: { max: 600, ms: MINUTE },
+  organizationRequests: { max: 3000, ms: MINUTE },
 } as const;
 
 export class Attempts {
@@ -35,7 +40,10 @@ export class Attempts {
     }
     if (entry.n >= max) {
       const seconds = Math.ceil((entry.until - now) / 1000);
-      throw new HttpError(429, "TOO_MANY_ATTEMPTS", `Too many attempts. Try again in ${Math.ceil(seconds / 60)} min.`, { "retry-after": String(seconds) });
+      const [code, what] = kind === "requests" ? ["TOO_MANY_REQUESTS", `Too many requests: at most ${max} a minute for one person or access key.`]
+        : kind === "organizationRequests" ? ["TOO_MANY_REQUESTS", `Too many requests: at most ${max} a minute for one organisation.`]
+        : ["TOO_MANY_ATTEMPTS", "Too many attempts."];
+      throw new HttpError(429, code!, `${what} Try again in ${seconds < 60 ? `${seconds} s` : `${Math.ceil(seconds / 60)} min`}.`, { "retry-after": String(seconds) });
     }
     entry.n++;
     const taken = entry;

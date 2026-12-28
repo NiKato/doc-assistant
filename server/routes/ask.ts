@@ -8,7 +8,7 @@ export const askRoutes: Route[] = [
 
 async function ask(c: Call) {
   const { req, res, ctx } = c;
-  const { service } = c.workspace;
+  const { service, queue } = c.workspace;
   const { question, fresh = false } = await jsonBody(c);
   if (typeof question !== "string" || typeof fresh !== "boolean") {
     throw new HttpError(400, "INPUT", 'Body must be {"question": "..."}, optionally with "fresh": true');
@@ -16,7 +16,7 @@ async function ask(c: Call) {
   // An earlier answer needs no model, so it doesn't wait behind questions that do.
   const earlier = fresh ? undefined : await service.recall(question, ctx);
   if (!earlier && req.headers.accept?.includes("application/x-ndjson")) {
-    // The status line goes out with the first event, so a full queue is still a plain 503.
+    // The status line goes out with the first event, so a full queue is still a plain 503, and a limit a 429.
     const event = (e: Record<string, unknown>) => {
       if (!res.headersSent) {
         res.writeHead(200, {
@@ -28,7 +28,8 @@ async function ask(c: Call) {
       }
       res.write(`${JSON.stringify(e)}\n`);
     };
-    const result = await c.shared.limiter.run(
+    const result = await queue.run(
+      "questions",
       () => service.ask(question, ctx, { fresh, onPassages: (passages) => event({ event: "passages", passages }) }),
       (ahead) => event({ event: "queued", ahead }),
     );
@@ -39,7 +40,7 @@ async function ask(c: Call) {
     // Nothing to report on the way (declined by the search, or failed before it): plain JSON, as without streaming.
     return send(res, resultStatus(result), result);
   }
-  const result = earlier ?? (await c.shared.limiter.run(() => service.ask(question, ctx, { fresh })));
+  const result = earlier ?? (await queue.run("questions", () => service.ask(question, ctx, { fresh })));
   return send(res, resultStatus(result), result);
 }
 

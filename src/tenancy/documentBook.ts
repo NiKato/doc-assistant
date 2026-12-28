@@ -3,12 +3,13 @@ import type { Database, Tx } from "../db/database";
 import { AppError } from "../errors";
 import type { Access, DocumentAccess, DocumentBook, DocumentDetails, DocumentVersion, Reader } from "../library/book";
 import type { WorkspaceRef } from "./context";
+import { assertFits, countAlone, type Defaults, stored } from "./limits";
 import { readsEveryDocument } from "./permissions";
 import { type Actor, recordEvent } from "./securityLog";
 
 const actor = ({ userId, from }: Reader): Actor => ({ ...(userId.startsWith("key:") ? { type: "api_key", id: userId.slice(4) } : { type: "user", id: userId }), ...(from && { from }) });
 
-export function documentBook(db: Database, ref: WorkspaceRef): DocumentBook {
+export function documentBook(db: Database, ref: WorkspaceRef, limits: Defaults = {}): DocumentBook {
   const { orgId, workspaceId } = ref;
   const within = <T>(work: (tx: Tx) => Promise<T>) => db.withTenant(ref, work);
   const event = (tx: Tx, who: Reader, action: string, id: string, type = "document") => recordEvent(tx, orgId, { actor: actor(who), action, resource: { type, id } });
@@ -50,12 +51,21 @@ export function documentBook(db: Database, ref: WorkspaceRef): DocumentBook {
       return new Set(rows.map((r) => r.source));
     },
 
-    async prepare(source, restricted) {
-      const { id, made } = await within((tx) => enter(tx, source, restricted, "indexing"));
+    async prepare(source, restricted, bytes) {
+      const { id, made } = await within(async (tx) => {
+        await countAlone(tx, orgId);
+        const before = await stored(tx, orgId);
+        const entry = await enter(tx, source, restricted, "indexing");
+        await tx.query("UPDATE katodoc.documents SET incoming_bytes = $2 WHERE id = $1", [entry.id, bytes]);
+        await assertFits(tx, orgId, before, limits);
+        return entry;
+      });
       return {
-        undo: async () => {
-          if (made) await within((tx) => tx.query("DELETE FROM katodoc.documents WHERE id = $1 AND status = 'indexing' AND NOT EXISTS (SELECT FROM katodoc.document_versions v WHERE v.document_id = $1)", [id]));
-        },
+        undo: () =>
+          within(async (tx) => {
+            await tx.query("UPDATE katodoc.documents SET incoming_bytes = NULL WHERE id = $1", [id]);
+            if (made) await tx.query("DELETE FROM katodoc.documents WHERE id = $1 AND status = 'indexing' AND NOT EXISTS (SELECT FROM katodoc.document_versions v WHERE v.document_id = $1)", [id]);
+          }),
       };
     },
 
@@ -69,6 +79,7 @@ export function documentBook(db: Database, ref: WorkspaceRef): DocumentBook {
            HAVING (SELECT l.sha256 FROM katodoc.document_versions l WHERE l.document_id = $2 ORDER BY l.version DESC LIMIT 1) IS DISTINCT FROM decode($3, 'hex')`,
           [orgId, id, sha256, bytes, who.userId],
         );
+        await tx.query("UPDATE katodoc.documents SET incoming_bytes = NULL WHERE id = $1", [id]);
         await event(tx, who, "document.upload", id);
       }),
 

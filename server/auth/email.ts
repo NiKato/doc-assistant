@@ -78,3 +78,24 @@ export const passwordChangedMail = (to: string): Mail => ({
   subject: "Your KatoDoc password was changed",
   text: "Your KatoDoc password was just changed, and you were signed out on every other device.\n\nIf it wasn't you, ask for a new password on the sign-in page now, and tell your organisation's admin.\n",
 });
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
+/** To every owner, so that none of them can do it unnoticed. No link: whoever wants to stop it signs in as always. */
+export const deletionStartedMail = (publicUrl: string, to: string, orgName: string, by: string, deletesAt: Date): Mail => ({
+  to,
+  subject: `${plain(orgName)} on KatoDoc will be deleted on ${day(deletesAt)}`,
+  text: `${plain(by)} has asked KatoDoc to delete ${plain(orgName)}.\n\nNobody can open it any more. On ${day(deletesAt)} its documents, questions, records, members and logs are deleted for good.\n\nUntil then every owner can stop this: sign in at ${publicUrl} and keep the organisation.\nIf nobody of you wanted this, stop it and change your passwords.\n`,
+});
+
+export const deletedMail = (to: string, r: { orgId: string; requestedAt: Date; deletedAt: Date; workspaces: number; documents: number; members: number; logEntries: number }): Mail => ({
+  to,
+  subject: "Your organisation on KatoDoc was deleted",
+  text: `This is the receipt. Keep it: KatoDoc only keeps the same numbers, and no name.\n\nOrganisation: ${r.orgId}\nAsked for: ${r.requestedAt.toISOString()}\nDeleted: ${r.deletedAt.toISOString()}\nWorkspaces: ${r.workspaces}\nDocuments: ${r.documents}\nMembers: ${r.members}\nEntries in the security log: ${r.logEntries}\n\nBackups made before that day still hold a copy until they are replaced. If a cloud model was used, its provider keeps what it was sent for as long as its own terms say.\n`,
+});
+
+export const secondFactorLostMail = (to: string): Mail => ({
+  to,
+  subject: "The second factor of your KatoDoc account was removed",
+  text: "Whoever runs KatoDoc has removed the second factor of your account, because somebody said that the phone and the backup codes were lost. You are signed out everywhere, and your password is the same.\n\nIf it wasn't you, tell them and your organisation's admin now.\n",
+});

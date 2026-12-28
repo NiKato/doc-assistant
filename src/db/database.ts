@@ -29,6 +29,13 @@ export interface FoundInvite {
   role: Role;
 }
 
+export interface EveryOrganization {
+  orgId: string;
+  slug: string;
+  status: "active" | "deleting";
+  workspaceIds: string[];
+}
+
 export interface Database {
   /** Fails if this login could see past the row security, or if the tables aren't there. Call it before anything else. */
   ready(): Promise<void>;
@@ -42,6 +49,10 @@ export interface Database {
     invite(sha256: Buffer): Promise<FoundInvite | undefined>;
     /** An organisation that nobody has joined yet, for the operator to invite its first owner again. */
     unclaimed(orgSlug: string): Promise<{ orgId: string; name: string } | undefined>;
+    /** Every organisation, also one about to be deleted: for the server's daily work and the operator, never for a request. */
+    everyOrganization(): Promise<EveryOrganization[]>;
+    /** Those about to be deleted that this person owns. Nobody else finds them any more. */
+    leaving(userId: string): Promise<{ orgId: string; slug: string; name: string; deletesAt: Date }[]>;
   };
   /**
    * Makes this the only server on the database, until close(). Two would write over each other's files and each count
@@ -127,7 +138,7 @@ export function openDatabase(url: string, opts: { max?: number; log?: (line: Rec
       // Only now: without rights on the schema, this question itself is an error.
       const [tables] = await run<{ there: boolean }>(pool, "SELECT to_regclass('katodoc.organizations') IS NOT NULL AS there");
       if (!tables!.there) throw empty();
-      const [newest] = await run<{ there: boolean }>(pool, "SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('katodoc.workspaces') AND attname = 'redact_personal') AS there");
+      const [newest] = await run<{ there: boolean }>(pool, "SELECT to_regclass('katodoc.deletion_receipts') IS NOT NULL AS there");
       if (!newest!.there) throw new AppError("CONFIG", "The database is from an earlier version of KatoDoc. Run: npm run migrate");
     },
 
@@ -180,6 +191,8 @@ export function openDatabase(url: string, opts: { max?: number; log?: (line: Rec
         const [r] = await run<{ orgId: string; name: string }>(pool, `SELECT org_id AS "orgId", name FROM katodoc.find_unclaimed($1)`, [orgSlug]);
         return r;
       },
+      everyOrganization: () => run(pool, `SELECT org_id AS "orgId", slug, status, array_remove(array_agg(workspace_id::text ORDER BY workspace_id), NULL) AS "workspaceIds" FROM katodoc.find_every_workspace() GROUP BY org_id, slug, status ORDER BY org_id`),
+      leaving: (userId) => run(pool, `SELECT org_id AS "orgId", slug, name, deletes_at AS "deletesAt" FROM katodoc.find_leaving($1)`, [userId]),
     },
 
     async close() {

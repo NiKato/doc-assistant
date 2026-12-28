@@ -16,7 +16,9 @@ import { authRoutes } from "../server/auth/routes";
 import { createAccountsHandler, workspaceRoutes } from "../server/auth/handler";
 import { Limiter } from "../server/limiter";
 import { routes } from "../server/routes";
-import { openWorkspaces, retention } from "../server/workspaces";
+import { openHousekeeping } from "../server/housekeeping";
+import { openWorkspaces } from "../server/workspaces";
+import { openExports } from "../src/tenancy/exports";
 import { loadConfig } from "../src/config";
 import { createMasterKeyFile, fileKeyProvider, type KeyProvider } from "../src/crypto/keyProvider";
 import { type Database, openDatabase } from "../src/db/database";
@@ -149,6 +151,7 @@ describe.skipIf(!bin)("organisations in one server", () => {
   let accounts: Accounts;
   let server: Server;
   let port: number;
+  let housekeeping: ReturnType<typeof openHousekeeping>;
   let llm = new ReadingLlm();
   const logs: string[] = [];
   const log = (line: Record<string, unknown>) => void logs.push(JSON.stringify(line));
@@ -167,9 +170,11 @@ describe.skipIf(!bin)("organisations in one server", () => {
     const app = loadConfig({ LLM_PROVIDER: "ollama", OLLAMA_MODEL: "m", EMBEDDING_PROVIDER: "local", MASTER_KEY_FILE: join(dir, "master.key"), ...opts.env });
     const limiter = new Limiter(opts.atOnce ?? 4, 200);
     const workspaces = openWorkspaces({ config: { app, root, open: opts.open ?? 10 }, db, master, embedder: new LocalHashEmbedder(), llm, ...(opts.scanner && { scanner: opts.scanner }), limiter, log });
+    const exports = openExports({ db, root, master, workspaces, log });
+    housekeeping = openHousekeeping({ db, root, app, workspaces, exports, mailer: { send: async () => {} }, removeExpired: async () => {}, log });
     server = createServer(createAccountsHandler({
-      db, accounts, mailer: { send: async () => {} }, attempts: new Attempts(), publicUrl: SITE, site: config, log, workspaces,
-      shared: { server: { maxBodyBytes: 200_000, maxBatchFiles: 5, llmConcurrency: 4, maxQueue: 200 }, limiter, log }, onUse: retention(log),
+      db, accounts, mailer: { send: async () => {} }, attempts: new Attempts(), publicUrl: SITE, site: config, log, root, workspaces, exports, orgLimits: {},
+      shared: { server: { maxBodyBytes: 200_000, maxBatchFiles: 5, llmConcurrency: 4, maxQueue: 200 }, limiter, log },
     }));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;
@@ -846,20 +851,18 @@ describe.skipIf(!bin)("organisations in one server", () => {
     expect(logs.join("\n")).toContain("10.1.2.3");
   });
 
-  it("deletes what is past its time once a workspace is used", async () => {
+  it("deletes what is past its time, also in a workspace that nobody uses", async () => {
     await start({ env: { AUDIT_RETENTION_DAYS: "30" } });
     const ref = await createOrganization(db, { slug: `org-${++count}`, name: "R", ownerId: b.ownerId }, operator);
-    const at = `/o/org-${count}/w/main`;
-    expect((await ask(b.owner, at)).body.status).toBe("insufficient_context"); // an empty workspace answers, without the model
+    expect((await ask(b.owner, `/o/org-${count}/w/main`)).body.status).toBe("insufficient_context"); // an empty workspace answers, without the model
     const auditFiles = async () => (await filesOf(ref)).filter((f) => /\/audit-/.test(f.path)).length;
+    await start({ env: { AUDIT_RETENTION_DAYS: "30" } }); // nothing is open
+    await housekeeping.run();
     expect(await auditFiles()).toBe(1);
     vi.useFakeTimers({ now: Date.now() + 40 * 86_400_000, toFake: ["Date"] });
     try {
-      // The session has ended by then; a key made for that day hasn't.
-      const [key] = [await keyFor(ref, b.ownerId, "viewer")];
-      await admin("UPDATE katodoc.api_keys SET expires_at = NULL WHERE org_id = $1", [ref.orgId]);
-      expect((await withKey(key!, "GET", "/documents")).status).toBe(200);
-      await vi.waitFor(async () => expect(await auditFiles()).toBe(0));
+      await housekeeping.run();
+      expect(await auditFiles()).toBe(0);
     } finally {
       vi.useRealTimers();
     }

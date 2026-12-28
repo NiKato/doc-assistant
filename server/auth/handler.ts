@@ -12,13 +12,11 @@ import type { FoundKey } from "../../src/db/database";
 import { AppError } from "../../src/errors";
 import type { TenantContext } from "../../src/tenancy/context";
 import { can, canInOrg, isOperatorOnly, needsSecondFactor, type Role } from "../../src/tenancy/permissions";
-import type { WorkspaceRegistry } from "../../src/tenancy/registry";
 import { hashToken } from "../../src/tenancy/tokens";
-import { HttpError, readJson, send, STATUS_BY_CODE } from "../http";
+import { HttpError, LargeFile, readJson, send, STATUS_BY_CODE } from "../http";
 import { routes } from "../routes";
 import { matchPath, type Method, type Route, type Shared } from "../routes/route";
 import { clientIp, sameOrigin, secure, type Site } from "../security";
-import type { Workspace } from "../workspace";
 import { forClient } from "../workspaces";
 import type { Person } from "./accounts";
 import { type AuthRoute, authRoutes, type Deps, type Membership, type Request } from "./routes";
@@ -41,14 +39,11 @@ const targets: readonly Target[] = [
 
 export interface HandlerDeps extends Deps {
   site: Site;
-  workspaces: WorkspaceRegistry<Workspace>;
   shared: Shared;
-  /** Called with each workspace a request uses. */
-  onUse?: (workspace: Workspace) => void;
 }
 
 export function createAccountsHandler(deps: HandlerDeps) {
-  const { db, accounts, site, log, workspaces, shared } = deps;
+  const { db, accounts, attempts, site, log, workspaces, shared } = deps;
   /** When each key's "last used" was written, so that it is written once an hour and not at every request. */
   const keyNoted = new Map<string, number>();
 
@@ -96,6 +91,7 @@ export function createAccountsHandler(deps: HandlerDeps) {
     if (header !== undefined) {
       const key = await findKey(header);
       seen(`key:${key.keyId}`);
+      attempts.take("requests", `key:${key.keyId}`);
       return { key };
     }
     sameOrigin(req, site);
@@ -103,6 +99,7 @@ export function createAccountsHandler(deps: HandlerDeps) {
     if (!found) return {};
     r.setCookies(found.cookies);
     seen(found.person.id);
+    attempts.take("requests", found.person.id);
     return { person: found.person };
   }
 
@@ -115,10 +112,8 @@ export function createAccountsHandler(deps: HandlerDeps) {
     const ctx: TenantContext = { ...(at === "key" ? keyContext(key!) : await workspace(person, key, r.params["org"]!, r.params["workspace"]!)), from: r.from };
     if (!can(ctx, route.permission)) throw forbidden();
     const { org: _, workspace: __, ...params } = r.params;
-    return workspaces.use(ctx, (open) => {
-      deps.onUse?.(open);
-      return route.handle({ req, res, query: new URL(req.url!, "http://localhost").searchParams, params, ctx, workspace: open, shared });
-    });
+    attempts.take("organizationRequests", ctx.orgId);
+    return workspaces.use(ctx, (open) => route.handle({ req, res, query: r.query, params, ctx, workspace: open, shared }));
   }
 
   async function dispatch(route: AuthRoute, r: Request, req: IncomingMessage, seen: (who: string) => void): Promise<unknown> {
@@ -138,6 +133,7 @@ export function createAccountsHandler(deps: HandlerDeps) {
     if (route.for === "person") return route.handle({ ...r, person }, deps);
     const org = await membership(person, r.params["org"]!, r);
     if (!canInOrg(org.role, route.permission)) throw forbidden();
+    attempts.take("organizationRequests", org.orgId);
     return route.handle({ ...r, person, org }, deps);
   }
 
@@ -162,6 +158,7 @@ export function createAccountsHandler(deps: HandlerDeps) {
         caller: { ip, ...(userAgent && { userAgent }), ...(origin && { origin }), ...(cookie && { cookie }) },
         from: { ip, requestId, ...(userAgent && { userAgent }) },
         params,
+        query: new URL(req.url!, "http://localhost").searchParams,
         setCookies: (more) => {
           cookies.push(...more);
           if (cookies.length) res.setHeader("set-cookie", cookies);
@@ -176,7 +173,11 @@ export function createAccountsHandler(deps: HandlerDeps) {
       };
       const seen = (w: string) => (who = w);
       if ("work" in target) await work(target, r, req, res, seen); // these write their own answer
-      else send(res, 200, await dispatch(target.account, r, req, seen));
+      else {
+        const answer = await dispatch(target.account, r, req, seen);
+        if (answer instanceof LargeFile) await answer.send(res);
+        else send(res, 200, answer);
+      }
     } catch (err) {
       if (err instanceof HttpError) send(res, err.status, { status: "error", code: err.code, message: err.message }, err.headers);
       else if (err instanceof AppError && STATUS_BY_CODE[err.code]) {

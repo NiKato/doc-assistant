@@ -103,12 +103,12 @@ src/
   qa/                   schema, prompt, citation verifier, answer pipeline
   extraction/           spec registry, field-based specs (fields.ts, templates.ts), repair loop, CSV export
   observability/        traces, audit log (questions, extractions, document changes), daily report
-  tenancy/              roles and permissions, who is asking, who may read which document, open workspaces, each organisation's keys
+  tenancy/              roles and permissions, who is asking, who may read which document, open workspaces, each organisation's keys, limits, security log, export and deletion
   storage/, crypto/     where files go, plain or encrypted; turning encryption on and off; keys
   db/                   PostgreSQL for several organisations: access to one at a time, migrations (used only with TENANCY=multi)
   service.ts            composition root: wires implementations together
   index.ts              public API
-server/                 HTTP API (app.ts; routes/ with the permission each one needs), accounts, organisations and their workspaces for TENANCY=multi (auth/, workspaces.ts), config, eval runs from the API (evalJobs.ts), web page (ui/)
+server/                 HTTP API (app.ts; routes/ with the permission each one needs), accounts, organisations and their workspaces for TENANCY=multi (auth/, workspaces.ts, housekeeping.ts), config, eval runs from the API (evalJobs.ts), web page (ui/)
 cli/                    thin wrappers: ingest, sync, ask, extract, audit, report, encryption, migrate, organization, models
 db/migrations/          the tables, roles and row security
 evals/                  dataset.jsonl, runner, metrics; results/ is git-ignored

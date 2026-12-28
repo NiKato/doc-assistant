@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Database, openDatabase } from "../src/db/database";
 import { migrate } from "../src/db/migrate";
+import { AppError } from "../src/errors";
 import { createKey } from "../src/tenancy/apiKeys";
+import type { Exports } from "../src/tenancy/exports";
 import { listMembers } from "../src/tenancy/members";
 import { createOrganization, openOrganization } from "../src/tenancy/organizations";
 import { ORG_PERMISSIONS, type Role, ROLES, canInOrg } from "../src/tenancy/permissions";
+import { recordForPerson } from "../src/tenancy/securityLog";
 import { type Accounts, openAccounts } from "../server/auth/accounts";
 import { Attempts } from "../server/auth/attempts";
 import type { AccountsConfig } from "../server/auth/config";
@@ -104,10 +108,11 @@ describe.skipIf(!bin)("accounts", () => {
     const mailer = { send: async (m: Mail) => { if (!mailWorks) throw new Error("no connection"); mails.push(m); } };
     db = openDatabase(config.databaseUrl, { log });
     const none = new WorkspaceRegistry<Workspace>(() => { throw new Error("not in these tests: see isolation.test.ts"); }, { max: 1 });
-    accounts = openAccounts(config, mailer, log);
+    const noExports = Object.fromEntries(["start", "latest", "open"].map((name) => [name, async () => { throw new AppError("NOT_FOUND", "not in these tests: see lifecycle.test.ts"); }])) as unknown as Exports;
+    accounts = openAccounts(config, mailer, log, (userId) => recordForPerson(db, userId, { action: "person.reset_password" }));
     await db.ready();
     await accounts.ready();
-    const deps = { db, accounts, mailer, publicUrl: SITE, site: config, log, workspaces: none, shared: { server: { maxBodyBytes: 1000, maxBatchFiles: 1, llmConcurrency: 1, maxQueue: 1 }, limiter: new Limiter(1, 1), log }, attempts: { take: (...a: Parameters<Attempts["take"]>) => attempts.take(...a) } as Attempts };
+    const deps = { db, accounts, mailer, publicUrl: SITE, site: config, log, root: join(tmpdir(), "katodoc-not-there"), workspaces: none, exports: noExports, orgLimits: {}, shared: { server: { maxBodyBytes: 1000, maxBatchFiles: 1, llmConcurrency: 1, maxQueue: 1 }, limiter: new Limiter(1, 1), log }, attempts: { take: (...a: Parameters<Attempts["take"]>) => attempts.take(...a) } as Attempts };
     server = createServer(createAccountsHandler(deps));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;
@@ -389,7 +394,8 @@ describe.skipIf(!bin)("accounts", () => {
   describe("roles", () => {
     it("lets each role do what the table says, on every route of an organisation", async () => {
       expect(Object.fromEntries(ROLES.map((r) => [r, ORG_PERMISSIONS.filter((p) => canInOrg(r, p))]))).toEqual({
-        owner: ["organization.see", "members.manage", "keys.manage", "owners.manage"], admin: ["organization.see", "members.manage", "keys.manage"], member: ["organization.see"], viewer: ["organization.see"],
+        owner: ["organization.see", "members.manage", "keys.manage", "owners.manage", "log.read", "retention.manage", "organization.export", "organization.delete"],
+        admin: ["organization.see", "members.manage", "keys.manage", "log.read"], member: ["organization.see"], viewer: ["organization.see"],
       });
       const [t, other] = await Promise.all([team(), team()]);
       const key = (await t.owner.browser.post(`/o/${t.slug}/keys`, { label: "k", role: "admin", workspace: "main" })).body.key as string;

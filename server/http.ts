@@ -1,5 +1,7 @@
 /** Reading requests and sending answers: shared by every route. */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 export class HttpError extends Error {
   constructor(
@@ -32,6 +34,7 @@ export const STATUS_BY_CODE: Record<string, number> = {
   FORBIDDEN: 403,
   CONFLICT: 409,
   READ_ONLY: 409,
+  LIMIT_REACHED: 429,
   MALWARE: 422,
   SCAN_UNAVAILABLE: 503,
   CONFIG: 500,
@@ -62,19 +65,38 @@ export function sendCsv(res: ServerResponse, filename: string, csv: string) {
 }
 
 /** Always saved, never opened in the browser: a document could hold a script that would run as our own page. */
-export function sendFile(res: ServerResponse, filename: string, bytes: Buffer) {
+function fileHeaders(filename: string, bytes: number) {
   const plain = filename.replace(/[^A-Za-z0-9._ -]/g, "_");
   const exact = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  res.writeHead(200, {
+  return {
     "content-type": "application/octet-stream",
-    "content-length": bytes.length,
+    "content-length": bytes,
     "content-disposition": `attachment; filename="${plain}"; filename*=UTF-8''${exact}`,
     "content-security-policy": "default-src 'none'; sandbox",
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
-  });
+  };
+}
+
+export function sendFile(res: ServerResponse, filename: string, bytes: Buffer) {
+  res.writeHead(200, fileHeaders(filename, bytes.length));
   res.end(bytes);
+}
+
+/** A file too large to have in memory. */
+export class LargeFile {
+  constructor(
+    readonly filename: string,
+    readonly bytes: number,
+    readonly chunks: AsyncIterable<Buffer>,
+  ) {}
+
+  /** Fails if a part can't be read or the client goes away. The connection is closed then, so half a file never looks complete. */
+  async send(res: ServerResponse): Promise<void> {
+    res.writeHead(200, fileHeaders(this.filename, this.bytes));
+    await pipeline(Readable.from(this.chunks, { objectMode: false }), res);
+  }
 }
 
 export async function readBody(req: IncomingMessage, max: number): Promise<Buffer> {

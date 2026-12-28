@@ -214,7 +214,7 @@ Tested on PostgreSQL 14 and 15. Not yet on 17 or 18, which are the versions to i
 
 ### Several organisations
 
-**Not ready for clients.** With `TENANCY=multi` one server holds several organisations, each with its own documents, questions, register, records and logs. It is an API: there are no pages yet, and links in emails point to pages that don't exist yet (phase 3 of [the plan](RFC-MULTI-TENANCY.md)). Limits per organisation, export and deletion are missing too (step 8). A single install is unchanged.
+**Not ready for clients.** With `TENANCY=multi` one server holds several organisations, each with its own documents, questions, register, records and logs. It is an API: there are no pages yet, and links in emails point to pages that don't exist yet (phase 3 of [the plan](RFC-MULTI-TENANCY.md)). Installing it for clients is not covered yet either (step 9). A single install is unchanged.
 
 To try it on your own computer:
 
@@ -235,21 +235,27 @@ How it works:
 - **Roles:** owners and admins manage members, invites and access keys. Only an owner can make, change or remove an owner, and the last one stays.
 - **Access keys** work in one workspace and end after a year unless you choose otherwise. They can't manage people or keys. When a member is removed, their keys go on working; the answer lists them for you to check.
 - **Organisations are kept apart** three times: the address is looked up together with the person's membership or the key, each workspace has its own index, files and answer memory, and its files are encrypted with its organisation's key. Another organisation's address, document or record gives the same 404 as one that doesn't exist. An organisation named in a body, header or query is not read. `test/isolation.test.ts` tries every route from outside; a new route without such a test fails it.
-- **Shared by all:** the model and search model, their settings, and the queue in front of them. `ANTHROPIC_SPEND_LIMIT_USD` is one total for everybody.
+- **Shared by all:** the model and search model and their settings. In front of the model each organisation has its own queue and they take turns, so one that sends a lot doesn't keep the others waiting for all of it. `ANTHROPIC_SPEND_LIMIT_USD` is one total for everybody.
+- **Limits for each organisation:** documents, storage, questions and files read a month, and money if the model's prices are set (`ORG_MAX_…` in `.env.example`). For one organisation: `npm run organization -- --address acme --limit questions=8000`. Work is counted before it starts, so requests at the same moment can't go over; what fails isn't counted. Months are calendar months in UTC. Owners and admins see what is used: `GET /o/acme/usage`.
+- **Security log:** who signed in, and who changed members, keys, documents or settings. Owners and admins read it with `GET /o/acme/log` and check it with `GET /o/acme/log/check`. Each entry holds the hash of the one before, and once a day the newest hash goes to `WORKSPACES_DIR/.log-hashes` and the server's log. So a later change in the database shows. It isn't prevented, and somebody who can change the database, that folder and your copies of the server's log can hide it.
 - **Test sets** (`/admin/evals`) don't exist here: they belong to the installation. Neither do commands that work on one organisation's files (`sync`, `ask`, `report` and so on); they stop with a message.
 - **Error messages** about the server's settings, folders or model go to its log. Clients only read that something is wrong.
-- **Retention** (`AUDIT_RETENTION_DAYS`, `RECORDS_RETENTION_DAYS`) runs when a workspace is used, at most once a day. In one that nobody uses, old entries stay.
+- **Retention** runs once a day, also in workspaces that nobody uses. An owner can choose a shorter time than `AUDIT_RETENTION_DAYS` and `RECORDS_RETENTION_DAYS`, never a longer one, and at least 90 days for the security log: `POST /o/acme/retention` `{"questions": 90, "records": null, "securityLog": 365}`. `null`: as the server is set; the security log is then kept.
+- **Export** (owners): `POST /o/acme/exports` makes a zip in the background, `GET /o/acme/exports` says when it is ready, `GET /o/acme/exports/<id>/file` downloads it. It has the original files, everybody's records, the register, members, invites, the questions log and the security log. On the server it is encrypted and gone after 24 hours; the downloaded file is not encrypted.
+- **Deletion** (owners, with their password and the organisation's name): `POST /o/acme/delete`. Nobody can open it from that moment, and every owner gets an email. For 7 days an owner can stop it (`POST /me/keep-organization` `{"address": "acme"}`), or you with `--keep`. Then its files, its database rows, its logs and its key are deleted, and the accounts of members who are in no other organisation. What stays is a receipt with dates and numbers: `npm run organization -- --receipt <id>`.
 - **Requests started by other websites** are refused, by their `Origin`.
-- **Limits:** 10 wrong passwords per account and 60 attempts per address in 15 minutes. They are kept in memory. Only one server can use a database: a second one stops with a message.
+- **Limits against misuse:** 10 wrong passwords per account and 60 attempts per address in 15 minutes, 600 requests a minute per person or key and 3,000 per organisation. They are kept in memory. Only one server can use a database: a second one stops with a message.
 
 Good to know:
 
 - Somebody who knows a person's email address can use up their 10 attempts and keep them from signing in for 15 minutes.
-- Nobody can help a person who loses both phone and backup codes yet. The first pilot needs a procedure for that.
-- Sign-ins and password changes are in the server's log, not in the organisation's security log. Changes to members, invites and keys are in the security log.
+- Somebody who loses both phone and backup codes: `npm run organization -- --remove-second-factor anna@example.com`. Agree first how you make sure who is asking: afterwards the password alone lets them in, until they set up a new one.
+- **What deletion doesn't reach:** backups of the database and the files until you replace them, the server's log (ids, no names), and what the provider of a cloud model keeps under its own terms. Tell the client. After restoring a backup from before a deletion the organisation is back, and its receipt is gone: compare with `organization deleted` in the server's log and have it deleted again.
+- Whether the security log may be deleted with the organisation, or has to be kept for a time, is a legal question. Ask a lawyer before the first real client.
 - **Back up three things:** the database, `WORKSPACES_DIR` and, elsewhere, the master key. The database holds each organisation's data key, so database and files only open together. If one of them is missing, the server says so instead of starting an empty organisation.
 - The master key can't be changed yet with several organisations.
-- One organisation can fill the queue and make the others wait, and a waiting person sees how many requests are ahead, whoever they are from (step 8).
+- There is no limit for pages. Storage, questions and spending cover it: how many pages a file has is only known after it was read.
+- An export reads everything of the organisation. They are made one after another, at most 5 a day for each organisation.
 - A document is open to its workspace unless it is restricted (below). A whole workspace can be limited to certain members in the database; there is no route for that yet.
 - The database connection must be a direct one: a pooler that shares connections between transactions breaks the rule of one server.
 - Losing `AUTH_SECRET` signs everybody out and makes every second factor unusable. Keep a copy with the other secrets.

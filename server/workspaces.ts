@@ -9,16 +9,17 @@ import { AppError, toAppError } from "../src/errors";
 import { createScanner, type FileScanner } from "../src/ingest/scan";
 import type { DocumentBook } from "../src/library/book";
 import type { StructuredLlm } from "../src/llm/structuredLlm";
-import { pruneAuditLogs } from "../src/observability/audit";
 import type { QaResult } from "../src/qa/schema";
 import { createService } from "../src/service";
 import { assertKeyIsOutside } from "../src/storage/storage";
 import { documentBook } from "../src/tenancy/documentBook";
 import { orgDir, workspaceConfig } from "../src/tenancy/layout";
+import { countSpending, type Defaults, limitDefaults, orgQuota, type Quota } from "../src/tenancy/limits";
 import { orgDataKeys } from "../src/tenancy/orgKeys";
 import { WorkspaceRegistry } from "../src/tenancy/registry";
 import { type ServerLimits, serverLimits } from "./config";
 import type { Limiter } from "./limiter";
+import { ModelQueue } from "./modelQueue";
 import { openWorkspace, type Workspace } from "./workspace";
 
 type Log = (line: Record<string, unknown>) => void;
@@ -32,6 +33,8 @@ export interface WorkspacesConfig {
   root: string;
   /** How many are kept in memory at once. */
   open: number;
+  /** What each organisation may use, unless the operator set something else for it. */
+  orgLimits: Defaults;
 }
 
 export function workspacesConfig(env: NodeJS.ProcessEnv = process.env): WorkspacesConfig {
@@ -42,7 +45,9 @@ export function workspacesConfig(env: NodeJS.ProcessEnv = process.env): Workspac
   assertKeyIsOutside([root], masterKeyFile);
   const open = z.coerce.number().int().positive().safeParse(env["WORKSPACES_OPEN"]?.trim() || 50);
   if (!open.success) throw new AppError("CONFIG", "WORKSPACES_OPEN must be a number above 0.");
-  return { app, limits: serverLimits(app, env), masterKeyFile, root, open: open.data };
+  const orgLimits = limitDefaults(env);
+  if (orgLimits.spend_micro_usd !== undefined && !app.pricing) throw new AppError("CONFIG", "ORG_MAX_SPEND_USD_PER_MONTH needs the model's prices: set PRICE_INPUT_PER_MTOK and PRICE_OUTPUT_PER_MTOK. With a local model there is nothing to count.");
+  return { app, limits: serverLimits(app, env), masterKeyFile, root, open: open.data, orgLimits };
 }
 
 /** Codes whose message is about the server: its settings, folders and accounts. For the log, not for a client. */
@@ -78,8 +83,20 @@ function guardedBook(book: DocumentBook, log: Log): DocumentBook {
   };
 }
 
+/** What isn't given back or added is only a number that is a little too high or low: no reason to lose an answer. */
+function guardedQuota(quota: Quota, log: Log): Quota {
+  const minor = (err: unknown) => log({ level: "error", msg: "usage not counted", error: String(err) });
+  return {
+    reserve: guarded(async (what, amount) => {
+      const held = await quota.reserve(what, amount);
+      return { giveBack: (n) => held.giveBack(n).catch(minor) };
+    }, log, "limits in the database"),
+    add: (what, amount) => quota.add(what, amount).catch(minor),
+  };
+}
+
 export interface WorkspacesDeps {
-  config: Pick<WorkspacesConfig, "app" | "root" | "open">;
+  config: Pick<WorkspacesConfig, "app" | "root" | "open"> & { orgLimits?: Defaults };
   db: Database;
   master: KeyProvider;
   /** One of each for all workspaces, so that a spending limit stays one limit. They keep nothing of what they are sent. */
@@ -90,8 +107,6 @@ export interface WorkspacesDeps {
   limiter: Limiter;
   log: Log;
 }
-
-const DAY = 86_400_000;
 
 export function openWorkspaces({ config, db, master, embedder, llm, scanner = createScanner(config.app.scan), limiter, log }: WorkspacesDeps): WorkspaceRegistry<Workspace> {
   const shared = {
@@ -107,7 +122,9 @@ export function openWorkspaces({ config, db, master, embedder, llm, scanner = cr
   return new WorkspaceRegistry<Workspace>(
     async (ref) => {
       const app = workspaceConfig(config.app, config.root, ref);
-      const service = createService(app, { ...shared, dataKeys: () => orgDataKeys(db, ref.orgId, orgDir(config.root, ref.orgId), master), book: guardedBook(documentBook(db, ref), log) });
+      const quota = guardedQuota(orgQuota(db, ref.orgId, config.orgLimits ?? {}), log);
+      const models = countSpending(shared, quota, app.pricing, app.llm.maxTokens);
+      const service = createService(app, { ...models, scanner: shared.scanner, dataKeys: () => orgDataKeys(db, ref.orgId, orgDir(config.root, ref.orgId), master), book: guardedBook(documentBook(db, ref, config.orgLimits), log) });
       await service.storage.ready();
       await service.startEmpty();
       const ask: typeof service.ask = async (...args) => {
@@ -116,23 +133,8 @@ export function openWorkspaces({ config, db, master, embedder, llm, scanner = cr
         log({ level: "error", msg: "question", code: result.code, traceId: result.traceId, error: result.message });
         return { ...result, message: forClient(result) };
       };
-      return openWorkspace(app, { ...service, ask }, limiter);
+      return openWorkspace(app, { ...service, ask }, new ModelQueue(limiter, { id: ref.orgId, quota }));
     },
-    { max: config.open, busy: (w) => w.registerRun.active },
+    { max: config.open, busy: (w) => w.registerRun.active, stop: (w) => void w.registerRun.stop() },
   );
-}
-
-/** Deletes what is past its time, at most once a day for each workspace that is in use. */
-export function retention(log: Log) {
-  const last = new WeakMap<Workspace, number>();
-  return (w: Workspace): void => {
-    const { audit, records } = w.app;
-    if (!(audit.retentionDays > 0 || records.retentionDays > 0) || Date.now() - (last.get(w) ?? 0) < DAY) return;
-    last.set(w, Date.now());
-    const { workspaceId } = w.app.encryption;
-    Promise.all([pruneAuditLogs(w.service.storage.folder("audit"), audit.retentionDays), w.service.pruneRecords()]).then(
-      ([files, count]) => (files.length || count) && log({ level: "info", msg: "past retention, deleted", workspace: workspaceId, auditFiles: files.length, records: count }),
-      (err) => log({ level: "error", msg: "retention failed", workspace: workspaceId, error: String(err) }),
-    );
-  };
 }

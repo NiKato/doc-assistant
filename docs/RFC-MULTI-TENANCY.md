@@ -1,6 +1,6 @@
 # RFC: KatoDoc for many client organisations
 
-Status: **steps 1 to 7 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
+Status: **steps 1 to 8 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
 Everything under "What exists" was read in the code. Everything else is a proposal.
 
 ## 1. Summary
@@ -120,7 +120,7 @@ Proposal: **Better Auth** as a library inside our server, for accounts, password
 - **Password reset goes only through the person's own email.** If an organisation's admin could reset it, they could enter that person's account in another client's organisation. This is why multi mode needs an email service.
 - Two-factor sign-in (authenticator app): required for owners and admins. Built that way from the start, not only before the first real client.
 - Better Auth's own web routes are not reachable. Requests go through KatoDoc's few routes, so sign-up without an invite, changing an email address or trusting a device don't exist.
-- Still open: help for somebody who loses both phone and backup codes, and sign-ins in the organisation's security log (step 8).
+- Step 8: the operator can remove a lost second factor (`npm run organization -- --remove-second-factor`), and sign-ins are in the security log of each organisation the person is in.
 
 ### 4.5 Encryption
 
@@ -174,9 +174,9 @@ The app's database role may only insert and read `audit_logs`. Each entry contai
 ### 4.9 Limits, export, deletion
 
 - **Rate limits** per person, per organisation and, for sign-in, per IP address and account.
-- **Quotas** per organisation: documents, stored bytes, pages, questions, extractions and model spend (F8). Reserved in one SQL statement before the work, so parallel requests can't overshoot.
-- **Export** (owner): a zip with original files, records and register as CSV and JSON, members, and both logs. Encrypted, link valid for 24 hours.
-- **Delete** (owner, password again, type the organisation's name): access stops at once; after 7 days files, index, records, content log and rows are removed and the wrapped key is destroyed. A receipt remains with id, dates and counts, no content.
+- **Quotas** per organisation: documents, stored bytes, questions, extractions and model spend (F8). Not pages, as first planned: how many a file has is only known after it was read. Reserved in one SQL statement before the work, so parallel requests can't overshoot.
+- **Export** (owner): a zip with original files, records and register as CSV and JSON, members, and both logs. Encrypted on the server, for 24 hours; only for a signed-in owner.
+- **Delete** (owner, password again, type the organisation's name): access stops at once; after 7 days files, index, records, content log and rows are removed and the wrapped key is destroyed, with the accounts of members who are in no other organisation. Until then any owner can stop it. A receipt remains with id, dates and counts, no content.
 - What deletion can't reach: database backups until they expire, and copies held by model providers under their own retention terms. Both are stated to the client.
 - Deleting one document also removes its excerpts from indexing reports and its quotes from the content log (F10).
 
@@ -193,7 +193,7 @@ PostgreSQL 17 or 18. Built and tested on 14 and 15, the versions at hand; 14 rea
 | `0007_redaction`, built | A workspace's setting for removing personal data |
 | `0005_audit`, built | `audit_logs` |
 | `0006_identity`, built | Better Auth's tables for users, accounts, sessions, second factors and verification, in schema `katodoc_auth` (some hosts already use `auth`), and the foreign key from `memberships`. People belong to no organisation, so no row security there |
-| Step 8 | `org_limits`, `usage_counters`, `jobs` (scan, index, export, delete), `deletion_receipts` |
+| `0008_lifecycle` | `org_limits`, `usage_counters`, `exports`, `deletion_receipts`. No `jobs` table: scanning and indexing still run inside the request |
 | With the first connector | `connector_secrets` (ciphertext). KatoDoc has no connector today |
 
 The pattern every tenant table follows:
@@ -257,10 +257,10 @@ Each step is one reviewable commit, with all existing tests passing unchanged in
 | 5, done | **Accounts, sessions, invites, API keys**, role checks, security headers, HSTS. An API only: no pages, no documents | New `server/auth/`, `server/security.ts`, `server/multi.ts`, `src/tenancy/{members,invites,apiKeys,securityLog}.ts`, `cli/organization.ts`, `test/accounts.test.ts`; `server/main.ts` (the single server moved to `server/single.ts`) |
 | 6, done | **Tenant addresses and the isolation tests.** The routes of the app under `/o/<org>/w/<workspace>`, keys from the database, one server per database | New `server/workspaces.ts`, `src/tenancy/orgKeys.ts`, `cli/single.ts`, `test/isolation.test.ts`; `server/auth/handler.ts`, `server/multi.ts` |
 | 7, done | **Documents:** restricted access, download by link, malware scan, redaction. An API only | New `src/library/book.ts`, `src/tenancy/documentBook.ts`, `src/ingest/{scan,redact}.ts`, `server/downloads.ts`, `db/migrations/0007_redaction.sql`; `src/service.ts`, `src/store/vectorStore.ts`, `src/qa/reuse.ts`, `src/ingest/ingest.ts`, `server/routes/documents.ts` |
-| 8 | **Security log, quotas, rate limits, fair queue, retention, export, deletion** | New `src/tenancy/{audit,limits,lifecycle}.ts`; `server/app.ts` `Limiter` |
+| 8, done | **Security log, quotas, rate limits, fair queue, retention, export, deletion** | `src/tenancy/{limits,logReview,lifecycle,exports}.ts`, `src/storage/zip.ts`, `server/{limiter,modelQueue,housekeeping}.ts`, `cli/organization.ts` |
 | 9 | **Import** of an existing install as an organisation (copies, never moves) and the hosted deployment | New `cli/tenant.ts`, `deploy/hosted/`; `Dockerfile` |
 
-New dependencies: `pg`, `better-auth`, `nodemailer`, one zip library. A KMS client only if a KMS is chosen.
+New dependencies: `pg`, `better-auth`, `nodemailer`. The zip for exports is written with Node's own `zlib` (`src/storage/zip.ts`). A KMS client only if a KMS is chosen.
 
 Database tests start a temporary PostgreSQL and never use an existing one. If none is installed they are reported as skipped, not passed.
 
@@ -290,7 +290,7 @@ A workspace is meant for one client or matter, showing only the parts it needs.
 | D4 | Models for the hosted service | Cloud models, after the paid test. The local model takes about 35 seconds per answer on this laptop, one at a time, which can't serve several clients | Step 9 |
 | D5 | Hosting | One EU server with the existing container and managed PostgreSQL. Not Vercel: the app keeps indexes in memory and files on disk | Step 9 |
 | D6 | Who may upload | **Decided:** owners and admins, as now | Step 5 |
-| D7 | Security log after an organisation is deleted | Delete it with the organisation, keep the receipt; confirm with a lawyer | Step 8 |
+| D7 | Security log after an organisation is deleted | **Decided:** delete it with the organisation, keep the receipt. Still to be confirmed with a lawyer before real clients | Step 8 |
 
 Steps 1 and 2 need none of these.
 
@@ -299,7 +299,7 @@ Steps 1 and 2 need none of these.
 - **It weakens the strongest isolation KatoDoc has.** One server per client can't leak between clients. Keep offering that for sensitive clients; `TENANCY=single` exists for this.
 - **It adds duties, not only features:** backups, updates, incident response, a data processing agreement, and a person on call.
 - **Cloud models are unmeasured here.** No accuracy or speed result in this repo used them. D4 depends on that test.
-- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 7 have been built and run, and the malware scan only against a stand-in for ClamAV.
+- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 8 have been built and run, and the malware scan only against a stand-in for ClamAV.
 
 ## Sources
 

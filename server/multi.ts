@@ -13,7 +13,10 @@ import { multiConfig } from "./auth/config";
 import { openMailer } from "./auth/email";
 import { createAccountsHandler } from "./auth/handler";
 import { Limiter } from "./limiter";
-import { openWorkspaces, retention, workspacesConfig } from "./workspaces";
+import { openExports } from "../src/tenancy/exports";
+import { recordForPerson } from "../src/tenancy/securityLog";
+import { EVERY_MS, openHousekeeping } from "./housekeeping";
+import { openWorkspaces, workspacesConfig } from "./workspaces";
 
 const log = (line: Record<string, unknown>) => console.log(JSON.stringify(line));
 const config = multiConfig();
@@ -28,19 +31,20 @@ await db.claim(() => {
   process.exit(1);
 });
 const mailer = openMailer(config.mail);
-const accounts = openAccounts(config, mailer, log);
+const accounts = openAccounts(config, mailer, log, (userId) =>
+  recordForPerson(db, userId, { action: "person.reset_password" }).catch((err) => log({ level: "error", msg: "not in the security log", error: String(err) })));
 await accounts.ready();
-
-const clean = () => accounts.removeExpired().catch((err) => log({ level: "error", msg: "expired sessions not removed", error: String(err) }));
-void clean();
-setInterval(clean, 86_400_000).unref();
 
 const limiter = new Limiter(work.limits.llmConcurrency, work.limits.maxQueue);
 const workspaces = openWorkspaces({ config: work, db, master, embedder, llm, limiter, log });
+const exports = openExports({ db, root: work.root, master, workspaces, log });
+const housekeeping = openHousekeeping({ db, root: work.root, app: work.app, workspaces, exports, mailer, removeExpired: accounts.removeExpired, log });
+void housekeeping.run();
+setInterval(() => void housekeeping.run(), EVERY_MS).unref();
 const server = createServer(
   createAccountsHandler({
     db, accounts, mailer, attempts: new Attempts(), publicUrl: config.publicUrl, site: config, log,
-    workspaces, shared: { server: work.limits, limiter, log }, onUse: retention(log),
+    root: work.root, workspaces, exports, orgLimits: work.orgLimits, shared: { server: work.limits, limiter, log },
   }),
 );
 server.requestTimeout = 120_000; // for a request to arrive in full, uploads included; answers may take longer

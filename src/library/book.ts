@@ -39,8 +39,11 @@ export interface DocumentAccess {
 export interface DocumentBook {
   /** A list of what may be read, not of what may not: a document that isn't in the book is for owners and admins only. */
   readable(who: Reader): Promise<ReadonlySet<string> | "all">;
-  /** Before a file is stored, so that a restricted one is never open for a moment. `undo`: it was not stored after all. */
-  prepare(source: string, restricted: boolean): Promise<{ undo(): Promise<void> }>;
+  /**
+   * Before a file is stored, so that a restricted one is never open for a moment, and one that is too much for the
+   * organisation's limits is refused. `undo`: it was not stored after all.
+   */
+  prepare(source: string, restricted: boolean, bytes: number): Promise<{ undo(): Promise<void> }>;
   uploaded(who: Reader, source: string, file: { sha256: string; bytes: number }): Promise<void>;
   /** After each indexing: where every document stands. */
   indexed(now: { ready: string[]; failed: string[]; archived: string[] }): Promise<void>;

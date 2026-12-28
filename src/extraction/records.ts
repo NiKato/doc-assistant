@@ -133,7 +133,11 @@ export class RecordStore {
 
   /** Newest first. */
   async list(owner: string): Promise<SavedRecord[]> {
-    return [...(await this.load()).values()].filter((r) => r.owner === owner).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    return (await this.every()).filter((r) => r.owner === owner);
+  }
+
+  async every(): Promise<SavedRecord[]> {
+    return [...(await this.load()).values()].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   }
 
   async get(owner: string, id: string): Promise<SavedRecord> {

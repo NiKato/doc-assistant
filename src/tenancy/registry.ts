@@ -6,9 +6,12 @@
 import type { WorkspaceRef } from "./context";
 
 interface Slot<T> {
+  orgId: string;
   opening: Promise<T>;
   workspace?: T;
   users: number;
+  /** Its organisation is gone: closed as soon as nothing uses it, however many others are open. */
+  leaving?: true;
 }
 
 export class WorkspaceRegistry<T> {
@@ -17,7 +20,7 @@ export class WorkspaceRegistry<T> {
 
   constructor(
     private readonly open: (ref: WorkspaceRef) => T | Promise<T>,
-    private readonly opts: { max: number; busy?: (workspace: T) => boolean },
+    private readonly opts: { max: number; busy?: (workspace: T) => boolean; stop?: (workspace: T) => void },
   ) {}
 
   get size(): number {
@@ -26,10 +29,11 @@ export class WorkspaceRegistry<T> {
 
   async use<R>(ref: WorkspaceRef, work: (workspace: T) => R | Promise<R>): Promise<R> {
     const key = JSON.stringify([ref.orgId, ref.workspaceId]);
-    const slot: Slot<T> = this.slots.get(key) ?? { opening: Promise.resolve().then(() => this.open(ref)), users: 0 };
+    const slot: Slot<T> = this.slots.get(key) ?? { orgId: ref.orgId, opening: Promise.resolve().then(() => this.open(ref)), users: 0 };
     this.slots.delete(key);
     this.slots.set(key, slot);
     slot.users += 1;
+    delete slot.leaving; // an owner has changed their mind
     try {
       try {
         slot.workspace = await slot.opening;
@@ -44,9 +48,23 @@ export class WorkspaceRegistry<T> {
     }
   }
 
+  /**
+   * For an organisation that is being deleted: stops its jobs and closes its workspaces, those in use once their last
+   * request has ended. True if none is open any more.
+   */
+  close(orgId: string): boolean {
+    const own = [...this.slots.values()].filter((s) => s.orgId === orgId);
+    for (const slot of own) {
+      slot.leaving = true;
+      if (slot.workspace) this.opts.stop?.(slot.workspace);
+    }
+    this.closeUnused();
+    return ![...this.slots.values()].some((s) => s.orgId === orgId);
+  }
+
   private closeUnused() {
     for (const [key, slot] of this.slots) {
-      if (this.slots.size <= this.opts.max) return;
+      if (this.slots.size <= this.opts.max && !slot.leaving) continue;
       if (slot.users === 0 && !(slot.workspace && this.opts.busy?.(slot.workspace))) this.slots.delete(key);
     }
   }

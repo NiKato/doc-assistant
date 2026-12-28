@@ -24,6 +24,8 @@ export type ErrorCode =
   | "FORBIDDEN"
   | "CONFLICT"
   | "READ_ONLY"
+  /** The organisation has used what it may: documents, storage, or this month's questions, extractions or spending. */
+  | "LIMIT_REACHED"
   /** The scan found something in a file. */
   | "MALWARE"
   /** Files can't be scanned right now, so new ones are refused. */

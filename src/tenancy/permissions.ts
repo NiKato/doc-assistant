@@ -36,6 +36,12 @@ const ORG_GRANTS = {
   "keys.manage": ADMINS,
   /** Make somebody an owner, or change or remove one. */
   "owners.manage": ["owner"],
+  /** The security log, and how much of its limits the organisation has used. */
+  "log.read": ADMINS,
+  /** How long questions, records and the security log are kept. */
+  "retention.manage": ["owner"],
+  "organization.export": ["owner"],
+  "organization.delete": ["owner"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type OrgPermission = keyof typeof ORG_GRANTS;

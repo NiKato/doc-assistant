@@ -14,9 +14,14 @@ function safeId(id: string): string {
 /** Everything of one organisation, and nothing else. */
 export const orgDir = (root: string, orgId: string) => join(root, safeId(orgId));
 
+/** For exports of the whole organisation. Workspace ids are UUIDs, so this is none of them. */
+export const orgExportsDir = (root: string, orgId: string) => join(orgDir(root, orgId), "exports");
+
+export const workspaceDir = (root: string, ref: WorkspaceRef) => join(orgDir(root, ref.orgId), safeId(ref.workspaceId));
+
 /** `base` with every path and secret that belongs to one workspace replaced; models and limits stay shared. */
 export function workspaceConfig(base: AppConfig, root: string, ref: WorkspaceRef): AppConfig {
-  const dir = join(orgDir(root, ref.orgId), safeId(ref.workspaceId));
+  const dir = workspaceDir(root, ref);
   const { hashSecret } = base.audit;
   return {
     ...base,

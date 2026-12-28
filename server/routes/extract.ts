@@ -14,19 +14,18 @@ export const extractRoutes: Route[] = [
 ];
 
 async function extractOne(c: Call) {
-  const { service } = c.workspace;
-  const { limiter } = c.shared;
+  const { service, queue } = c.workspace;
   let result;
   if ((c.req.headers["content-type"] ?? "").startsWith("application/json")) {
     const body = await jsonBody(c);
     const kind = extractionRequest(body["kind"] ?? c.query.get("kind"), body["fields"]);
     const { text, filename, base64 } = body;
     if (typeof text === "string") {
-      result = await limiter.run(() => service.extract(kind, text, c.ctx));
+      result = await queue.run("extractions", () => service.extract(kind, text, c.ctx));
     } else if (typeof filename === "string" && typeof base64 === "string") {
       const bytes = Buffer.from(base64, "base64");
       if (bytes.length === 0) throw new HttpError(400, "INPUT", "The file is empty");
-      result = await limiter.run(() => service.extractBytes(kind, bytes, filename, c.ctx));
+      result = await queue.run("extractions", () => service.extractBytes(kind, bytes, filename, c.ctx));
     } else {
       throw new HttpError(400, "INPUT", 'JSON body must have "text", or "filename" and "base64"; or send the file\'s bytes with ?filename=');
     }
@@ -36,14 +35,14 @@ async function extractOne(c: Call) {
     if (!filename) throw new HttpError(400, "INPUT", "Add ?filename=<name.ext> so the file type is known");
     const bytes = await bytesBody(c);
     if (bytes.length === 0) throw new HttpError(400, "INPUT", "Empty request body");
-    result = await limiter.run(() => service.extractBytes(kind, bytes, filename, c.ctx));
+    result = await queue.run("extractions", () => service.extractBytes(kind, bytes, filename, c.ctx));
   }
   return send(c.res, resultStatus(result), result);
 }
 
 async function extractBatch(c: Call) {
-  const { service } = c.workspace;
-  const { limiter, log, server } = c.shared;
+  const { service, queue } = c.workspace;
+  const { log, server } = c.shared;
   const format = c.query.get("format") ?? "json";
   if (format !== "json" && format !== "csv") throw new HttpError(400, "INPUT", "format must be json or csv");
   const body = await jsonBody(c);
@@ -62,21 +61,27 @@ async function extractBatch(c: Call) {
       throw new HttpError(400, "INPUT", `files[${i}] must be {"filename": "...", "base64": "..."}, {"source": "..."}, {"text": "..."} or {"example": "..."}`);
     }),
   );
-  // One file at a time through the limiter, so a big batch doesn't starve people asking questions.
+  // All of them within the limit or none: half a batch helps nobody. One file at a time through the queue, so a big
+  // batch doesn't starve people asking questions.
+  const work = await queue.several("extractions", files.length);
   const items: (BatchItem & { id?: string; notSaved?: true })[] = [];
-  for (const f of files) {
-    const result = await limiter.run(() => service.extractBytes(kind, f.bytes, f.filename, c.ctx));
-    const item: (typeof items)[number] = { file: f.filename, result };
-    items.push(item);
-    if (!save || result.status === "error") continue;
-    try {
-      // The path in the app, not a changed spelling of it, so that deleting the document finds the record.
-      Object.assign(item, await service.saveRecord({ kind, file: f.filename, ...("source" in f ? { source: f.filename } : {}), result }, c.ctx));
-    } catch (err) {
-      // Reading took minutes: hand the record over even if it can't be kept.
-      log({ level: "error", msg: "record not saved", error: String(err) });
-      item.notSaved = true;
+  try {
+    for (const f of files) {
+      const result = await work.run(() => service.extractBytes(kind, f.bytes, f.filename, c.ctx));
+      const item: (typeof items)[number] = { file: f.filename, result };
+      items.push(item);
+      if (!save || result.status === "error") continue;
+      try {
+        // The path in the app, not a changed spelling of it, so that deleting the document finds the record.
+        Object.assign(item, await service.saveRecord({ kind, file: f.filename, ...("source" in f ? { source: f.filename } : {}), result }, c.ctx));
+      } catch (err) {
+        // Reading took minutes: hand the record over even if it can't be kept.
+        log({ level: "error", msg: "record not saved", error: String(err) });
+        item.notSaved = true;
+      }
     }
+  } finally {
+    await work.end();
   }
   if (format === "csv") return sendCsv(c.res, "extraction.csv", extractionResultsToCsv(items));
   const counts = countByStatus(items);

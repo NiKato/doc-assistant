@@ -64,6 +64,7 @@ import type { ServerConfig } from "./config";
 import { EvalJobs } from "./evalJobs";
 import { HttpError, send, STATUS_BY_CODE } from "./http";
 import { Limiter } from "./limiter";
+import { ModelQueue } from "./modelQueue";
 import { routes } from "./routes";
 import { matchPath, type Method, type Route, type Shared } from "./routes/route";
 import { PAGE_HEADERS } from "./security";
@@ -122,7 +123,7 @@ export function createApiHandler(deps: ApiDeps) {
     },
   };
   // One client, one workspace: the service this process was started with.
-  const workspaces = new WorkspaceRegistry<Workspace>(() => openWorkspace(app, service, limiter), { max: 1, busy: (w) => w.registerRun.active });
+  const workspaces = new WorkspaceRegistry<Workspace>(() => openWorkspace(app, service, new ModelQueue(limiter)), { max: 1, busy: (w) => w.registerRun.active });
   const ui = Object.fromEntries(
     Object.entries(UI_FILES).map(([path, f]) => [path, { body: readFileSync(join(UI_DIR, f.file)), type: f.type, cache: f.cache ?? "no-cache" }]),
   );

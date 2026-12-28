@@ -250,9 +250,18 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
   /** The same for several files at once: one sync, and an audit record for each. */
   const changeSamples = async (action: "add" | "delete", files: { source: string; bytes?: Buffer }[], ctx: Reader, change: (source: string, bytes?: Buffer) => Promise<unknown>) => {
     const started = performance.now();
+    for (const f of files) if (f.bytes) await scanner.scan(f.bytes, f.source);
+    if (action === "add" && book) {
+      // All entered before the first is stored: if one is too much for the limits, none is.
+      const entered: { undo(): Promise<void> }[] = [];
+      try {
+        for (const f of files) entered.push(await book.prepare(f.source, false, f.bytes!.length));
+      } catch (err) {
+        for (const e of entered) await e.undo().catch(() => undefined);
+        throw err;
+      }
+    }
     for (const f of files) {
-      if (f.bytes) await scanner.scan(f.bytes, f.source);
-      if (action === "add") await book?.prepare(f.source, false);
       await change(f.source, f.bytes);
       if (f.bytes) await book?.uploaded(ctx, f.source, { sha256: sha256Of(f.bytes), bytes: f.bytes.length });
     }
@@ -434,7 +443,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
         const source = safeSource(filename);
         if (!bytes.length) throw new AppError("INPUT", "The file is empty.");
         await scanner.scan(bytes, source); // before it is stored
-        const entry = await book?.prepare(source, opts.restricted ?? false);
+        const entry = await book?.prepare(source, opts.restricted ?? false, bytes.length);
         const put = await library.put(source, bytes).catch(async (err) => {
           await entry?.undo().catch(() => undefined);
           throw err;
@@ -750,10 +759,13 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       await audit.record(ctx, "delete", await records.remove(ctx.userId, id));
     },
 
-    /** Delete saved records past RECORDS_RETENTION_DAYS. Returns how many. */
-    async pruneRecords(): Promise<number> {
-      return (await records.prune(config.records.retentionDays)).length;
+    /** Delete saved records past RECORDS_RETENTION_DAYS, or another number of days. Returns how many. */
+    async pruneRecords(days = config.records.retentionDays): Promise<number> {
+      return (await records.prune(days)).length;
     },
+
+    /** Everybody's saved records with their owner's id, for the export of a whole organisation. */
+    everyRecord: async (): Promise<(RecordView & { owner: string })[]> => (await records.every()).map((r) => ({ owner: r.owner, ...recordView(r) })),
 
     /** Any supported format: the file goes through the same loaders as ingestion (PDF pages, Word headings…). */
     async extractFile(kind: ExtractionRequest, path: string, ctx: Reader = CLI): Promise<ExtractionResult<unknown>> {

@@ -57,8 +57,13 @@ describe.skipIf(!bin)("the database", () => {
       const [doc] = await tx.query<{ id: string }>("INSERT INTO katodoc.documents (org_id, workspace_id, source, status) VALUES ($1, $2, 'policies/travel.pdf', 'ready') RETURNING id", [orgId, workspaceId]);
       await tx.query("INSERT INTO katodoc.document_versions (org_id, document_id, version, sha256, bytes, uploaded_by) VALUES ($1, $2, 1, $3, 5, 'x')", [orgId, doc!.id, randomBytes(32)]);
       await tx.query("INSERT INTO katodoc.document_grants VALUES ($1, $2, 'mia')", [orgId, doc!.id]);
+      await tx.query("INSERT INTO katodoc.org_limits (org_id, what, most) VALUES ($1, 'questions', 9)", [orgId]);
+      await tx.query("INSERT INTO katodoc.usage_counters (org_id, what, month, used) VALUES ($1, 'questions', '2026-01-01', 3)", [orgId]);
+      await tx.query("INSERT INTO katodoc.exports (org_id, asked_by) VALUES ($1, 'x')", [orgId]);
     });
   }
+  /** Only a deleted organisation has one. These two get theirs from the administrator, to check who can see it. */
+  const receipt = (orgId: string) => admin("INSERT INTO katodoc.deletion_receipts VALUES ($1, now(), now(), 1, 1, 1, 1, 0, 1)", [orgId]);
 
   beforeAll(async () => {
     pgServer = await startPostgres(bin!);
@@ -74,6 +79,9 @@ describe.skipIf(!bin)("the database", () => {
     b = await createOrganization(db, { slug: "birch", name: "Birch", ownerId: "ben" }, operator);
     await fill(a);
     await fill(b);
+    await pgServer.admin("kd", "ALTER TABLE katodoc.deletion_receipts NO FORCE ROW LEVEL SECURITY");
+    for (const o of [a, b]) await receipt(o.orgId);
+    await pgServer.admin("kd", "ALTER TABLE katodoc.deletion_receipts FORCE ROW LEVEL SECURITY");
   }, 60_000);
   afterAll(async () => {
     await db?.close();
@@ -93,7 +101,7 @@ describe.skipIf(!bin)("the database", () => {
                  FROM pg_policy p WHERE p.polrelid = c.oid ORDER BY p.polname DESC) AS policies
          FROM pg_class c WHERE c.relnamespace = 'katodoc'::regnamespace AND c.relkind IN ('r', 'p') AND c.relname <> 'migrations'`,
       );
-      expect(rows.length).toBe(11);
+      expect(rows.length).toBe(15);
       const lookup = ["organizations", "memberships", "workspaces", "workspace_members", "invites", "api_keys"];
       for (const t of rows) {
         const own = `(${orgColumn(t.name)} = katodoc.current_org())`;
@@ -115,10 +123,13 @@ describe.skipIf(!bin)("the database", () => {
 
     it("gives nobody more than planned", async () => {
       expect(await admin("SELECT proname FROM pg_proc WHERE pronamespace = 'katodoc'::regnamespace AND has_function_privilege('public', oid, 'EXECUTE')")).toEqual([]);
-      // Functions that run with other rights than the caller's: only the lookups, with a fixed search path.
+      // Functions that run with other rights than the caller's: the lookups and the two that delete, with a fixed search path.
       expect(await admin("SELECT proname, proowner::regrole::text AS owner, proconfig FROM pg_proc WHERE pronamespace = 'katodoc'::regnamespace AND prosecdef ORDER BY 1")).toEqual(
-        ["find_api_key", "find_invite", "find_organizations", "find_unclaimed", "find_workspace"].map((proname) => ({ proname, owner: "katodoc_lookup", proconfig: ["search_path=katodoc, pg_temp"] })),
+        [...["find_api_key", "find_every_workspace", "find_invite", "find_leaving", "find_organizations", "find_unclaimed", "find_workspace"].map((name) => [name, "katodoc_lookup"]), ["purge_log", "katodoc_purge"], ["purge_organization", "katodoc_purge"]]
+          .map(([proname, owner]) => ({ proname, owner, proconfig: ["search_path=katodoc, pg_temp"] })),
       );
+      expect(await admin("SELECT roleid::regrole::text AS role FROM pg_auth_members WHERE member = 'katodoc_owner'::regrole AND roleid = 'katodoc_purge'::regrole")).toEqual([]); // only while the migration ran
+      expect(await admin("SELECT has_schema_privilege('katodoc_purge', 'katodoc', 'CREATE') AS can")).toEqual([{ can: false }]);
       expect(await admin("SELECT rolname FROM pg_roles WHERE rolname LIKE 'katodoc%' AND (rolsuper OR rolbypassrls OR rolcanlogin OR rolcreaterole OR rolcreatedb)")).toEqual([]);
       expect(await admin("SELECT has_schema_privilege('server', 'katodoc', 'CREATE') OR has_schema_privilege('katodoc_lookup', 'katodoc', 'CREATE') AS can")).toEqual([{ can: false }]);
       for (const t of await tables()) expect(await admin(`SELECT has_table_privilege('server', 'katodoc.${t}', 'TRUNCATE') AS can`)).toEqual([{ can: false }]);
@@ -348,10 +359,93 @@ describe.skipIf(!bin)("the database", () => {
     const purge = (sql: string) => admin(`BEGIN; SET LOCAL ROLE katodoc_purge; SELECT set_config('app.org_id', '${org.orgId}', true); ${sql}; COMMIT`);
     await expect(purge("DELETE FROM katodoc.organizations")).rejects.toMatchObject({ code: "23503" });
     await purge("DELETE FROM katodoc.audit_logs; DELETE FROM katodoc.organizations");
+    await gone(org.orgId);
+  });
+  /** Nothing in any table, and everything of another organisation still there. */
+  const gone = async (orgId: string) => {
     for (const t of await tables()) {
-      expect(await admin(`SELECT 1 FROM katodoc.${t} WHERE ${orgColumn(t)} = $1`, [org.orgId]), t).toEqual([]);
+      if (t !== "deletion_receipts") expect(await admin(`SELECT 1 FROM katodoc.${t} WHERE ${orgColumn(t)} = $1`, [orgId]), t).toEqual([]);
       expect((await admin(`SELECT 1 FROM katodoc.${t} WHERE ${orgColumn(t)} = $1`, [b.orgId])).length, t).toBeGreaterThan(0);
     }
+  };
+
+  describe("the end of an organisation", () => {
+    const leaving = async (slug: string) => {
+      const org = await createOrganization(db, { slug, name: "Leaving", ownerId: "one" }, operator);
+      await fill(org);
+      const as = (sql: string, values: unknown[] = []) => db.withTenant(org, (tx) => tx.query(sql, values));
+      const earlier = (days: number) => admin(`SET session_replication_role = replica; UPDATE katodoc.organizations SET deleting_since = now() - interval '${days} days' WHERE id = '${org.orgId}'`);
+      return { org, as, earlier };
+    };
+    const DELETING = "UPDATE katodoc.organizations SET status = 'deleting'";
+
+    it("comes no sooner than seven days after it was asked for, by the database's clock", async () => {
+      const { org, as, earlier } = await leaving("seven-days");
+      const purge = () => as("SELECT * FROM katodoc.purge_organization()");
+      const early = { code: "KD004" };
+      await expect(purge()).rejects.toMatchObject(early);
+      await as(DELETING);
+      await expect(purge()).rejects.toMatchObject(early);
+      await expect(as("UPDATE katodoc.organizations SET deleting_since = now() - interval '9 days'")).rejects.toMatchObject({ code: "42501" });
+      await earlier(6);
+      await expect(purge()).rejects.toMatchObject(early);
+      await as("UPDATE katodoc.organizations SET status = 'active'"); // kept after all
+      await as(DELETING);
+      await expect(purge()).rejects.toMatchObject(early); // the days start again
+      await earlier(8);
+      await expect(as("UPDATE katodoc.organizations SET status = 'active'")).rejects.toMatchObject({ code: "KD003" });
+
+      const [{ entries }] = await admin("SELECT count(*)::int AS entries FROM katodoc.audit_logs WHERE org_id = $1", [org.orgId]) as [{ entries: number }];
+      expect(await purge()).toEqual([expect.objectContaining({ org_id: org.orgId, workspaces: "1", documents: "1", bytes: "5", members: "3", log_entries: String(entries) })]);
+      await gone(org.orgId);
+      expect(await as("SELECT documents FROM katodoc.deletion_receipts")).toEqual([{ documents: "1" }]);
+      expect(await db.withTenant(a, (tx) => tx.query("SELECT 1 FROM katodoc.deletion_receipts WHERE org_id = $1", [org.orgId]))).toEqual([]);
+      await expect(purge()).rejects.toMatchObject(early);
+    });
+
+    it("takes the accounts of those who are in no other organisation, and only theirs", async () => {
+      const { org, as, earlier } = await leaving("accounts");
+      await admin(`INSERT INTO katodoc_auth."user" ("id", "name", "email", "emailVerified") VALUES ('only-here', 'o', 'only@example.com', true)`);
+      await as("INSERT INTO katodoc.memberships (org_id, user_id, role) VALUES ($1, 'only-here', 'viewer')", [org.orgId]);
+      await as(DELETING);
+      await earlier(8);
+      expect(await as("SELECT accounts, members FROM katodoc.purge_organization()")).toEqual([{ accounts: "1", members: "4" }]);
+      expect(await admin(`SELECT "id" FROM katodoc_auth."user" WHERE "id" IN ('only-here', 'one', 'mia', 'vic') ORDER BY 1`)).toEqual(["mia", "one", "vic"].map((id) => ({ id })));
+    });
+
+    it("shows it only to its owners while they can still stop it", async () => {
+      const { org, as } = await leaving("still-there");
+      expect(await db.find.leaving("one")).toEqual([]);
+      await as(DELETING);
+      expect((await db.find.organizations("one")).some((o) => o.orgId === org.orgId)).toBe(false);
+      expect(await db.find.workspace("one", "still-there", "main")).toBeUndefined();
+      const [found] = await db.find.leaving("one");
+      expect(found).toMatchObject({ orgId: org.orgId, slug: "still-there", name: "Leaving" });
+      expect((found!.deletesAt.getTime() - Date.now()) / 86_400_000).toBeCloseTo(7, 2);
+      for (const other of ["mia", "vic", "anna", ""]) expect(await db.find.leaving(other)).toEqual([]);
+      expect((await db.find.everyOrganization()).find((o) => o.orgId === org.orgId)).toMatchObject({ status: "deleting", workspaceIds: [org.workspaceId] });
+    });
+  });
+
+  it("lets the app shorten the security log only by the owner's time, at least 90 days, and keeps the chain checkable", async () => {
+    const org = await createOrganization(db, { slug: "old-log", name: "Old", ownerId: "one" }, operator);
+    const as = <R = Record<string, unknown>>(sql: string) => db.withTenant(org, (tx) => tx.query<R>(sql));
+    for (let i = 0; i < 5; i++) await db.withTenant(org, (tx) => recordEvent(tx, org.orgId, { actor: operator, action: "test.event" }));
+    const purge = async () => (await as<{ n: string }>("SELECT katodoc.purge_log() AS n"))[0]!.n;
+    await admin(`SET session_replication_role = replica; UPDATE katodoc.audit_logs SET at = at - interval '100 days' WHERE org_id = '${org.orgId}' AND seq <= 3`);
+    expect(await purge()).toBe("0"); // nobody has chosen a time
+    await expect(as("UPDATE katodoc.organizations SET keep_security_days = 89")).rejects.toMatchObject({ code: "23514" });
+    await as("UPDATE katodoc.organizations SET keep_security_days = 90");
+    const others = await admin("SELECT count(*) FROM katodoc.audit_logs WHERE org_id <> $1", [org.orgId]);
+    expect(await purge()).toBe("3");
+    expect(await as("SELECT seq FROM katodoc.audit_logs ORDER BY seq")).toEqual(["4", "5", "6"].map((seq) => ({ seq })));
+    expect(await as("SELECT katodoc.audit_first_error() AS seq")).toEqual([{ seq: null }]);
+    expect(await admin("SELECT count(*) FROM katodoc.audit_logs WHERE org_id <> $1", [org.orgId])).toEqual(others);
+    // The newest stays, however old it is: the numbers have to go on from it.
+    await admin(`SET session_replication_role = replica; UPDATE katodoc.audit_logs SET at = at - interval '100 days' WHERE org_id = '${org.orgId}'`);
+    expect(await purge()).toBe("2");
+    await db.withTenant(org, (tx) => recordEvent(tx, org.orgId, { actor: operator, action: "test.event" }));
+    expect(await as("SELECT seq FROM katodoc.audit_logs ORDER BY seq")).toEqual(["6", "7"].map((seq) => ({ seq })));
   });
 
   it("refuses to run with a login that could see everything", async () => {
@@ -376,7 +470,7 @@ describe.skipIf(!bin)("the database", () => {
       await pgServer.admin("postgres", `CREATE DATABASE ${name} OWNER host_admin`);
       return pgServer.url("host_admin", name);
     };
-    const all = ["0001_roles.sql", "0002_tenancy.sql", "0003_keys.sql", "0004_documents.sql", "0005_audit.sql", "0006_identity.sql", "0007_redaction.sql"];
+    const all = ["0001_roles.sql", "0002_tenancy.sql", "0003_keys.sql", "0004_documents.sql", "0005_audit.sql", "0006_identity.sql", "0007_redaction.sql", "0008_lifecycle.sql"];
 
     it("shows first, applies once, also when two start together", async () => {
       const url = await fresh("twice");
@@ -391,12 +485,12 @@ describe.skipIf(!bin)("the database", () => {
       const dir = await mkdtemp(join(tmpdir(), "migrations-"));
       try {
         await cp(MIGRATIONS, dir, { recursive: true });
-        const next = join(dir, "0008_more.sql");
+        const next = join(dir, "0009_more.sql");
         await writeFile(next, "CREATE TABLE katodoc.extra (id int); SELECT 1/0;");
-        await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0008_more.sql failed and was undone/);
+        await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0009_more.sql failed and was undone/);
         expect(await pgServer.admin("broken", "SELECT to_regclass('katodoc.extra') AS t")).toEqual([{ t: null }]);
         await writeFile(next, "CREATE TABLE katodoc.extra (id int);");
-        expect(await migrate(url, dir, { apply: true })).toEqual({ applied: all, pending: ["0008_more.sql"] });
+        expect(await migrate(url, dir, { apply: true })).toEqual({ applied: all, pending: ["0009_more.sql"] });
         await expect(migrate(url, MIGRATIONS, { apply: true })).rejects.toThrow(/this version of KatoDoc doesn't/);
         await writeFile(join(dir, "0003_keys.sql"), `${await readFile(join(dir, "0003_keys.sql"), "utf8")}\n-- later`);
         await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0003_keys.sql was changed/);
