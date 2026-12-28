@@ -21,7 +21,7 @@ The user rejected the first design (stone and cream paper, lime highlighter, tes
 | `--fail` | `#c01616` | `#ff9184` | a failed check, nothing else |
 
 - The public page opens on a solid blue field (`#0046b8`, dark `#003a99`) that holds the headline, one real answer and the 3D scene. That is the one bold thing; the rest is white and quiet.
-- The blue is never an empty flat colour (the user asked for more). Its background is the documents: a wall of real sample text in a paler blue (`--faint`), running off the page, with the sentence that answers the question left in white and underlined. Built from `data/docs` by `scripts/site/wall.ts`. Behind the scene the same text falls away once the right page is found. Keep it off the headline and captions.
+- The blue is never flat: it carries a guilloche, the fine woven rosette engraved on banknotes and certificates to show they are genuine (`scripts/site/seal.js`). It opens once behind the example answer, then sits behind the documents and turns slowly with the scroll. Pale lines only, one rosette, never touching the headline, captions or menu. The user rejected a wall of document text here.
 - Light or dark follows the computer. No theme button.
 - No cream, beige, stone, lime, purple, gradients, glow, shadows, glass or cards.
 - "Not in the documents" and a question back are correct outcomes: plain words, no warning colour.
@@ -51,8 +51,7 @@ Atkinson Hyperlegible Next only (the user chose Atkinson; self-hosted, OFL). No 
 Headline, one real answer, the scene, four recorded answers (answered, not in the documents, asks back, went wrong), pilot, contact. Nothing else without a reason.
 
 - One three.js scene (the user asked for it), driven by scroll, never taking the scroll over. Real sample text on the sheets, checked by a test. Without WebGL, with reduced motion or data saving, the five steps are a plain list.
-- One movement at load: a light passes down the wall of text, the sentence is underlined, the answer arrives. Done in two seconds, not repeated.
-- No other effects, nothing that can get stuck hidden.
+- No scroll effects besides the scene and the rosette, no fade-ins, nothing that can get stuck hidden.
 
 ## Check before shipping
 

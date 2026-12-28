@@ -22,8 +22,8 @@
 <style>
   /* Rules: .claude/skills/katodoc-design/SKILL.md. A form printed in blue, filled in in black, on white paper. */
   @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-display: swap; src: url(fonts/atkinson-hyperlegible-next-latin.woff2) format("woff2"); }
-  :root { --ground: #fff; --ink: #000; --ink-2: #56606e; --rule: #c5cfdc; --blue: #0046b8; --fail: #c01616; --field: #0046b8; --faint: #3f76cf; color-scheme: light dark; }
-  @media (prefers-color-scheme: dark) { :root { --ground: #15181d; --ink: #fff; --ink-2: #a9b3c0; --rule: #3a424e; --blue: #8dbbff; --fail: #ff9184; --field: #003a99; --faint: #3465b4; } }
+  :root { --ground: #fff; --ink: #000; --ink-2: #56606e; --rule: #c5cfdc; --blue: #0046b8; --fail: #c01616; --field: #0046b8; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --ground: #15181d; --ink: #fff; --ink-2: #a9b3c0; --rule: #3a424e; --blue: #8dbbff; --fail: #ff9184; --field: #003a99; } }
   * { box-sizing: border-box; min-width: 0; }
   [hidden] { display: none !important; }
   html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
@@ -37,44 +37,31 @@
 
   /* the blue field: the claim, one real answer, then the scene */
   .field { background: var(--field); color: #fff; overflow-x: clip; }
-  main > .field { margin-top: -1px; }
+  /* the header lies on the same blue, so the pattern runs up behind it */
+  .bar { position: relative; z-index: 2; background: none; }
+  main > .field { margin-top: -80px; }
+  /* js/seal.js: engraved lines, as on a banknote or a certificate; it stays in view while the blue scrolls by */
+  .seal { display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100svh; margin-bottom: -100vh; margin-bottom: -100svh; }
+  .field > .wrap { position: relative; }
   .field a { color: #fff; }
   .field :focus-visible { outline-color: #fff; }
   header { display: flex; align-items: center; gap: 28px; min-height: 80px; }
   header b { font-size: 24px; margin-right: auto; }
   header a { display: inline-block; padding: 10px 0; text-decoration: none; }
   header a:hover { text-decoration: underline; }
-  /* The background is the documents: a wall of policy text that runs off the page, with the answer's sentence left lit. */
-  .open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: minmax(0, 1fr); gap: 72px; max-width: none; padding: 0 0 0 max(28px, calc(50vw - 552px)); height: calc(100svh - 80px); min-height: 640px; max-height: 860px; overflow: hidden; }
-  .say { align-self: center; padding-bottom: 56px; }
-  .find { margin: 0; display: flex; flex-direction: column; font-size: 25px; line-height: 1.5; }
-  .wall { color: var(--faint); user-select: none; -webkit-user-select: none; }
-  .up { flex: 1.25; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
-  .up p { max-width: none; }
-  /* the reading light: a pale band that passes down the text once, then the sentence is underlined */
-  .up .wall { color: transparent; background: linear-gradient(transparent, #fff, transparent) 0 calc(100% + 170px) / 100% 150px no-repeat, linear-gradient(var(--faint), var(--faint)); -webkit-background-clip: text; background-clip: text; }
-  .lit { -webkit-text-fill-color: #fff; color: #fff; font-weight: 600; background: linear-gradient(#fff, #fff) 0 96% / 100% 4px no-repeat; -webkit-box-decoration-break: slice; user-select: text; -webkit-user-select: text; }
-  .down { flex: 1; overflow: hidden; }
-  .up { -webkit-mask-image: linear-gradient(transparent, #000 90px); mask-image: linear-gradient(transparent, #000 90px); }
-  .down { -webkit-mask-image: linear-gradient(#000 20%, transparent); mask-image: linear-gradient(#000 20%, transparent); }
-  @media (prefers-reduced-motion: no-preference) {
-    .up .wall { animation: read 1.5s .2s linear backwards; }
-    .lit { animation: found .5s 1.4s ease-out backwards; }
-    .paper { animation: answer .35s 1.8s ease-out backwards; }
-  }
-  @keyframes read { from { background-position: 0 calc(100% - 480px), 0 0; } }
-  @keyframes found { from { background-size: 0 4px; -webkit-text-fill-color: var(--faint); } }
-  @keyframes answer { from { transform: translateY(24px); opacity: 0; } }
+  .open { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px 72px; align-items: center; padding-block: 136px 112px; }
   h1 { font-size: clamp(44px, 6.6vw, 84px); line-height: 1; letter-spacing: -.025em; text-wrap: balance; }
   .lede { font-size: 22px; line-height: 1.45; margin-top: 28px; max-width: 30em; }
   .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-top: 36px; }
   .button { display: inline-block; padding: 16px 28px; border-radius: 6px; font-weight: 600; line-height: 1.2; text-decoration: none; background: var(--blue); color: var(--ground); }
   .field .button { background: #fff; color: #0046b8; }
   .button:hover, .field .button:hover { background: #000; color: #fff; }
-  .paper { background: #fff; color: #000; padding: 26px 32px 24px; margin: 22px 0 22px -40px; max-width: 520px; font-size: 19px; }
-  .paper .q, .paper .tag.ok { color: #0046b8; }
-  .paper .said { margin: 6px 0 16px; }
+  .paper { background: #fff; color: #000; padding: 32px 36px 28px; transform: rotate(1.2deg); }
   .paper .loc { color: #56606e; }
+  .paper mark { text-decoration-color: #0046b8; }
+  .paper .q { color: #0046b8; }
+  .paper .said { margin: 8px 0 28px; }
+  .paper .tag.ok { color: #0046b8; margin-top: 20px; }
 
   .said { font-size: 24px; line-height: 1.35; }
   .loc { font-size: 16px; color: var(--ink-2); }
@@ -91,7 +78,6 @@
   .stage { --ground: var(--field); --sheet: #fff; --ink: #000; --ink-2: #56606e; --rule: #c5cfdc; --mark: #0046b8; --fail: #c01616; }
   .live { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0 40px; }
   .live .stage { order: 2; position: sticky; top: 0; height: 100vh; height: 100svh; }
-  .stage .wall { position: absolute; inset: 0 -50vw 0 0; overflow: hidden; opacity: .7; -webkit-mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent); mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);  font-size: 25px; line-height: 1.5; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .live .path { display: block; padding: 0; }
   .live .path li { min-height: 90vh; display: flex; align-items: center; font-size: 34px; line-height: 1.15; opacity: .6; transition: opacity .2s; }
@@ -120,23 +106,17 @@
   footer.wrap { padding-block: 104px 48px; font-size: 16px; color: var(--ink-2); }
 
   @media (min-width: 901px) and (max-height: 700px) {
-    h1 { font-size: 58px; }
-    .open { min-height: 480px; }
+    h1 { font-size: 60px; }
+    .open { padding-block: 96px 72px; }
     .lede { font-size: 20px; margin-top: 18px; }
     .go { margin-top: 22px; }
-    .find { font-size: 22px; }
-    .paper { padding: 18px 28px 16px; margin-block: 16px; }
   }
   @media (max-width: 900px) {
     body { font-size: 18px; }
     .wrap { padding: 0 20px; }
     .open, .two { grid-template-columns: minmax(0, 1fr); }
-    .open { grid-template-rows: none; padding: 24px 0 0 20px; gap: 40px; height: auto; max-height: none; }
-    .say { padding: 0 20px 0 0; }
-    .find { font-size: 21px; }
-    .up { flex: none; height: 300px; padding-right: 20px; }
-    .down { flex: none; height: 190px; }
-    .paper { padding: 22px 22px 20px; margin: 18px 20px 18px 0; }
+    .open { padding-block: 112px 80px; }
+    .paper { padding: 24px 22px 20px; }
     .path { grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .live { grid-template-columns: minmax(0, 1fr); }
     .live .stage { order: 0; height: 68vh; height: 68svh; }
@@ -147,31 +127,29 @@
     header { gap: 20px; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .live .path li { transition: none; } }
-  @media print { .field { background: none; color: #000; } .lit { -webkit-text-fill-color: #000; } .open { height: auto; } .stage, .go, .wall [aria-hidden], .down, header a { display: none !important; } }
+  @media print { .field { background: none; color: #000; } .stage, .seal, .go, header a { display: none !important; } }
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="field">
+<div class="field bar">
   <header class="wrap"><b>KatoDoc</b><a href="demo/">Demo</a><a href="#pilot">Pilot</a><a href="#contact">Contact</a></header>
 </div>
 <main id="main">
 <div class="field">
+  <canvas class="seal" aria-hidden="true"></canvas>
   <div class="wrap open">
     <div class="say">
       <h1>Ask your documents. Check the answer.</h1>
       <p class="lede">KatoDoc answers from your company’s own files and shows the sentence it used. If the files don’t say, it tells you.</p>
       <p class="go"><a class="button" href="demo/">Try the demo</a></p>
     </div>
-    <figure class="find" aria-label="A recorded answer and the sentence it came from">
-      <div class="up"><p class="wall"><span aria-hidden="true"><!-- wall:before -->This guide covers your first weeks at Halden Robotics. Your manager assigns you an onboarding buddy before your first day. You must enable two-factor authentication within 24 hours of receiving your accounts. Use the company password manager for all work passwords. Never share accounts, even with your own team. The probation period is 3 months. Your manager schedules a review in your tenth week. Employees who have completed their 3-month probation period may work remotely up to 3 days per week. Fully remote arrangements need approval from a VP. Everyone should be reachable during core hours, 10:00 to 15:00 in their local time zone, Monday to Friday. Meetings involving more than one time zone should be scheduled within the overlap of participants' core hours. New employees receive a one-time home-office stipend of 600 EUR for furniture and equipment. In addition, remote-eligible employees receive a monthly internet allowance of 50 EUR, paid with salary. Company laptops must not be used by anyone other than the employee. You may work from another country for up to 20 working days per calendar year, as long as it is on the approved countries list maintained by People Operations. Longer stays require approval from People Operations and Legal because of tax and immigration rules. Halden Robotics wants people to rest properly. This page covers vacation, sick leave and parental leave for full-time employees. Full-time employees receive 22 days of paid vacation per calendar year, accrued monthly. Part-time employees accrue vacation pro rata to their contracted hours. Up to 5 unused vacation days may be carried over into the next year. Carried-over days must be used by March 31; any carried-over days left after that date expire. Vacation requests of more than 5 consecutive working days should be submitted to your manager at least 4 weeks in advance. Sick leave is not capped. If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations. Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption. Leave may be split into at most two blocks. Each office follows the public holidays of its country. The holiday calendar for each office is published on the intranet every December. All flights and hotels must be booked through the internal travel portal. Bookings made elsewhere are only reimbursed with prior written approval from Finance Operations. Economy class is the default. For flights with a scheduled duration over 6 hours, employees may book premium economy. Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable. Receipts must be submitted in the expense tool within 30 days of the end of the trip. Expenses submitted later than 90 days after the trip will not be reimbursed. Contact the travel desk at travel-desk@halden.example. Owned by Security Engineering. This policy takes effect on 2025-11-10 and applies to all employees, contractors and interns. Report any suspected security incident, including lost or stolen devices, phishing emails you clicked on, accidental sharing of confidential data, and unusual account activity. Suspected incidents must be reported to security@halden.example within 1 hour of discovery. Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped. Do not attempt to investigate an incident yourself, and do not delete suspicious emails before Security Engineering has reviewed them. Nobody will be disciplined for reporting an incident they caused by mistake. Late reporting, however, makes incidents much harder to contain. Owned by IT Operations. Effective date: 1 March 2026. Applies to all employees and long-term contractors. Every employee receives a company laptop. Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device. Employees must keep the operating system up to date and must not disable disk encryption on company devices.<!-- /wall --></span> <span class="lit">Employees may expense one external monitor, up to 250 EUR, once every three years.</span></p></div>
-      <div class="paper">
-        <p class="q">How much can I expense for an external monitor?</p>
-        <p class="said">You can expense up to 250 EUR for an external monitor, once every three years.</p>
-        <p class="tag ok">Quote verified</p>
-        <p class="loc">equipment-policy.pdf, page 2</p>
-      </div>
-      <p class="wall down" aria-hidden="true"><!-- wall:after -->Headsets and keyboards are reimbursed up to 80 EUR each. All equipment must be returned within 10 working days of your last working day. Questions about this policy: it-ops@halden.example. New vendors must complete the supplier questionnaire before a purchase order can be issued. Procurement aims to review questionnaires within 10 working days. Purchases above 10,000 EUR require three competing quotes unless the vendor is a sole supplier. Payment terms for vendors are 45 days from invoice receipt. This guide covers your first weeks at Halden Robotics. Your manager assigns you an onboarding buddy before your first day. You must enable two-factor authentication within 24 hours of receiving your accounts. Use the company password manager for all work passwords. Never share accounts, even with your own team. The probation period is 3 months. Your manager schedules a review in your tenth week. Employees who have completed their 3-month probation period may work remotely up to 3 days per week. Fully remote arrangements need approval from a VP. Everyone should be reachable during core hours, 10:00 to 15:00 in their local time zone, Monday to Friday. Meetings involving more than one time zone should be scheduled within the overlap of participants' core hours. New employees receive a one-time home-office stipend of 600 EUR for furniture and equipment. In addition, remote-eligible employees receive a monthly internet allowance of 50 EUR, paid with salary. Company laptops must not be used by anyone other than the employee. You may work from another country for up to 20 working days per calendar year, as long as it is on the approved countries list maintained by People Operations. Longe<!-- /wall --></p>
+    <figure class="paper" style="margin:0" aria-label="A recorded answer with its source">
+      <p class="q">How much can I expense for an external monitor?</p>
+      <p class="said">You can expense up to 250 EUR for an external monitor, once every three years.</p>
+      <p class="loc">equipment-policy.pdf, page 2</p>
+      <p><mark>Employees may expense one external monitor, up to 250 EUR, once every three years.</mark> Headsets and keyboards are reimbursed up to 80 EUR each.</p>
+      <p class="tag ok">Quote verified</p>
     </figure>
   </div>
   <div class="wrap" id="journey">
@@ -259,11 +237,6 @@
     let scene;
     try { scene = await (await import("./js/scene.js")).createScene(stage); }
     catch { journey.classList.remove("live"); stage.hidden = true; return; }
-    // The same text stands behind the first steps and falls away once the right page is found.
-    const wall = document.createElement("p");
-    wall.className = "wall";
-    wall.textContent = document.querySelector(".up span").textContent;
-    stage.prepend(wall);
     let frame = 0;
     const follow = () => {
       frame = 0;
@@ -272,7 +245,6 @@
       if (middle >= at.at(-1)) p = steps.length - 1;
       else for (let i = 0; i < at.length - 1; i++) if (middle >= at[i] && middle < at[i + 1]) p = i + (middle - at[i]) / (at[i + 1] - at[i]);
       steps.forEach((li, i) => li.classList.toggle("now", i === Math.round(p)));
-      wall.style.opacity = Math.min(.7, Math.max(0, 1.75 - p));
       scene.set(p);
     };
     const wake = () => { frame ||= requestAnimationFrame(follow); };
@@ -285,6 +257,46 @@
     });
     follow();
   };
+
+  // The seal opens once behind the example, then moves to the documents and turns with the scroll.
+  const seal = document.querySelector(".seal"), paper = document.querySelector(".paper"), say = document.querySelector(".say");
+  const mix = (a, b, t) => a + (b - a) * t, ease = (t) => 1 - (1 - t) ** 3;
+  import("./js/seal.js").then(({ createSeal }) => {
+    const paint = createSeal(seal);
+    if (!paint) return;
+    let frame = 0, begun = 0;
+    const draw = (now) => {
+      frame = 0;
+      begun ||= now;
+      if (seal.parentElement.getBoundingClientRect().bottom < 0) return;
+      const wide = innerWidth > 900, h = seal.clientHeight, top = seal.getBoundingClientRect().top;
+      const live = journey.classList.contains("live"), card = paper.getBoundingClientRect(), text = say.getBoundingClientRect();
+      // Each place is as large as it can be without touching the words beside it.
+      const a = wide ? { x: card.left + card.width * 0.8, y: card.top + card.height * 0.5 } : { x: card.left + card.width * 0.6, y: card.bottom };
+      a.r = wide ? a.x - text.right - 12 : a.y - text.bottom - 12;
+      let b = a, t = 0;
+      if (!live) a.r = Math.min(a.r, steps[0].getBoundingClientRect().top - a.y - 12);
+      else {
+        const box = stage.getBoundingClientRect(), words = steps[0].getBoundingClientRect();
+        b = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+        b.r = wide ? b.x - words.right - 8 : box.height * 0.56;
+        t = Math.min(1, Math.max(0, 1 - box.top / (h * 0.75)));
+      }
+      const open = calm.matches ? 1 : ease(Math.min(1, (now - begun) / 1800));
+      paint({
+        x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) - top, radius: mix(a.r, b.r, t), fade: 80 - scrollY,
+        weave: open,
+        turn: calm.matches ? 0 : scrollY / 2600 - (1 - open) * 0.5,
+      });
+      if (open < 1) wake();
+    };
+    const wake = () => { frame ||= requestAnimationFrame(draw); };
+    addEventListener("scroll", wake, { passive: true });
+    addEventListener("resize", wake);
+    calm.addEventListener("change", wake);
+    wake();
+  }).catch(() => {});
+
   if (!calm.matches && !navigator.connection?.saveData && webgl()) start();
 </script>
 </body>

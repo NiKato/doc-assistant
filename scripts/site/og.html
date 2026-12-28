@@ -1,20 +1,26 @@
 <!DOCTYPE html>
 <!-- Source of site/og.png, the 1200×630 link preview. To update it, take a 1200×630 screenshot of this page with
-     headless Chrome (npm run build:site doesn't do it). -->
+     headless Chrome, with --allow-file-access-from-files and WebGL on (npm run build:site doesn't do it). -->
 <html lang="en"><head><meta charset="utf-8"><title>KatoDoc link preview</title>
 <style>
   @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; src: url(../../site/fonts/atkinson-hyperlegible-next-latin.woff2); }
   * { box-sizing: border-box; margin: 0; }
   body { width: 1200px; height: 630px; overflow: hidden; background: #0046b8; color: #fff; font: 26px/1.4 "Atkinson Hyperlegible Next"; display: grid; grid-template-columns: 590px 1fr; }
+  canvas { position: absolute; inset: 0; width: 1200px; height: 630px; }
+  .l, .s { position: relative; }
   .l { padding: 52px 0 56px 60px; display: flex; flex-direction: column; justify-content: space-between; }
   .n { font-size: 34px; font-weight: 700; line-height: 1; }
   h1 { font-size: 90px; font-weight: 700; line-height: 1; letter-spacing: -.025em; }
-  .w { color: #3f76cf; font-size: 31px; line-height: 1.42; margin: -14px 14px 0 20px; }
-  .s { background: #fff; color: #000; padding: 22px 30px; margin: 18px 30px 18px -30px; font-size: 27px; line-height: 1.35; }
+  .s { align-self: center; margin-right: 56px; background: #fff; color: #000; padding: 36px 40px; font-size: 28px; line-height: 1.6; transform: rotate(1.2deg); }
   .loc { font-size: 22px; color: #56606e; }
-  mark { background: none; color: #fff; font-weight: 600; text-decoration: underline #fff 4px; text-underline-offset: 7px; text-decoration-skip-ink: none; }
-  .t { margin-top: 10px; color: #0046b8; font-weight: 600; }
+  mark { background: none; color: inherit; text-decoration: underline #0046b8 5px; text-underline-offset: 8px; text-decoration-skip-ink: none; }
+  .t { margin-top: 22px; color: #0046b8; font-weight: 600; }
 </style></head><body>
+<canvas></canvas>
 <div class="l"><div class="n">KatoDoc</div><h1>Ask your documents. Check the answer.</h1></div>
-<div class="w">Employees must keep the operating system up to date and must not disable disk encryption on company devices. <mark>Employees may expense one external monitor, up to 250 EUR, once every three years.</mark><div class="s"><p>You can expense up to 250 EUR for an external monitor, once every three years.</p><p class="t">✓ Quote verified</p></div>Headsets and keyboards are reimbursed up to 80 EUR each. All equipment must be returned within 10 working days of your last working day.</div>
+<div class="s"><p class="loc">equipment-policy.pdf, page 2</p><p><mark>Employees may expense one external monitor, up to 250 EUR, once every three years.</mark> Headsets and keyboards are reimbursed up to 80 EUR each.</p><p class="t">✓ Quote verified</p></div>
+<script type="module">
+  import { createSeal } from "./seal.js";
+  createSeal(document.querySelector("canvas"))({ x: 1010, y: 315, radius: 425 });
+</script>
 </body></html>

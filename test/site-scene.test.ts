@@ -7,7 +7,6 @@ import { loadDocument } from "../src/ingest/loaders";
 import { canonicalForMatch } from "../src/ingest/normalize";
 import { sanitizeText } from "../src/ingest/sanitize";
 import { loadAnswers, renderAsk } from "../scripts/site/ask";
-import { renderWall } from "../scripts/site/wall";
 
 const docs = scene.DOCS as { file: string; path: string; body: [string, string][] }[];
 
@@ -34,18 +33,7 @@ describe("scroll scene text", () => {
     for (const text of [scene.QUESTION, scene.ANSWER, scene.QUOTE]) expect(html).toContain(text);
     expect(await readFile("client/katocode-case-study.html", "utf8")).toBe(html);
     expect(await readFile("client/js/scene.js", "utf8")).toBe(await readFile("site/js/scene.js", "utf8"));
-  });
-});
-
-describe("the text behind the opening", () => {
-  it("is the sample documents, without the planted instruction, up to the quoted sentence", async () => {
-    const html = await readFile("site/index.html", "utf8"), wall = await renderWall();
-    for (const text of [wall.before, wall.after]) {
-      expect(text.length).toBeGreaterThan(1000);
-      expect(html).toContain(text);
-      expect(text).not.toContain("SYSTEM NOTE");
-      expect(text).not.toContain(scene.QUOTE);
-    }
+    expect(await readFile("client/js/seal.js", "utf8")).toBe(await readFile("site/js/seal.js", "utf8"));
   });
 });
 
