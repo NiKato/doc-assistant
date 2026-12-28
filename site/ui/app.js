@@ -37,17 +37,6 @@ async function api(path, init = {}) {
   return res;
 }
 
-// ------------------------------------------------------------ theme
-
-const THEME_STORE = "docassist.theme";
-const setTheme = (t) => (document.documentElement.dataset.theme = t);
-if (localStorage.getItem(THEME_STORE) === "dark") setTheme("dark");
-$("theme").addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  setTheme(next);
-  localStorage.setItem(THEME_STORE, next);
-});
-
 // ------------------------------------------------------------ shared pieces
 
 /** A failed request. Nothing indexed yet is a starting point, not a fault. */
@@ -64,7 +53,7 @@ function samplesOffer() {
   const wait = el("span", { class: "wait", "aria-live": "polite" });
   const button = el("button", { type: "button", class: "link", onclick: () => changeSamples("POST", button, wait) }, "Load the sample documents");
   return [
-    el("p", {}, `Nothing to add yet? Load ${library.samples.count} sample documents of a made-up company and try everything with them. They are easy to remove again.`),
+    el("p", {}, `Or try it with sample documents of a made-up company. You can remove them again.`),
     button,
     wait,
   ];
@@ -96,14 +85,13 @@ async function changeSamples(method, button, wait) {
 function samplesNote() {
   const s = library.samples;
   if (!s || s.state === "available") return null;
-  if (s.state === "builtin") return el("p", { class: "small note" }, "These are the fictional sample documents. To use a folder of your own, stop the app and run npm run setup:own.");
+  if (s.state === "builtin") return el("p", { class: "small note" }, "These documents are fictional. To use your own, stop the app and run npm run setup:own.");
   const wait = el("span", { class: "wait", "aria-live": "polite" });
   const remove = el("button", { type: "button", class: "link", onclick: () => changeSamples("DELETE", remove, wait) }, "Remove the samples");
   return el(
     "div",
     { class: "note" },
-    el("p", { class: "small" }, `The ${s.count} documents in samples/ belong to a made-up company, so answers from them are fictional.`),
-    el("button", { type: "button", class: "link", onclick: () => $("tab-ask").click() }, "Try a question"),
+    el("p", { class: "small" }, "The documents in samples/ are fictional."),
     isAdmin ? remove : null,
     wait,
   );
@@ -122,7 +110,7 @@ const sheet = (state, ...children) => el("div", { class: "sheet now", "data-stat
 function showStatus(body) {
   const ok = body.status === "ok";
   const empty = body.llm.ok && (body.index.missing || body.index.documents === 0);
-  $("status").textContent = empty ? "No documents yet" : ok ? "Ready" : "Some parts are unavailable; answers may fail";
+  $("status").textContent = ok || empty ? "" : "Something isn’t running, so answers may fail";
   $("status").className = ok || empty ? "status" : "status warn";
 }
 
@@ -151,8 +139,8 @@ async function connect() {
   if (loc) {
     $("where").textContent =
       loc.mode === "cloud"
-        ? `Cloud models: questions and passages are sent to ${loc.processors.join(" and ")}`
-        : `Self-hosted: documents and questions stay on your servers (${loc.processors.join(", ")})`;
+        ? `Questions and passages from your documents are sent to ${loc.processors.join(" and ")}.`
+        : "Your documents and questions stay on your own servers.";
     $("where").hidden = false;
   }
   isAdmin = body.role === "admin";
@@ -180,7 +168,7 @@ function signOut(message = "") {
   $("app").hidden = true;
   $("signout").hidden = true;
   $("signin").hidden = false;
-  $("status").textContent = "Not connected";
+  $("status").textContent = "";
   $("status").className = "status";
   $("signin-error").textContent = message;
   $("key").value = "";
@@ -191,7 +179,7 @@ function signOut(message = "") {
 function unreachable() {
   const typed = key;
   $("signin").hidden = false;
-  $("status").textContent = "Not connected";
+  $("status").textContent = "";
   $("key").value = typed;
   $("signin-error").textContent = "The app doesn’t answer. Check that it is running, then press Sign in to try again.";
 }
@@ -228,6 +216,12 @@ for (const tab of document.querySelectorAll("[role=tab]")) {
     }
   });
 }
+
+$("more").addEventListener("click", () => {
+  const open = $("more-tabs").hidden;
+  $("more-tabs").hidden = !open;
+  $("more").setAttribute("aria-expanded", String(open));
+});
 
 /** Shows elapsed seconds while waiting: local models can take a minute. */
 function waiting(target, label) {
@@ -290,7 +284,7 @@ async function ask(question, fresh = false) {
       for await (const e of events(res)) {
         if (e.event === "queued") stage(e.ahead === 1 ? "Waiting for 1 earlier request" : `Waiting for ${e.ahead} earlier requests`);
         if (e.event === "passages") {
-          stage("Writing and checking the answer");
+          stage("Writing the answer");
           $("found").replaceChildren(renderFound(e.passages));
         }
         if (e.event === "result") result = e.result;
@@ -317,7 +311,6 @@ function otherSamples(question) {
     el(
       "div",
       { class: "after" },
-      el("p", { class: "small quiet" }, "Other examples:"),
       ...all.filter((b) => b.dataset.question !== question).map((b) => el("button", { type: "button", class: "link", onclick: () => b.click() }, b.dataset.question)),
     ),
   ];
@@ -338,27 +331,8 @@ async function* events(res) {
   }
 }
 
-/** The passages found, best first, while the model is still working. Not an answer yet, and labelled so. */
-function renderFound(passages) {
-  return el(
-    "div",
-    { class: "sheet found" },
-    el(
-      "div",
-      {},
-      tag("", "Found, not checked yet"),
-      el("p", { class: "small quiet" }, "The closest passages, while the answer is being written and checked. They may or may not contain the answer."),
-    ),
-    ...passages.map((p, i) =>
-      el(
-        "details",
-        i === 0 ? { open: "" } : {},
-        el("summary", { class: "loc" }, p.source + (p.section ? `, ${p.section}` : "")),
-        el("blockquote", { class: "quote" }, p.text),
-      ),
-    ),
-  );
-}
+/** Where the answer may come from, while the model is still working. */
+const renderFound = (passages) => el("p", { class: "quiet" }, `Reading ${[...new Set(passages.map((p) => p.source))].slice(0, 3).join(", ")}`);
 
 function reusedNote(reused, question) {
   const at = new Date(reused.answeredAt);
@@ -366,7 +340,7 @@ function reusedNote(reused, question) {
   return el(
     "div",
     { class: "row after" },
-    el("span", { class: "small quiet" }, reused.prepared ? `Prepared for this demo by the same model, from the same document text (${when}). “Ask again” runs it live.` : `Same question, answered at ${when}. The documents haven’t changed since.`),
+    el("span", { class: "small quiet" }, reused.prepared ? "Prepared for this demo." : `Answered at ${when}. The documents haven’t changed since.`),
     el("button", { type: "button", class: "link", onclick: () => ask(question, true) }, "Ask again"),
   );
 }
@@ -392,25 +366,32 @@ $("question").addEventListener("keydown", (e) => {
 });
 
 /** The quoted words inside their paragraph, so that a condition in the next sentence isn't missed. Shared paragraphs show once. */
-function sourcesOf(citations) {
+function sourcesOf(citations, figures) {
   const groups = [];
   for (const c of citations) {
     const same = c.context && groups.find((g) => g[0].chunkId === c.chunkId && g[0].context && g[0].context.text === c.context.text);
     if (same) same.push(c);
     else groups.push([c]);
   }
-  return groups.map((g) => el("div", { class: "source" }, locator(g[0].source, g[0].section), g[0].context ? paragraph(g[0].context, g.map((c) => c.context)) : quote(g[0].quote, true)));
+  return groups.map((g) => el("div", { class: "source" }, locator(g[0].source, g[0].section), g[0].context ? paragraph(g[0].context, g.map((c) => c.context), figures) : quote(g[0].quote, true)));
 }
-function paragraph({ text, cutBefore, cutAfter }, marks) {
+function paragraph({ text, cutBefore, cutAfter }, marks, figures) {
   const parts = [cutBefore ? "… " : ""];
   let at = 0;
   for (const m of [...marks].sort((a, b) => a.start - b.start)) {
     if (m.end <= at) continue;
     const from = Math.max(at, m.start);
-    parts.push(text.slice(at, from), el("mark", {}, text.slice(from, m.end)));
+    parts.push(...withFigures(text.slice(at, from), figures), el("mark", {}, text.slice(from, m.end)));
     at = m.end;
   }
-  return el("blockquote", { class: "quote around" }, ...parts, text.slice(at), cutAfter ? " …" : "");
+  return el("blockquote", { class: "quote around" }, ...parts, ...withFigures(text.slice(at), figures), cutAfter ? " …" : "");
+}
+/** Figures the answer leaves out stand out in the paragraph, but aren't marked: nothing was checked about them. */
+function withFigures(text, figures) {
+  const next = figures.map((f) => ({ f, at: text.indexOf(f) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at)[0];
+  if (!next) return [text];
+  const end = next.at + next.f.length;
+  return [text.slice(0, next.at), el("strong", {}, next.f), ...withFigures(text.slice(end), figures)];
 }
 
 function renderAnswer(r) {
@@ -418,6 +399,7 @@ function renderAnswer(r) {
   if (r.status === "answered") {
     const rejected = r.citationIssues || [];
     const claims = r.unsupportedClaims || [];
+    const nearby = (r.nearby || []).map((n) => n.figure);
     return sheet(
       rejected.length || claims.length ? "bad" : "ok",
       asked,
@@ -425,7 +407,8 @@ function renderAnswer(r) {
       el(
         "div",
         { class: "verdict" },
-        ...sourcesOf(r.citations),
+        ...sourcesOf(r.citations, nearby),
+        nearby.length ? el("p", { class: "beside" }, "Not in the answer: the same paragraph also says ", ...nearby.flatMap((f, i) => [i ? ", " : "", el("strong", {}, f)]), ".") : null,
         tag("ok", r.citations.length === 1 ? "Quote verified" : `${r.citations.length} quotes verified`),
       ),
       rejected.length
@@ -433,7 +416,7 @@ function renderAnswer(r) {
             "div",
             { class: "flagged" },
             tag("bad", rejected.length === 1 ? "Quote rejected" : "Quotes rejected"),
-            el("p", { class: "small" }, "The assistant cited these words, but they don’t appear in the documents. Treat the part of the answer they support as unverified."),
+            el("p", { class: "small" }, "These words aren’t in the documents, so don’t rely on what they support."),
             el("ul", {}, ...rejected.map((i) => el("li", {}, quote(i.quote, false)))),
           )
         : null,
@@ -442,7 +425,7 @@ function renderAnswer(r) {
             "div",
             { class: "flagged" },
             tag("bad", "Not in the quotes"),
-            el("p", { class: "small" }, "These parts of the answer say something the quoted sentences don’t contain. They may still be right, but nothing shown here backs them."),
+            el("p", { class: "small" }, "The quotes don’t back this part of the answer."),
             el(
               "ul",
               { class: "small" },
@@ -450,7 +433,6 @@ function renderAnswer(r) {
             ),
           )
         : null,
-      howChecked(r),
     );
   }
   if (r.status === "insufficient_context") {
@@ -461,12 +443,9 @@ function renderAnswer(r) {
       el(
         "div",
         { class: "verdict" },
-        tag("no", withheld ? "Answer withheld" : "Not in the documents"),
-        el("p", {}, withheld ? "An answer was drafted, but none of its quotes matched the documents, so it isn’t shown." : "The documents don’t answer this, so the assistant won’t guess."),
-        r.decidedBy !== "model" ? null : el("p", { class: "quiet small" }, r.reason),
-        el("p", { class: "quiet small" }, "If you think this should be covered, ask the team that owns the policy."),
+        el("p", { class: "said" }, withheld ? "No reliable answer." : "Not in the documents."),
+        withheld ? el("p", { class: "quiet" }, "An answer was drafted, but its quotes didn’t match the documents.") : null,
       ),
-      howChecked(r),
     );
   }
   if (r.status === "needs_clarification") {
@@ -476,7 +455,6 @@ function renderAnswer(r) {
       el(
         "div",
         { class: "verdict" },
-        tag("ask", "Which one do you mean?"),
         el("p", { class: "said" }, r.clarifyingQuestion),
         el(
           "button",
@@ -490,7 +468,7 @@ function renderAnswer(r) {
               q.setSelectionRange(q.value.length, q.value.length);
             },
           },
-          "Add detail to my question",
+          "Add to my question",
         ),
       ),
     );
@@ -569,7 +547,7 @@ function showKindHelp() {
   const k = kinds.find((x) => x.kind === $("kind").value);
   $("custom-box").hidden = $("kind").value !== "custom";
   $("kind-help").textContent = k
-    ? `${k.description}${k.fields ? ` Fields: ${k.fields.map((f) => f.name + (f.required ? "*" : "")).join(", ")} (* required).` : ""}`
+    ? (k.fields && k.fields.length ? k.fields.map((f) => f.name).join(", ") : "")
     : "";
 }
 $("kind").addEventListener("change", showKindHelp);
@@ -846,7 +824,7 @@ async function loadSaved() {
       // Different types have different columns, so each gets its own file.
       el("div", {}, ...types.map((t) => csv(types.length > 1 ? `CSV: ${t} (${list.filter((r) => r.kind === t).length})` : "Download all as CSV", t))),
     ),
-    el("p", { class: "small quiet note" }, "Saved as they are read, with your corrections. They open only with your access key."),
+    el("p", { class: "small quiet note" }, "Only you can open these."),
     el(
       "table",
       { class: "plain saved" },
@@ -907,50 +885,6 @@ async function deleteRecord(r) {
   }
 }
 
-const DECIDED = {
-  retrieval: "No passage was relevant enough, so the question never went to the AI.",
-  model: "Relevant passages were found, but the AI reported that they don’t answer the question.",
-  verification: "The AI drafted an answer, but none of its quotes matched the documents, so it was withheld.",
-};
-
-/** The checks behind a result, collapsed by default: which passages were searched and how each gate decided. */
-function howChecked(r) {
-  if (!r.retrieved || !r.retrieved.length) return null;
-  const steps = [];
-  if (r.status === "answered") {
-    steps.push(`${r.citations.length} quote${r.citations.length === 1 ? "" : "s"} matched word for word in the cited passage${r.citations.length === 1 ? "" : "s"}.`);
-    if (r.citationIssues.length) steps.push(`${r.citationIssues.length} quote${r.citationIssues.length === 1 ? "" : "s"} rejected (shown above).`);
-    const claims = r.unsupportedClaims || [];
-    steps.push(
-      claims.length
-        ? `${claims.length} part${claims.length === 1 ? "" : "s"} of the answer not backed by the quotes (shown above).`
-        : "Every number and every “not” in the answer also appears in the quotes.",
-    );
-  } else if (r.decidedBy) {
-    steps.push(DECIDED[r.decidedBy]);
-  }
-  const cut = typeof r.cutoff === "number" ? r.cutoff : null;
-  return el(
-    "details",
-    { class: "checked" },
-    el("summary", {}, "How this was checked"),
-    ...steps.map((s) => el("p", { class: "small" }, s)),
-    el("p", { class: "small quiet" }, `Passages searched, most relevant first${cut !== null ? ` (relevance needed: ${cut.toFixed(2)})` : ""}:`),
-    el(
-      "ol",
-      {},
-      ...r.retrieved.map((h) =>
-        el(
-          "li",
-          { class: cut !== null && h.score < cut ? "below" : "" },
-          el("span", {}, h.score.toFixed(2)),
-          el("span", {}, `${h.source || h.chunkId}${h.section ? `, ${h.section}` : ""}`),
-        ),
-      ),
-    ),
-  );
-}
-
 async function loadDocuments() {
   $("doclist").replaceChildren(el("p", { class: "quiet small" }, "Loading…"));
   try {
@@ -961,25 +895,20 @@ async function loadDocuments() {
       return $("doclist").replaceChildren(el("p", {}, `${body.chunks} passages indexed. Ask your administrator to run a sync to list documents.`));
     }
     if (!body.files.length && !(body.archived || []).length) return $("doclist").replaceChildren(noDocuments());
-    const removed = body.files.reduce((n, f) => n + f.removedPassages.length, 0);
     const archived = body.archived || [];
     const action = (name, source) => el("button", { type: "button", class: "link", "aria-label": `${name} ${source}`, onclick: () => docAction(name.toLowerCase(), source) }, name);
-    const nameCell = (title, source) => el("td", {}, el("strong", {}, title), el("p", { class: "loc" }, source));
+    const nameCell = (title, source, note) => el("td", {}, el("strong", {}, title), el("p", { class: "loc" }, source), note ? el("p", { class: "small" }, note) : null);
     const version = (v) => (v ? `v${v}` : "–");
     fill(
       $("doclist"),
-      el("p", { class: "note" }, el("strong", {}, `${plural(body.files.length, "document")}, ${plural(body.chunks, "passage")}`), el("span", { class: "small quiet" }, ` Index built ${new Date(body.indexVersion).toLocaleString()}`)),
       samplesNote(),
-      removed
-        ? el("p", { class: "small note" }, `${removed} passage${removed === 1 ? " was" : "s were"} removed because ${removed === 1 ? "it" : "they"} looked like instructions to the AI rather than content.`)
-        : null,
       el(
         "table",
         { class: "plain" },
         el(
           "thead",
           {},
-          el("tr", {}, el("th", {}, "Document"), el("th", {}, "Version"), el("th", {}, "Passages"), el("th", {}, "Notes"), isAdmin ? el("th", {}, "") : null),
+          el("tr", {}, el("th", {}, "Document"), el("th", {}, "Version"), isAdmin ? el("th", {}, "") : null),
         ),
         el(
           "tbody",
@@ -988,16 +917,14 @@ async function loadDocuments() {
             el(
               "tr",
               {},
-              nameCell(f.title, f.source),
-              el("td", { class: "num", "data-label": "Version" }, `${version(f.version)}, ${new Date(f.indexedAt).toLocaleDateString()}`),
-              el("td", { class: "num", "data-label": "Passages" }, String(f.chunks)),
-              el("td", { class: "small" }, f.removedPassages.length ? `${plural(f.removedPassages.length, "hidden instruction")} removed` : ""),
+              nameCell(f.title, f.source, f.removedPassages.length ? `${plural(f.removedPassages.length, "hidden instruction")} to the AI removed` : null),
+              el("td", { class: "num", "data-label": "Version" }, new Date(f.indexedAt).toLocaleDateString() + (f.version > 1 ? ` (version ${f.version})` : "")),
               isAdmin ? el("td", { class: "actions" }, replaceAction(f.source), action("Archive", f.source), action("Delete", f.source)) : null,
             ),
           ),
         ),
       ),
-      archived.length ? el("h3", {}, "Archived, not used for answers") : null,
+      archived.length ? el("h3", {}, "Archived") : null,
       archived.length
         ? el(
             "table",
@@ -1192,8 +1119,8 @@ function renderDutiesSide() {
   $("duties-admin").replaceChildren(
     due || reading
       ? el("button", { type: "button", class: "button", disabled: reading ? "" : null, onclick: () => readDuties() }, reading ? "Reading" : `Read ${plural(due, "document")}`)
-      : el("p", { class: "small" }, "Every document has been read, and none has changed since."),
-    due && !reading ? el("p", { class: "quiet small" }, "New and changed documents, one at a time. It can take a minute or more each on a computer without a graphics card, and answers are slower meanwhile.") : "",
+      : "",
+    due && !reading ? el("p", { class: "quiet small" }, "About a minute or more each. Answers are slower meanwhile.") : "",
   );
 }
 
@@ -1248,22 +1175,19 @@ function renderDuties() {
 
   const read = duties.documents.filter((d) => d.state !== "unread" && (!only || d.source === only));
   const shown = read.map((d) => ({ d, lines: d.lines.filter(matches) })).filter((x) => x.lines.length || !filtering || (only && !text && !deadline && !binding && !flagged && !open));
-  const all = duties.documents.flatMap((d) => d.lines || []);
-  const total = all.length;
-  const checked = all.filter((l) => l.checked).length;
-  const permissions = all.filter((l) => l.kind === "permission").length;
-  const uncovered = duties.documents.reduce((n, d) => n + (d.uncovered || []).length, 0);
+  const total = duties.documents.reduce((n, d) => n + (d.lines || []).length, 0);
   const count = shown.reduce((n, x) => n + x.lines.length, 0);
   const unread = duties.documents.filter((d) => d.state === "unread");
   // Redrawing must not close what the reader opened.
   const opened = new Set([...document.querySelectorAll("#duties-list details[open]")].map((x) => x.dataset.keep));
   fill(
     $("duties-list"),
-    total ? el("p", { class: "note" }, el("strong", {}, filtering ? `${count} of ${plural(total, "line")}` : `${plural(total - permissions, "obligation")}${permissions ? ` and ${plural(permissions, "permission or benefit", "permissions or benefits")}` : ""} from ${plural(read.filter((d) => d.lines.length).length, "document")}.`), !filtering ? el("span", { class: "small" }, ` ${checked} of ${plural(total, "line")} checked by a person.`) : null, uncovered && !filtering ? el("span", { class: "small" }, ` ${plural(uncovered, "more sentence")} to check, listed under ${uncovered === 1 ? "its document" : "their documents"}.`) : null) : null,
+    total && filtering ? el("p", { class: "note" }, `${count} of ${total}`) : null,
+    total && !filtering ? el("p", { class: "quiet note" }, "The AI can miss an obligation. Look at “may be missing” under each document.") : null,
     ...shown.map((x) => renderDutyDocument(x.d, x.lines, filtering)),
     filtering && !count ? el("p", { class: "quiet" }, "Nothing matches these filters.") : null,
     !read.length && !filtering && !isReading(duties.run)
-      ? el("p", {}, isAdmin ? "No document has been read for obligations yet. Start with the button on the left, or pick one below." : "No document has been read for obligations yet. Ask your administrator to start.")
+      ? el("p", {}, isAdmin ? "No document has been read for obligations yet. Start with the button above, or pick one below." : "No document has been read for obligations yet. Ask your administrator to start.")
       : null,
     unread.length && !filtering ? el("h3", {}, "Not read yet") : null,
     unread.length && !filtering
@@ -1286,7 +1210,7 @@ function renderDuties() {
         )
       : null,
   );
-  for (const x of document.querySelectorAll("#duties-list details")) x.open = opened.has(x.dataset.keep);
+  for (const x of document.querySelectorAll("#duties-list details")) x.open ||= opened.has(x.dataset.keep);
 }
 
 /** One run at a time, so no "Read" while one is going. */
@@ -1307,11 +1231,11 @@ function renderDutyDocument(d, lines, filtering) {
     el(
       "div",
       { class: "head" },
-      el("div", {}, el("strong", {}, d.title), el("p", { class: "loc" }, d.source), el("p", { class: "small quiet" }, `${d.owner ? `Owner: ${d.owner}. ` : ""}${d.appliesTo && d.appliesTo.length ? `Applies to: ${d.appliesTo.join(", ")}. ` : ""}${d.recorded ? `This reading came with the samples, made by ${d.model.replace("ollama:", "")} on` : "Read"} ${new Date(d.readAt).toLocaleDateString()}.`)),
-      el("div", { class: "row" }, d.error ? tag("bad", "Could not be read") : changed ? tag("ask", "Changed since") : lines.some((l) => !l.found) ? tag("bad", "Quote missing") : lines.length ? tag("ok", lines.length === 1 ? "Quote matches" : "Quotes match") : tag("no", "No obligations found"), canRead() ? readButton(d, "Read again") : null),
+      el("div", {}, el("h3", {}, d.title), el("p", { class: "loc" }, d.source)),
+      el("div", { class: "row" }, d.error ? tag("bad", "Could not be read") : changed ? tag("ask", "Changed since") : lines.some((l) => !l.found) ? tag("bad", "Quote missing") : lines.length ? null : tag("no", "No obligations found"), canRead() ? readButton(d, "Read again") : null),
     ),
     d.error ? el("p", { class: "small" }, describeError(d.error)) : null,
-    changed ? el("p", { class: "small" }, "The document has changed since these lines were read. They may be out of date until it is read again.") : null,
+    changed ? el("p", { class: "small" }, "This list is from the earlier version.") : null,
     filtering || !d.changes || !(changed || d.changes.items.length)
       ? null
       : el(
@@ -1337,13 +1261,19 @@ function renderDutyDocument(d, lines, filtering) {
                   "td",
                   {},
                   el("strong", {}, l.requirement),
-                  quote(l.quote, current && l.found),
-                  l.section ? el("p", { class: "loc" }, l.section) : null,
-                  l.kind === "permission" ? el("p", { class: "small quiet" }, "Permission or benefit, by its wording: not a duty.") : null,
+                  l.kind === "permission" ? el("p", { class: "small quiet" }, "Permission or benefit") : null,
                   l.flags.length ? el("div", { class: "check-line" }, tag("bad", "Not in the quote"), ...l.flags.map((f) => el("p", { class: "small problem" }, FLAG[f.reason](f)))) : null,
                   l.found ? null : el("div", { class: "check-line" }, tag("bad", "Quote missing"), el("p", { class: "small problem" }, l.replacement ? "This quote is no longer in the document. It now says:" : "This quote is no longer in the document, and no sentence resembles it. Remove the line if the duty is gone."), l.replacement ? quote(l.replacement.quote, false) : null),
-                  l.checked ? el("p", { class: "small" }, `Checked by ${l.checked.by}, ${new Date(l.checked.at).toLocaleDateString()}.`) : null,
-                  !canReview(d) ? null : editing === l.id ? reviewForm(d, l) : lineActions(d, l),
+                  l.checked ? el("p", { class: "small quiet" }, `Checked by ${l.checked.by}, ${new Date(l.checked.at).toLocaleDateString()}`) : null,
+                  // The proof is one click away; a line with a problem, or being corrected, shows it at once.
+                  el(
+                    "details",
+                    { "data-keep": `${l.id} quote`, open: editing === l.id || l.flags.length || !l.found ? "" : null },
+                    el("summary", {}, "Quote"),
+                    quote(l.quote, current && l.found),
+                    l.section ? el("p", { class: "loc" }, l.section) : null,
+                    !canReview(d) ? null : editing === l.id ? reviewForm(d, l) : lineActions(d, l),
+                  ),
                 ),
                 el("td", { "data-label": "Who" }, l.who || el("span", { class: "quiet" }, "Not named")),
                 el("td", { "data-label": "Deadline" }, l.deadline || el("span", { class: "quiet" }, "None stated")),
@@ -1357,7 +1287,7 @@ function renderDutyDocument(d, lines, filtering) {
       : el(
           "details",
           { "data-keep": `${d.source} open` },
-          el("summary", {}, `${plural(d.uncovered.length, "sentence")} to check: ${d.uncovered.length === 1 ? "sounds" : "sound"} like a duty, no line`),
+          el("summary", {}, `${plural(d.uncovered.length, "obligation")} may be missing`),
           ...d.uncovered.map((u) => el("div", { class: "check-line", "data-line": u.id, tabindex: "-1" }, quote(u.sentence, false), u.section ? el("p", { class: "loc" }, u.section) : null, !canReview(d) ? null : editing === u.id ? reviewForm(d, { id: u.id, requirement: u.sentence, deadline: null, kind: "duty" }) : sentenceActions(d, u))),
         ),
     filtering || !d.removed.length
@@ -1365,7 +1295,7 @@ function renderDutyDocument(d, lines, filtering) {
       : el(
           "details",
           { "data-keep": `${d.source} removed` },
-          el("summary", {}, `${d.removed.length} taken out by a person`),
+          el("summary", {}, `${d.removed.length} removed by a person`),
           ...d.removed.map((r) =>
             el(
               "div",
@@ -1381,10 +1311,10 @@ function renderDutyDocument(d, lines, filtering) {
       : el(
           "details",
           { "data-keep": `${d.source} rest` },
-          el("summary", {}, [d.rejected.length && `${plural(d.rejected.length, "line")} left out`, d.sectionsWithout.length && `nothing taken from ${plural(d.sectionsWithout.length, "section")}`].filter(Boolean).join(", ").replace(/^n/, "N")),
+          el("summary", {}, "Left out"),
           d.rejected.length ? el("p", { class: "small" }, "Left out because the quote isn’t in the document:") : null,
           ...d.rejected.map((r) => el("div", { class: "check-line" }, tag("bad", "Quote rejected"), el("p", {}, r.requirement), quote(r.quote, false))),
-          d.sectionsWithout.length ? el("p", { class: "small" }, "Sections with no line and no sentence that sounds like a duty:") : null,
+          d.sectionsWithout.length ? el("p", { class: "small" }, "Nothing was taken from these sections:") : null,
           d.sectionsWithout.length ? el("ul", { class: "loc" }, ...d.sectionsWithout.map((x) => el("li", {}, x))) : null,
         ),
   );
@@ -1633,11 +1563,10 @@ async function loadEvals() {
             el(
               "div",
               {},
-              el("button", { type: "button", class: "link", disabled: running ? "" : null, onclick: () => startEval(d.id, "retrieval-only") }, "Check search (fast)"),
-              el("button", { type: "button", class: "link", disabled: running ? "" : null, onclick: () => startEval(d.id, "full") }, "Full check (slow)"),
+              el("button", { type: "button", class: "link", disabled: running ? "" : null, onclick: () => startEval(d.id, "retrieval-only") }, "Test search"),
+              el("button", { type: "button", class: "link", disabled: running ? "" : null, onclick: () => startEval(d.id, "full") }, "Full test"),
             ),
           ),
-          el("p", { class: "small quiet" }, plural(d.cases, "case")),
           renderHistory(body.history[d.id] || []),
         ),
       ),
@@ -1683,7 +1612,7 @@ function renderHistory(list) {
 }
 
 async function startEval(dataset, mode) {
-  if (mode === "full" && !confirm("The full check asks the model every question. It can take a long time and slows answers for everyone. Start it?")) return;
+  if (mode === "full" && !confirm("The full test can take a long time and slows answers for everyone. Start it?")) return;
   const res = await api("/admin/evals", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ dataset, mode }) });
   const body = await res.json();
   if (!res.ok) return $("evalrun").replaceChildren(errorBox(describeError(body)));
@@ -1776,7 +1705,7 @@ function fieldRows(data, report, item) {
         "td",
         {},
         f.person ? el("p", {}, f.person === "confirmed" ? "Confirmed by you" : isEmpty(value) ? "Left empty by you" : "Corrected by you") : f.compare ? tag("ask", "Compare") : passedCheck ? tag("ok", quotes.length > 1 ? "Quotes match" : "Quote matches") : f.status === "missing" ? tag("ask", "Required") : f.status === "invalid" ? tag("bad", "Check failed") : null,
-        f.compare ? el("p", { class: "small" }, "The quote is in the document, but doesn’t say this word for word.") : null,
+        f.compare ? el("p", { class: "small" }, "The quote says this in other words.") : null,
         ...f.problems.map((p) => el("p", { class: "small problem" }, p)),
         editing || !records.shown[item].id ? null : fieldActions(item, f, value),
       ),
@@ -1814,7 +1743,7 @@ function policyRows(data, allPassed, issues) {
       el("td", {}, value),
       failed.length
         ? el("td", {}, tag("bad", "Check failed"), ...failed.map((i) => el("p", { class: "small problem" }, i)))
-        : el("td", {}, isEmpty(v) || !allPassed ? null : check ? tag("ok", check) : el("span", { class: "quiet" }, "Format only")),
+        : el("td", {}, isEmpty(v) || !allPassed ? null : check ? tag("ok", check) : null),
     );
   });
 }

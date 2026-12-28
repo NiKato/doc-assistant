@@ -2,7 +2,7 @@
  * The "Pick a question" panel of the KatoDoc page, as plain HTML. `npm run build:site` writes it into
  * site/index.html between the ask:start and ask:end comments.
  *
- * answers.json is copied from the accepted test run (evals/results/baseline-full.json, 28 of 29); only the
+ * answers.json is copied from the accepted test run (evals/results/baseline-full.json); only the
  * notes are ours. The text around each quote is read from data/docs here, so it can't drift from the source.
  */
 import { readFile } from "node:fs/promises";
@@ -42,32 +42,28 @@ async function passages(citations: string[]): Promise<string> {
     found.set(loc, entry);
   }
   return [...found.values()].map(({ loc, text, quotes }) => {
-    const paras = text.split("\n\n").map((para) => {
+    // Only the paragraphs that were quoted, each in full.
+    const paras = text.split("\n\n").filter((para) => quotes.some((q) => para.includes(q))).map((para) => {
       let html = esc(para);
-      for (const q of quotes) html = html.replace(esc(q), `</span><mark>${esc(q)}</mark><span class="off">`);
-      const heading = !/[.:]$/.test(para);
-      return `<p${heading ? ' class="h off"' : ""}><span class="off">${html}</span></p>`.replace(/<span class="off">\s*<\/span>/g, "");
+      for (const q of quotes) html = html.replace(esc(q), `<mark>${esc(q)}</mark>`);
+      return `<p>${html}</p>`;
     });
-    return `<div class="page"><div class="loc"><span>${esc(loc)}</span><span>fictional sample document</span></div>${paras.join("")}</div>`;
+    if (!paras.length) throw new Error(`Quote runs over a paragraph break in ${loc}`);
+    return `<blockquote><p class="loc">${esc(loc)}</p>${paras.join("")}</blockquote>`;
   }).join("");
 }
 
-const seconds = (ms: number) => (ms < 1000 ? `${(ms / 1000).toFixed(1)} seconds` : `${Math.round(ms / 1000)} seconds`);
-
 export async function renderAsk(): Promise<string> {
   const items = await Promise.all((await loadAnswers()).map(async (a, i) => {
-    const d = a.detail, said = d.answer ?? d.clarifyingQuestion ?? d.reason!;
-    const count = d.citations?.length ?? 0;
-    const tag = !a.pass ? ["bad", "Counted as a failure"]
-      : d.status === "answered" ? ["ok", count > 1 ? `${count} quotes verified` : "Quote verified"]
-      : d.status === "needs_clarification" ? ["ask", "Asked which one"] : ["no", "Declined"];
-    const es = a.question.startsWith("¿") ? ' lang="es"' : "";
-    return `      <h3><button type="button" aria-controls="ask-${i + 1}"${es}><span>${esc(a.question)}</span></button></h3>
-      <div class="sheet" id="ask-${i + 1}" data-state="${tag[0]}">
-        <p class="said">${d.status === "answered" ? esc(said) : `“${esc(said)}”`}</p>
+    const d = a.detail, said = d.status === "insufficient_context" ? "Not in the documents." : (d.answer ?? d.clarifyingQuestion!);
+    const tag = !a.pass ? `<p class="tag bad">One quote rejected</p>` : d.status === "answered" ? `<p class="tag ok">Quote verified</p>` : "";
+    return `      <details name="ask"${i === 0 ? " open" : ""}>
+        <summary>${esc(a.question)}</summary>
+        <p class="said">${esc(said)}</p>
         ${d.citations ? await passages(d.citations) : ""}
-        <div class="verdict"><span class="tag ${tag[0]}">${tag[1]}</span><span class="took">${seconds(a.latencyMs)}</span>${a.note ? `<span class="small">${esc(a.note)}</span>` : ""}</div>
-      </div>`.replace(/\n\s+\n/g, "\n");
+        ${tag}
+        ${a.note ? `<p>${esc(a.note)}</p>` : ""}
+      </details>`.replace(/\n\s+(?=\n)/g, "");
   }));
   return `\n${items.join("\n")}\n      `;
 }

@@ -2,13 +2,11 @@
 
 Ask your company's documents a question. KatoDoc answers only from those documents, checks every quote word for word, and says so when the answer isn't there. It also lists who must do what, by when, from a folder of policies.
 
-**[Click through the recorded demo](https://katodoc.vercel.app/demo/)** · [Case study](https://katodoc.vercel.app) · by [KatoCode](https://katocode.com)
+**[Click through the recorded demo](https://katodoc.vercel.app/demo/)** · [Website](https://katodoc.vercel.app) · by [KatoCode](https://katocode.com)
 
-[![The KatoDoc case study: an answer with its quoted sentence marked in the source document](site/og.png)](https://katodoc.vercel.app/demo/)
+[![KatoDoc: ask your documents, check the answer](site/og.png)](https://katodoc.vercel.app/demo/)
 
-- **Status:** a working pilot, not a hosted service. It runs on your own computer or server.
-- **Measured:** 28 of 29 test cases pass with a small local model (`qwen2.5:7b`) on fictional documents. [What was tested and what failed](#evaluation).
-- **Slow without a graphics card:** about 35 seconds per answer on a laptop. Hosted models are supported but not measured yet.
+- **Status:** a working pilot, not a hosted service. It runs on your own computer or server, and it makes mistakes: [what was tested and what failed](#evaluation).
 - **Licence:** none. You may read the code here; beyond what GitHub's terms allow, there is no permission to use or copy it. For a pilot, write to info@katocode.com.
 
 ## What it does
@@ -58,12 +56,12 @@ ADMIN_API_KEYS=ops:<key>         # also: read and review obligations, manage doc
 
 | Tab | Who | What |
 |---|---|---|
-| Ask a question | everyone | answer with quoted sources, "not in the documents", or a clarifying question; "How this was checked" shows the passages searched, their scores and which check decided |
+| Ask | everyone | answer with quoted sources, "not in the documents", or a clarifying question |
 | Obligations | everyone; admins can change | who must do what, by when, with the checked quote; admins read documents, then confirm, correct, remove or add lines; CSV download |
-| Extract records | everyone | from uploaded files, a document already in the app, pasted text or a fictional example; policy, contract, invoice, or custom fields (`name: type, required — description`); per-field value, quote and check result; saved for the key that read them, with corrections; JSON and CSV download |
-| Documents | everyone; admins can change | id, version, passages, removed hidden instructions; admins upload (same path = new version), archive, restore, delete |
-| Audit log | admin | who asked or extracted what, outcomes, quotes kept and rejected, corrections to records, document changes; filter by date, type, outcome |
-| Quality checks | admin | run a saved test set (fast search check, or full check with the model), see pass rate and cases that passed in the baseline and fail now |
+| Records (under More) | everyone | from uploaded files, a document already in the app, pasted text or a fictional example; policy, contract, invoice, or custom fields (`name: type, required — description`); per-field value, quote and check result; saved for the key that read them, with corrections; JSON and CSV download |
+| Documents | everyone; admins can change | what it answers from, version, removed hidden instructions; admins upload (same path = new version), archive, restore, delete |
+| Audit log (under More) | admin | who asked or extracted what, outcomes, quotes kept and rejected, corrections to records, document changes; filter by date, type, outcome |
+| Tests (under More) | admin | run a saved test set (fast search test, or full test with the model), see pass rate and cases that passed in the baseline and fail now |
 
 API routes are listed at the top of `server/app.ts` and in `docs/DEPLOYMENT.md`. Everything the page does goes through them.
 
@@ -178,16 +176,17 @@ Retry responsibilities are split by layer:
 What gets measured:
 - **Product brief:** `docs/PRODUCT.md`: the wedge (policy answers and an obligations register), the core loop, what is measured versus built versus not built, pilot success criteria and a five-minute demo.
 - **Quotes in their paragraph:** the page shows each checked quote inside the paragraph it stands in, with the quoted words marked. A real quote can still mislead: asked how long receipts can *still* be handed in, the local model quoted the 90-day cut-off and left out the 14-day deadline in the sentence before it. The paragraph comes from the document, not the model (`src/qa/context.ts`).
+- **Figures the answer leaves out:** if that paragraph gives another period, amount or percentage that seems to be about the question, the page names it below the quote ("the same paragraph also gives 14 days"). It compares words, not meaning, so it is a prompt to read on, not a failed check: it misses sentences that use other words than the question, figures in other paragraphs, and units that aren't English. On 121 different answers saved from earlier runs it points something out for 3, all worth reading (`src/qa/nearby.ts`).
 - **Asking back:** `npm run eval -- --dataset evals/clarify/dataset.jsonl` checks that the app asks when a question fits several things, and doesn't when the answer merely stands next to another number (15 of 16 on 2026-12-23 with `qwen2.5:7b`, one run; the miss was a needless question back about a receipts deadline, which the same model had answered correctly in a run just before, so it comes and goes).
 - **Claim check:** besides checking each quote, every answer is checked for numbers and "not"-claims that none of its kept quotes contains; those parts are flagged beside the answer, in the audit log and in the daily report (`src/qa/claims.ts`; evals report `claimSupportRate`; `npx tsx scripts/replay-claims.ts` replays it over saved eval answers). It is a lexical check: it can't see omissions or wrong claims built from the quotes' own words.
-- **Transparency in the page:** a Documents tab (what it answers from, including removed hidden instructions), "How this was checked" on every answer (passages searched, relevance scores, which check decided), unverified quotes shown word for word, and a plain statement of where data is processed (`GET /documents`, `dataLocation` in `/health`).
+- **Transparency in the page:** a Documents tab (what it answers from, including removed hidden instructions), unverified quotes shown word for word, and a plain statement of where data is processed (`GET /documents`, `dataLocation` in `/health`). The passages searched, their scores and which check decided are in the API's answer, not on the page.
 - **Operations report:** `npm run report` (daily by cron; `--days 7` weekly): volumes, outcomes, latency, errors and alerts from the traces and audit log, optional chat webhook without question text. Evals compare every run with an accepted baseline case by case (`--save-baseline` to accept) and exit 1 on regressions.
 - **Install for a client:** `deploy/install.sh` (Docker): builds the image, pins model versions, indexes the documents and runs an eval gate. See `deploy/README.md`. `npm run models` checks the pinned models; `npm run build` compiles to `dist/`.
 - **Demo:** `npm run demo` starts the app on port 8081 with fictional documents in a workspace of its own (`data/demo/`), made new at every start. The answers in the script (`docs/DEMO.md`) are written beforehand by the configured model and labelled as prepared on the page; anything else is asked live.
 - **Public recorded demo:** `site/demo/`, published with the case study. It is the app's own page and script with recorded responses instead of a server, so it needs no key or model and sends nothing anywhere. After changing `server/ui/`, run `npm run build:site` (a test fails otherwise). To record the answers again: start `npm run demo`, then `npm run record:demo` in another window (a few minutes), then `npm run build:site`.
 - **Web page for staff:** open the server's address in a browser and sign in with an API key: ask questions with quoted sources, or extract records from files with JSON/CSV download (`server/ui/`).
-- **Several files at once:** the Extract records tab reads them one by one and shows each record when it is ready, so you can check the first while the next is read. "Stop after this one" ends the run and names the files not read.
-- **Correcting a record:** on the Extract records tab, confirm or correct any value of a contract, invoice or custom record. The CSV and JSON say which values are a person's and which the model's. Each change is in the audit log.
+- **Several files at once:** the Records tab reads them one by one and shows each record when it is ready, so you can check the first while the next is read. "Stop after this one" ends the run and names the files not read.
+- **Correcting a record:** on the Records tab, confirm or correct any value of a contract, invoice or custom record. The CSV and JSON say which values are a person's and which the model's. Each change is in the audit log.
 - **Saved records:** every record read on the page is saved as soon as it is read, with its corrections, so closing the page loses nothing that was already read. The list under the form opens, deletes or downloads them. They open only with the key that read them, and go when their owner deletes them, when the document in the app they came from is deleted for good, or after `RECORDS_RETENTION_DAYS` (off by default).
 - **Contract and invoice measurement:** `npm run eval:fields` has the model read six fictional documents and scores every field against written values (`evals/fields.jsonl`). It counts a wrong value shown as checked separately and exits with 1 if there is one. Measured 2026-12-21 with `qwen2.5:7b`, one run: 47 of 51 fields right, 3 missed, 1 wrong and marked (a total the model added up itself), 0 wrong but shown as checked; 68 to 135 seconds a document. The page now points out 2 of the 3 missed values (a date and an email that no field uses); that was scored on the saved run. The documents and expected values were written by the same author as the checks, so expect real documents to do worse.
 - **Register measurement:** `npm run eval:register` has the model read the sample documents and scores the lines against a written list of their duties (`evals/register.jsonl`); `--list` and `--docs` do the same for your own.

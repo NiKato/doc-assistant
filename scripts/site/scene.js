@@ -3,7 +3,7 @@
  * goes through. Built by `npm run build:site` into site/js/scene.js; the page loads it only when needed.
  *
  * Everything written on the sheets is copied from data/docs (checked by test/site-scene.test.ts).
- * Rules: .claude/skills/katodoc-design/SKILL.md. Flat paper, no lights, no shadows; renders only on change.
+ * Rules: .claude/skills/katodoc-design/SKILL.md. White paper on the page's blue; no lights, no shadows; renders only on change.
  */
 import {
   BufferGeometry, CanvasTexture, Fog, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial,
@@ -18,7 +18,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const mix = (a, b, t) => a + (b - a) * t;
 
 export async function createScene(host) {
-  await Promise.all(['400 30px "Atkinson Hyperlegible Mono"', '600 30px "Atkinson Hyperlegible Mono"', '400 30px "Atkinson Hyperlegible Next"', '600 30px "Atkinson Hyperlegible Next"'].map((f) => document.fonts.load(f)));
+  await Promise.all(['400 30px "Atkinson Hyperlegible Next"', '600 30px "Atkinson Hyperlegible Next"'].map((f) => document.fonts.load(f)));
 
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
@@ -28,7 +28,7 @@ export async function createScene(host) {
   scene.fog = new Fog(0xffffff, 10, 20);
   let c = {}, p = 0, hl = -1, strike = -1;
   const readColours = () => {
-    const s = getComputedStyle(document.documentElement);
+    const s = getComputedStyle(host);
     for (const k of ["ground", "sheet", "ink", "ink-2", "rule", "mark", "fail"]) c[k] = s.getPropertyValue("--" + k).trim();
     scene.fog.color.set(c.ground);
   };
@@ -76,7 +76,7 @@ export async function createScene(host) {
       const w = g.measureText(l).width;
       if (mark > 0) {
         const m = clamp(mark * total - done, 0, w);
-        if (m > 0) { g.fillStyle = c.mark; g.fillRect(x - 5, y - lh * 0.72, m + 10, lh * 0.96); g.fillStyle = colour; }
+        if (m > 0) { g.fillStyle = c.mark; g.fillRect(x, y + lh * 0.17, m, 5); g.fillStyle = colour; }
       }
       g.globalAlpha = 1 - smooth(0.7, 1, cut);
       g.fillText(l, x, y);
@@ -91,12 +91,12 @@ export async function createScene(host) {
   const drawDoc = (s, doc, { mark = 0, cut = 0 } = {}) => {
     const g = s.g, x = 48, width = TW - 96;
     g.fillStyle = c.sheet; g.fillRect(0, 0, TW, TH);
-    g.font = '400 25px "Atkinson Hyperlegible Mono"'; g.fillStyle = c["ink-2"];
+    g.font = '400 25px "Atkinson Hyperlegible Next"'; g.fillStyle = c["ink-2"];
     g.fillText(doc.file, x, 66);
     g.fillStyle = c.rule; g.fillRect(x, 92, width, 2);
     let y = 146;
     for (const [kind, text] of doc.body) {
-      g.font = `${kind === "h" ? 600 : 400} 27px "Atkinson Hyperlegible Mono"`;
+      g.font = `${kind === "h" ? 600 : 400} 27px "Atkinson Hyperlegible Next"`;
       g.fillStyle = kind === "h" || text === QUOTE ? c.ink : c["ink-2"];
       if (text === PLANTED) g.fillStyle = c.fail;
       y = write(g, text, x, y, width, 40, { mark: text === QUOTE ? mark : 0, cut: text === PLANTED ? cut : 0 }) + (kind === "h" ? 2 : 24);
@@ -114,11 +114,9 @@ export async function createScene(host) {
     g.fillStyle = c.ink; g.font = '400 36px "Atkinson Hyperlegible Next"';
     y = write(g, ANSWER, 44, y + 24, CTW - 88, 50);
     g.fillStyle = c.rule; g.fillRect(0, CTH - 122, CTW, 2);
-    g.font = '600 29px "Atkinson Hyperlegible Mono"';
-    const label = verified ? "Quote verified" : "Quote not checked yet", w = g.measureText(label).width + 36;
-    if (verified) { g.fillStyle = c.mark; g.fillRect(44, CTH - 92, w, 60); }
-    else { g.strokeStyle = c.ink; g.lineWidth = 2; g.setLineDash([8, 6]); g.strokeRect(44, CTH - 92, w, 60); g.setLineDash([]); }
-    g.fillStyle = c.ink; g.fillText(label, 62, CTH - 52);
+    g.font = '600 29px "Atkinson Hyperlegible Next"';
+    g.fillStyle = verified ? c.mark : c["ink-2"];
+    g.fillText(verified ? "✓ Quote verified" : "Not checked yet", 44, CTH - 50);
     s.map.needsUpdate = true;
   };
 
@@ -136,7 +134,7 @@ export async function createScene(host) {
 
   // ---- where every sheet is at each step: [x, y, z, rotX, rotY, rotZ]
   let narrow = false;
-  const row = (i, back = 0) => { const n = i - 4; return narrow ? [n * 0.2, n * 0.11, -n * 0.6 - 3.2 - back, 0, 0.5, 0] : [n * 0.56, n * 0.1, -n * 0.7 - 2.9 - back, 0, 0.62, 0]; };
+  const row = (i, back = 0) => { const n = i - 4; return narrow ? [n * 0.2, n * 0.11, -n * 0.6 - 3.2 - back, 0, 0.5, 0] : [n * 0.56 + 0.4, n * 0.1, -n * 0.7 - 2.9 - back, 0, 0.62, 0]; };
   const grid = (i) => { const n = DOCS.length; const k = i === E ? 4 : i === 4 && E !== 4 ? E : i % n; return [((k % 3) - 1) * 2.45, (1 - Math.floor(k / 3)) * 3.2, -8.2, 0, 0, 0]; };
   const pose = (i, step) => {
     if (step === 0) return row(i);
@@ -195,14 +193,12 @@ export async function createScene(host) {
   paint();
   const ro = new ResizeObserver(size);
   ro.observe(host);
-  const theme = new MutationObserver(() => { paint(); draw(); });
-  theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });
   size();
 
   return {
     set(next) { p = clamp(next, 0, 4); draw(); },
     dispose() {
-      ro.disconnect(); theme.disconnect();
+      ro.disconnect();
       for (const s of [...sheets, card]) { s.map.dispose(); s.face.material.dispose(); s.line.material.dispose(); }
       for (const g of [plane, cardPlane, edge, cardEdge]) g.dispose();
       renderer.dispose(); renderer.domElement.remove();

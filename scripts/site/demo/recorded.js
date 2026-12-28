@@ -41,7 +41,7 @@
     window.reusedNote = (r) => {
       const p = document.createElement("p");
       p.className = "small quiet after";
-      p.textContent = `Recorded ${new Date(r.answeredAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Writing and checking this took ${r.seconds} seconds on a laptop.`;
+      p.textContent = `Recorded. Writing this took ${r.seconds} seconds on a laptop.`;
       return p;
     };
 
@@ -52,7 +52,7 @@
       box.dataset.state = "ask";
       const part = document.createElement("div");
       const text = document.createElement("p");
-      text.textContent = "This page only holds the answers to these questions. The installed app answers any question from your own documents, or says it can’t.";
+      text.textContent = "This recording only has these questions:";
       part.append(text, ...recording.before.answers.map((a) => {
         const b = document.createElement("button");
         b.type = "button";
@@ -97,11 +97,10 @@
       const n = steps.indexOf(id) + 1;
       const last = n === steps.length;
       $("next").hidden = false;
-      $("next-text").textContent = last ? (changed ? "That’s the demo: the policy changed, and so did the answer." : "That’s the demo.") : `Step ${n} of ${steps.length} done. Next:`;
       $("next-go").hidden = last;
       $("next-end").hidden = !last;
       if (!last) {
-        $("next-go").textContent = $(steps[n]).textContent;
+        $("next-go").textContent = `Next: ${$(steps[n]).textContent.toLowerCase()}`;
         $("next-go").onclick = () => $(steps[n]).click();
       }
     };
@@ -110,8 +109,8 @@
     $("step-duties").addEventListener("click", () => (list("tab-duties", loadDuties, "duties-list"), done("step-duties")));
     $("step-change").addEventListener("click", async () => {
       changed = !changed;
-      $("step-change").textContent = changed ? "Put the old security policy back" : "Replace the security policy with a stricter one";
-      $("guide-state").textContent = changed ? "The security policy has been replaced. Answers now come from the new version." : "The old security policy is back.";
+      $("step-change").textContent = changed ? "Put the old policy back" : "Change the policy";
+      $("guide-state").textContent = changed ? "The security policy now says 30 minutes instead of 1 hour." : "The old policy is back.";
       $("answer").replaceChildren();
       $("ask-empty").hidden = false;
       await refreshState();

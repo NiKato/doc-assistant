@@ -558,10 +558,10 @@ describe("web page", () => {
     expect((await call("/ui/other.js")).status).toBe(404);
   });
 
-  it("uses the same font files as the public page", async () => {
+  it("uses the same font file as the public page", async () => {
     const { readFile } = await import("node:fs/promises");
     const root = join(import.meta.dirname, "..");
-    for (const f of ["atkinson-hyperlegible-next-latin.woff2", "atkinson-hyperlegible-mono-latin.woff2"]) {
+    for (const f of ["atkinson-hyperlegible-next-latin.woff2"]) {
       expect((await readFile(join(root, "server/ui/fonts", f))).equals(await readFile(join(root, "site/fonts", f)))).toBe(true);
     }
   });

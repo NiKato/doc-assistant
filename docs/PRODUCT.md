@@ -31,7 +31,7 @@ Check             eval set of the client's own questions → compared case by ca
                   before every change; daily report on live use (declines, errors, slow answers)
 ```
 
-Each step has a visible result for the user: the Documents tab (what it knows), sources and "How this was checked" (why an answer is trusted or declined), "passed checks / needs review" on records, and the eval comparison and daily report for whoever runs it.
+Each step has a visible result for the user: the Documents tab (what it knows), the quoted sentence with its source (why an answer can be trusted), "passed checks / needs review" on records, and the eval comparison and daily report for whoever runs it.
 
 ## Measured, built, configurable, not built
 

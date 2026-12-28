@@ -1,5 +1,6 @@
 import type { UnsupportedClaim } from "./claims";
 import type { QuoteContext } from "./context";
+import type { NearbyFigure } from "./nearby";
 import { z } from "zod";
 
 /**
@@ -81,6 +82,8 @@ export type QaResult = QaBase &
         citationIssues: CitationIssue[];
         /** Numbers or negative claims in the answer that no verified quote contains (src/qa/claims.ts). */
         unsupportedClaims: UnsupportedClaim[];
+        /** Figures beside a quote that the answer leaves out; absent if there are none. */
+        nearby?: NearbyFigure[];
       }
     | {
         status: "insufficient_context";

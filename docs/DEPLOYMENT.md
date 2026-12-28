@@ -91,7 +91,7 @@ Built on `node:http` and `createService()`; no framework.
 |---|---|
 | `GET /health` | 200 when the index loads and Ollama answers, else 503. Without a key only `{status}`; with a key also index, model and queue details. |
 | `GET /obligations` | The obligations register, as JSON or `?format=csv`. See below. |
-| `POST /ask` `{"question": "..."}` | The `QaResult` as-is: answered with verified citations (source, section/page, quote, and `context`: the paragraph around the quote), declined with reason and which gate decided, or a clarifying question. 200 for all three; errors map to 400/429/502/503. `"fresh": true` asks the model again instead of repeating an earlier answer. With `Accept: application/x-ndjson` a wait is reported as one JSON event per line: `queued` (`ahead`), `passages` (source, section, text), then `result`; when there is nothing to report on the way, the reply is plain JSON. |
+| `POST /ask` `{"question": "..."}` | The `QaResult` as-is: answered with verified citations (source, section/page, quote, and `context`: the paragraph around the quote; `nearby`: periods, amounts or percentages in that paragraph that the answer leaves out), declined with reason and which gate decided, or a clarifying question. 200 for all three; errors map to 400/429/502/503. `"fresh": true` asks the model again instead of repeating an earlier answer. With `Accept: application/x-ndjson` a wait is reported as one JSON event per line: `queued` (`ahead`), `passages` (source, section, text), then `result`; when there is nothing to report on the way, the reply is plain JSON. |
 | `GET /documents` | Active documents (id, version, earlier versions, passages, removed hidden instructions) and archived ones. |
 | `POST /admin/samples`, `DELETE /admin/samples` | Copy the nine fictional sample documents into an empty documents folder (under `samples/`), or take them out again. A recorded reading by the local model comes with them, so the register has lines at once; its quotes are checked again on loading. 409 if there are other documents. The Docker image ships without samples, so the page offers none there. |
 | `POST /warm` | Gets a local model ready because a question is coming; replies at once with `{"warming": true}`, or `false` if there is nothing to do (cloud model, used in the last 4 minutes, or busy with a request). The page calls it when someone starts on a question. |
@@ -119,14 +119,14 @@ Built on `node:http` and `createService()`; no framework.
 
 ### Done: web page for staff (`server/ui/`)
 
-Open the server's address (`http://<host>:8080/`) in a browser. One page, two tabs:
+Open the server's address (`http://<host>:8080/`) in a browser. The two main jobs:
 
-- **Ask a question:** the answer with each source (document, section or page) and the exact quoted sentence. If a quote couldn't be matched it says so; questions the documents don't cover get a plain "not in the documents"; ambiguous ones get the clarifying question. A seconds counter shows while the local model works (often a minute or more on CPU).
-- **Extract records:** pick files (up to 15 MB each; they are read one by one, and each record appears when it is ready), pasted text, a document already in the app or a fictional example, and a record type; each record shows its fields with evidence quotes, flags "needs review" items, lets you confirm, correct or undo each value of a contract, invoice or custom record, and offers JSON and CSV downloads from the same run.
+- **Ask:** the answer with each source (document, section or page) and the exact quoted sentence. If a quote couldn't be matched it says so; questions the documents don't cover get a plain "not in the documents"; ambiguous ones get the clarifying question. A seconds counter shows while the local model works (often a minute or more on CPU).
+- **Records** (under More): pick files (up to 15 MB each; they are read one by one, and each record appears when it is ready), pasted text, a document already in the app or a fictional example, and a record type; each record shows its fields with evidence quotes, flags "needs review" items, lets you confirm, correct or undo each value of a contract, invoice or custom record, and offers JSON and CSV downloads from the same run.
 
 Sign-in is the person's API key, pasted once: it's kept for the browser tab only, or on the device if they tick "Remember". Everything they do is audited under the key's label, so give each person (or team) their own key.
 
-No build step and no third-party code: plain HTML, CSS and JavaScript, read into memory at start-up and served from a fixed list of three paths. The page is sent with a strict Content-Security-Policy (only this server's own script, styles and API; no inline code; no framing), and all document and answer text is inserted as text, never as HTML, so a document can't inject anything into the page. A test enforces the latter.
+No build step and no third-party code: plain HTML, CSS and JavaScript, read into memory at start-up and served from a fixed list of paths. The page is sent with a strict Content-Security-Policy (only this server's own script, styles and API; no inline code; no framing), and all document and answer text is inserted as text, never as HTML, so a document can't inject anything into the page. A test enforces the latter.
 
 ## 3. Document lifecycle and access control
 

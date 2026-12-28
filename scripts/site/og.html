@@ -1,22 +1,19 @@
 <!DOCTYPE html>
-<!-- Source of site/og.png, the 1200×630 link preview. To update it, serve the repo's site/ folder at /site/ and this
-     file at /scripts/site/og.html, then take a 1200×630 screenshot of this page with headless Chrome. -->
+<!-- Source of site/og.png, the 1200×630 link preview. To update it, take a 1200×630 screenshot of this page with
+     headless Chrome (npm run build:site doesn't do it). -->
 <html lang="en"><head><meta charset="utf-8"><title>KatoDoc link preview</title>
 <style>
   @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; src: url(../../site/fonts/atkinson-hyperlegible-next-latin.woff2); }
-  @font-face { font-family: "Atkinson Hyperlegible Mono"; font-weight: 200 800; src: url(../../site/fonts/atkinson-hyperlegible-mono-latin.woff2); }
   * { box-sizing: border-box; margin: 0; }
-  body { width: 1200px; height: 630px; overflow: hidden; background: #efeeea; color: #1b1d1a; font: 26px/1.4 "Atkinson Hyperlegible Next"; display: grid; grid-template-columns: 560px 1fr; }
-  .l { padding: 56px 0 52px 60px; display: flex; flex-direction: column; }
-  .n { font: 700 34px/1 "Atkinson Hyperlegible Next"; }
-  .n span { font: 400 24px/1 "Atkinson Hyperlegible Next"; color: #55584f; margin-left: 8px; }
-  h1 { font: 700 76px/1.02 "Atkinson Hyperlegible Next"; letter-spacing: -.02em; margin: auto 0; }
-  .s { margin: 64px -2px -2px 40px; background: #fbfaf7; border: 2px solid #1b1d1a; padding: 34px 40px; font: 400 27px/1.62 "Atkinson Hyperlegible Mono"; }
-  .loc { font-size: 22px; color: #55584f; padding-bottom: 16px; margin-bottom: 22px; border-bottom: 2px solid #cbc9c0; }
-  mark { background: #dbe582; color: inherit; padding: 4px 6px; margin: 0 -6px; -webkit-box-decoration-break: clone; }
-  .off { color: #55584f; margin-top: 18px; }
-  .t { display: inline-block; margin-top: 30px; background: #dbe582; padding: 8px 16px; font-weight: 600; font-size: 27px; line-height: 1.4; }
+  body { width: 1200px; height: 630px; overflow: hidden; background: #0046b8; color: #fff; font: 26px/1.4 "Atkinson Hyperlegible Next"; display: grid; grid-template-columns: 590px 1fr; }
+  .l { padding: 52px 0 56px 60px; display: flex; flex-direction: column; justify-content: space-between; }
+  .n { font-size: 34px; font-weight: 700; line-height: 1; }
+  h1 { font-size: 90px; font-weight: 700; line-height: 1; letter-spacing: -.025em; }
+  .s { align-self: center; margin-right: 56px; background: #fff; color: #000; padding: 36px 40px; font-size: 28px; line-height: 1.6; transform: rotate(1.2deg); }
+  .loc { font-size: 22px; color: #56606e; }
+  mark { background: none; color: inherit; text-decoration: underline #0046b8 5px; text-underline-offset: 8px; text-decoration-skip-ink: none; }
+  .t { margin-top: 22px; color: #0046b8; font-weight: 600; }
 </style></head><body>
-<div class="l"><div class="n">KatoDoc <span>by KatoCode</span></div><h1>AI answers your team can verify</h1><p>28 of 29 test scenarios passed</p></div>
-<div class="s"><div class="loc">equipment-policy.pdf, page 2</div><p><b>Accessories</b></p><p><mark>Employees may expense one external monitor, up to 250 EUR, once every three years.</mark></p><p class="off">Headsets and keyboards are reimbursed up to 80 EUR each.</p><span class="t">Quote verified</span></div>
+<div class="l"><div class="n">KatoDoc</div><h1>Ask your documents. Check the answer.</h1></div>
+<div class="s"><p class="loc">equipment-policy.pdf, page 2</p><p><mark>Employees may expense one external monitor, up to 250 EUR, once every three years.</mark> Headsets and keyboards are reimbursed up to 80 EUR each.</p><p class="t">✓ Quote verified</p></div>
 </body></html>

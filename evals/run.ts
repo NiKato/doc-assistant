@@ -216,6 +216,7 @@ async function runQaCase(c: z.infer<typeof QaCase>): Promise<CaseResult> {
     // Reported, not part of pass/fail: keeps results comparable with earlier baselines. See src/qa/claims.ts.
     checks["claimsSupported"] = res.unsupportedClaims.length === 0;
     if (res.unsupportedClaims.length) detail["unsupportedClaims"] = res.unsupportedClaims.map((u) => `${u.reason} "${u.detail}": ${u.sentence}`);
+    if (res.nearby) detail["nearby"] = res.nearby.map((n) => `${n.figure}: ${n.sentence}`);
     if (c.expect.facts) {
       const found = c.expect.facts.filter((f) =>
         (Array.isArray(f) ? f : [f]).some((alt) => includesFact(res.answer, alt)),

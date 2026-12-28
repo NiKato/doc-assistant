@@ -63,7 +63,7 @@ import { EvalJobs } from "./evalJobs";
 import { RegisterRun } from "./registerRun";
 
 /**
- * The page, script, stylesheet and fonts: read once at start-up, served from memory. A fixed map, so no
+ * The page, script, stylesheet and font: read once at start-up, served from memory. A fixed map, so no
  * request path ever reaches the file system.
  */
 const UI_DIR = join(import.meta.dirname, "ui");
@@ -73,7 +73,6 @@ const UI_FILES: Record<string, { file: string; type: string; cache?: string }> =
   "/ui/app.js": { file: "app.js", type: "text/javascript; charset=utf-8" },
   "/ui/app.css": { file: "app.css", type: "text/css; charset=utf-8" },
   "/ui/fonts/atkinson-hyperlegible-next-latin.woff2": { file: "fonts/atkinson-hyperlegible-next-latin.woff2", ...FONT },
-  "/ui/fonts/atkinson-hyperlegible-mono-latin.woff2": { file: "fonts/atkinson-hyperlegible-mono-latin.woff2", ...FONT },
 };
 
 /**

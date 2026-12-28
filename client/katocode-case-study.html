@@ -1,1089 +1,251 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KatoDoc: document answers you can verify</title>
-<meta name="description" content="How KatoCode built and tested a document Q&amp;A and extraction system that cites its sources and says when documents don’t answer. 28 of 29 test scenarios passed.">
+<title>KatoDoc: ask your documents, check the answer</title>
+<meta name="description" content="KatoDoc answers questions from your company’s own files and shows the sentence it used. If the files don’t say, it tells you.">
 <meta name="author" content="KatoCode">
-<meta name="theme-color" content="#efeeea">
+<meta name="theme-color" content="#0046b8">
 <link rel="preload" href="fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
-<meta property="og:type" content="article">
+<meta property="og:type" content="website">
 <meta property="og:site_name" content="KatoDoc by KatoCode">
-<meta property="og:title" content="AI answers your team can verify: a KatoCode case study">
-<meta property="og:description" content="How KatoCode built and tested a document Q&amp;A and extraction system that cites its sources and says when documents don’t answer. 28 of 29 test scenarios passed.">
+<meta property="og:title" content="KatoDoc: ask your documents, check the answer">
+<meta property="og:description" content="Answers from your company’s own files, with the sentence they came from.">
 <meta property="og:url" content="https://katodoc.vercel.app/">
 <meta property="og:image" content="https://katodoc.vercel.app/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="KatoDoc: AI answers your team can verify. A sentence in a policy document is highlighted and marked Quote verified. 28 of 29 test scenarios passed.">
+<meta property="og:image:alt" content="KatoDoc: ask your documents, check the answer. A policy with one sentence underlined as the source.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231b1d1a'/%3E%3Cpath d='M7 9h18M7 23h12' stroke='%23fbfaf7' stroke-width='2.5'/%3E%3Cpath d='M5 13h22v6H5z' fill='%23dbe582'/%3E%3C/svg%3E">
-<script>
-  (function () {
-    var t = null;
-    try { t = localStorage.getItem("katodoc-theme"); } catch (e) {}
-    if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
-  })();
-</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230046b8'/%3E%3Cpath d='M7 10h18M7 16h18' stroke='%23fff' stroke-width='2.5'/%3E%3Cpath d='M7 23h12' stroke='%23fff' stroke-width='5'/%3E%3C/svg%3E">
 <style>
-  /* Follows .claude/skills/katodoc-design/SKILL.md. The accent (--mark) means "checked against the source";
-     red (--fail) means a failed check. Mono is for evidence, fields, locators and status tags.
-     Fonts (Atkinson Hyperlegible Next and Mono) are served from this site (fonts/, SIL Open Font License): no outside requests. */
+  /* Rules: .claude/skills/katodoc-design/SKILL.md. A form printed in blue, filled in in black, on white paper. */
   @font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-display: swap; src: url(fonts/atkinson-hyperlegible-next-latin.woff2) format("woff2"); }
-  @font-face { font-family: "Atkinson Hyperlegible Mono"; font-weight: 200 800; font-display: swap; src: url(fonts/atkinson-hyperlegible-mono-latin.woff2) format("woff2"); }
-
-  :root {
-    --ground: #efeeea; --sheet: #fbfaf7; --ink: #1b1d1a; --ink-2: #55584f; --rule: #cbc9c0;
-    --mark: #dbe582; --mark-line: #66720f; --fail: #9c2a1e;
-    --head: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --text: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --mono: "Atkinson Hyperlegible Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    color-scheme: light;
-  }
-  [data-theme="dark"] {
-    --ground: #181916; --sheet: #20221e; --ink: #edece5; --ink-2: #abada1; --rule: #3b3d36;
-    --mark: #4d5716; --mark-line: #bccb52; --fail: #f29385;
-    color-scheme: dark;
-  }
-
+  :root { --ground: #fff; --ink: #000; --ink-2: #56606e; --rule: #c5cfdc; --blue: #0046b8; --fail: #c01616; --field: #0046b8; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --ground: #15181d; --ink: #fff; --ink-2: #a9b3c0; --rule: #3a424e; --blue: #8dbbff; --fail: #ff9184; --field: #003a99; } }
   * { box-sizing: border-box; min-width: 0; }
-  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }
-  body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.6 var(--text); }
-  h1, h2, h3 { font-family: var(--head); font-weight: 700; margin: 0; text-wrap: balance; }
-  h1 { font-size: clamp(36px, 4.5vw, 56px); line-height: 1.04; letter-spacing: -.02em; }
-  h2 { font-size: clamp(26px, 2.6vw, 32px); line-height: 1.1; letter-spacing: -.012em; }
-  h3 { font-size: 20px; line-height: 1.25; }
-  p { margin: 0 0 16px; max-width: 68ch; }
-  p:last-child { margin-bottom: 0; }
-  ul, ol, dl, dd, figure, blockquote { margin: 0; padding: 0; }
-  strong, b { font-weight: 600; }
-  a { color: var(--ink); text-decoration-color: var(--mark-line); text-decoration-thickness: 2px; text-underline-offset: 4px; }
-  a { background: linear-gradient(var(--mark), var(--mark)) 0 100% / 100% 0 no-repeat; }
-  a:hover { background-size: 100% 100%; }
-  mark { background: var(--mark); color: var(--ink); padding: .12em .2em; margin: 0 -.2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-  /* Two marks are painted as flat backgrounds so they can be drawn along the line, the way a pen would. */
-  .page mark, .record mark { background: linear-gradient(var(--mark), var(--mark)) 0 0 / 100% 100% no-repeat; -webkit-box-decoration-break: slice; box-decoration-break: slice; }
-  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-  .quiet { color: var(--ink-2); }
-  .small { font-size: 15px; line-height: 1.55; }
-  .nowrap { white-space: nowrap; }
-  .wrap { max-width: 1236px; margin: 0 auto; padding: 0 28px; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 19px/1.55 "Atkinson Hyperlegible Next", system-ui, sans-serif; }
+  h1, h2, p, ol, blockquote { margin: 0; padding: 0; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+  a { color: var(--blue); text-underline-offset: 4px; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
   .skip { position: absolute; left: -999px; }
-  .skip:focus { left: 16px; top: 12px; z-index: 20; background: var(--sheet); padding: 10px 14px; }
+  .skip:focus { left: 16px; top: 8px; z-index: 5; background: #fff; color: #000; padding: 8px 12px; }
 
-  /* header */
-  .top { position: sticky; top: 0; z-index: 10; background: var(--ground); border-bottom: 1px solid var(--ink); }
-  .top .wrap { min-height: 60px; display: flex; align-items: center; gap: 12px 28px; }
-  .name { font: 700 22px/1 var(--head); text-decoration: none; padding: 12px 0; }
-  .by { font-size: 15px; color: var(--ink-2); margin-left: -18px; white-space: nowrap; }
-  .top nav { display: flex; gap: 4px; margin-left: auto; }
-  .top nav a { text-decoration: none; font-size: 15.5px; padding: 10px; white-space: nowrap; }
-  .top nav a { position: relative; }
-  .top nav a::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 6px; height: 2px; background: var(--mark-line); transform: scaleX(0); transform-origin: 0 50%; }
-  .top nav a[aria-current]::after { transform: none; }
-  .tools { display: flex; align-items: center; gap: 10px; }
-  .theme { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; cursor: pointer; background: none; color: var(--ink); border: 1px solid var(--rule); border-radius: 2px; }
-  .theme:hover { background: var(--mark); }
-  .theme svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
-  [data-theme="dark"] .moon, [data-theme="light"] .sun { display: none; }
-  .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; background: var(--ink); color: var(--sheet); font-weight: 600; font-size: 16px; text-decoration: none; border-radius: 2px; white-space: nowrap; }
-  .button { position: relative; isolation: isolate; overflow: hidden; }
-  .button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--mark); transform: scaleX(0); transform-origin: 0 50%; }
-  .button:hover { color: var(--ink); }
-  .button:hover::before { transform: none; }
+  /* the blue field: the claim, one real answer, then the scene */
+  .field { background: var(--field); color: #fff; }
+  main > .field { margin-top: -1px; }
+  .field a { color: #fff; }
+  .field :focus-visible { outline-color: #fff; }
+  header { display: flex; align-items: center; gap: 28px; min-height: 80px; }
+  header b { font-size: 24px; margin-right: auto; }
+  header a { display: inline-block; padding: 10px 0; text-decoration: none; }
+  header a:hover { text-decoration: underline; }
+  .open { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px 72px; align-items: center; padding-block: 56px 112px; }
+  h1 { font-size: clamp(44px, 6.6vw, 84px); line-height: 1; letter-spacing: -.025em; text-wrap: balance; }
+  .lede { font-size: 22px; line-height: 1.45; margin-top: 28px; max-width: 30em; }
+  .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-top: 36px; }
+  .button { display: inline-block; padding: 16px 28px; border-radius: 6px; font-weight: 600; line-height: 1.2; text-decoration: none; background: var(--blue); color: var(--ground); }
+  .field .button { background: #fff; color: #0046b8; }
+  .button:hover, .field .button:hover { background: #000; color: #fff; }
+  .paper { background: #fff; color: #000; padding: 32px 36px 28px; transform: rotate(1.2deg); }
+  .paper .loc { color: #56606e; }
+  .paper mark { text-decoration-color: #0046b8; }
+  .paper .q { color: #0046b8; }
+  .paper .said { margin: 8px 0 28px; }
+  .paper .tag { color: #0046b8; margin-top: 20px; }
 
-  /* status tags: shape and words carry the state, not colour alone */
-  .tag { display: inline-block; font: 600 13px/1.4 var(--mono); padding: 3px 8px; border: 1px solid var(--ink); }
-  .tag.ok { background: var(--mark); border-color: var(--mark); }
-  .tag.no { background: var(--ink); color: var(--sheet); }
-  .tag.ask { border-style: dashed; }
-  .tag.bad { color: var(--fail); border-color: var(--fail); }
-  .loc { font: 400 13.5px/1.5 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+  .said { font-size: 24px; line-height: 1.35; }
+  .loc { font-size: 16px; color: var(--ink-2); }
+  mark { color: inherit; background: none; text-decoration: underline; text-decoration-color: var(--blue); text-decoration-thickness: 3px; text-underline-offset: 5px; text-decoration-skip-ink: none; }
+  .tag { font-size: 17px; font-weight: 600; }
+  .tag.ok { color: var(--blue); }
+  .tag.ok::before { content: "✓ "; }
+  .tag.bad { color: var(--fail); }
+  .tag.bad::before { content: "✕ "; }
 
-  /* opening: claim on the left, the evidence for it on the right */
-  .open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr); gap: 56px; align-items: start; padding-block: 56px 72px; }
-  .open .lede { font-size: 19px; line-height: 1.55; margin: 24px 0 28px; max-width: 34em; }
-  .open .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 0; }
-  .sheet { background: var(--sheet); border: 1px solid var(--ink); }
-  .sheet > * { padding: 16px 22px; margin: 0; max-width: none; }
-  .sheet > * + * { border-top: 1px solid var(--rule); }
-  .ask-line { font-weight: 600; font-size: 18px; line-height: 1.4; }
-  .page .loc { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin-bottom: 14px; }
-  .page p { font: 400 14.5px/1.75 var(--mono); margin: 0 0 12px; }
-  .page .h { font-weight: 600; margin-bottom: 2px; }
-  .page .off { color: var(--ink-2); }
-  /* the search, shown once: real sample documents turn over until the page with the answer is on top */
-  .page { position: relative; }
-  .deck { position: absolute; inset: 0; overflow: hidden; perspective: 1100px; }
-  .deck[hidden] { display: none; }
-  .deck > div { position: absolute; inset: 0; background: var(--sheet); border-bottom: 1px solid var(--rule); transform-origin: 50% 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-  .deck > div { padding: 16px 22px; }
-  .replay { margin-left: auto; min-height: 44px; padding: 0 4px; font: 400 15px/1 var(--text); color: var(--ink); background: none; border: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--mark-line); text-decoration-thickness: 2px; text-underline-offset: 4px; }
-  .verdict .small { order: 3; flex-basis: 100%; }
-  .replay:hover { background: var(--mark); }
-  .replay[hidden] { display: none; }
-  .verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+  /* five steps; with js/scene.js the documents move beside them */
+  .path { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; padding-block: 8px 88px; }
+  .path li { font-size: 21px; font-weight: 600; line-height: 1.25; }
+  .stage { --ground: var(--field); --sheet: #fff; --ink: #000; --ink-2: #56606e; --rule: #c5cfdc; --mark: #0046b8; --fail: #c01616; }
+  .live { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0 40px; }
+  .live .stage { order: 2; position: sticky; top: 0; height: 100vh; height: 100svh; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .live .path { display: block; padding: 0; }
+  .live .path li { min-height: 90vh; display: flex; align-items: center; font-size: 34px; line-height: 1.15; opacity: .6; transition: opacity .2s; }
+  .live .path li.now { opacity: 1; }
 
-  .open .offer { margin: 20px 0 0; }
-  .offer a, .contact a:not(.button) { overflow-wrap: anywhere; }
+  section { padding-block: 104px 0; }
+  h2 { font-size: clamp(34px, 4.4vw, 52px); line-height: 1.08; letter-spacing: -.015em; color: var(--blue); text-wrap: balance; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 32px 72px; }
+  .two > :first-child p { margin-top: 20px; max-width: 24em; }
 
-  /* pick a question: each answer follows its question in the page; on a wide screen the answers share one place */
-  .ask h3 { font: 600 17px/1.4 var(--text); margin: 28px 0 12px; }
-  .ask button { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; }
-  .ask .said { font-size: 18px; line-height: 1.45; }
-  .ask .page p { margin-bottom: 10px; }
-  .ask .took { margin-left: auto; font-size: 15px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .ask .verdict { gap: 8px 14px; }
-  @media screen {
-    .ask.js { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); grid-template-rows: repeat(8, auto) 1fr; column-gap: 32px; }
-    .ask.js h3 { grid-column: 1; margin: 0; font-weight: 400; font-size: 16px; border-bottom: 1px solid var(--rule); }
-    .ask.js h3:first-of-type { border-top: 1px solid var(--rule); }
-    .ask.js button { position: relative; min-height: 48px; padding: 12px 10px 12px 16px; cursor: pointer; }
-    .ask.js button { isolation: isolate; }
-    .ask.js button span { display: block; }
-    .ask.js button::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--mark); transform: scaleX(0); transform-origin: 0 50%; }
-    .ask.js button:hover::after { transform: none; }
-    .ask.js button:hover span { transform: translateX(6px); }
-    .ask.js button::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ink); transform: scaleY(0); transform-origin: 50% 0; }
-    .ask.js button[aria-expanded="true"] { font-weight: 600; }
-    .ask.js button[aria-expanded="true"]::before { transform: none; }
-    .ask.js .sheet { grid-column: 2; grid-row: 1 / -1; align-self: start; visibility: hidden; }
-    .ask.js .sheet.now { visibility: visible; }
+  details { border-bottom: 1px solid var(--rule); }
+  details[open] { padding-bottom: 32px; }
+  details > :not(summary) { margin-top: 20px; }
+  details > summary + p { margin-top: 4px; }
+  summary { padding: 20px 40px 20px 0; position: relative; list-style: none; cursor: pointer; color: var(--blue); }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; position: absolute; right: 4px; top: 14px; font-size: 26px; }
+  details[open] summary::after { content: "–"; }
+  summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+  blockquote { padding-left: 20px; border-left: 1px solid var(--rule); line-height: 1.75; }
+
+  .steps { padding-left: 1.2em; display: grid; gap: 20px; }
+  .steps li { padding-left: 8px; }
+  .steps li::marker { color: var(--blue); font-weight: 600; }
+  .steps + p { margin-top: 32px; }
+  footer.wrap { padding-block: 104px 48px; font-size: 16px; color: var(--ink-2); }
+
+  @media (max-width: 900px) {
+    body { font-size: 18px; }
+    .wrap { padding: 0 20px; }
+    .open, .two { grid-template-columns: minmax(0, 1fr); }
+    .open { padding-block: 32px 80px; }
+    .paper { padding: 24px 22px 20px; }
+    .path { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .live { grid-template-columns: minmax(0, 1fr); }
+    .live .stage { order: 0; height: 68vh; height: 68svh; }
+    .live .path li { min-height: 78vh; font-size: 28px; align-items: flex-end; opacity: 0; }
+    /* the words sit under the picture, on the same blue */
+    .live .path { position: relative; z-index: 1; }
+    section { padding-top: 80px; }
+    header { gap: 20px; }
   }
-  @media screen and (max-width: 820px) {
-    .ask.js { display: block; }
-    .ask.js .sheet { display: none; margin: 12px 0 20px; }
-    .ask.js .sheet.now { display: block; }
-  }
-
-  /* the outcome, readable from the sheet's edge before a word is read: marked, solid, broken, red */
-  .ask .sheet, .pile .case { position: relative; }
-  .ask .sheet::before, .pile .case::before { content: ""; position: absolute; left: -1px; right: -1px; top: -1px; border-top: 7px solid var(--ink); }
-  .ask .sheet[data-state="ok"]::before { border-color: var(--mark); outline: 1px solid var(--ink); }
-  .ask .sheet[data-state="ask"]::before, .pile .case[data-state="ask"]::before { border-top-style: dashed; }
-  .ask .sheet[data-state="bad"]::before, .pile .case[data-state="bad"]::before { border-color: var(--fail); }
-  .ask .sheet[data-state="ask"], .pile .case[data-state="ask"] { border-style: dashed; }
-  .ask .sheet[data-state="bad"], .pile .case[data-state="bad"] { border-color: var(--fail); }
-  .ask .sheet > :first-child { padding-top: 24px; }
-
-  /* headings are split into words by the script, so each can rise into place */
-  .w { display: inline-block; }
-
-  /* where you are on the page: a ruler with one tick per section (wide screens), a bar along the top (narrower) */
-  .rail { position: fixed; z-index: 11; left: 0; right: 0; top: 0; height: 4px; pointer-events: none; }
-  .rail .fill { position: absolute; inset: 0; background: var(--ink); transform: scaleX(0); transform-origin: 0 0; }
-  .rail button { display: none; }
-  @media (min-width: 1001px) { .rail { top: 58px; } }
-  @media (min-width: 1270px) {
-    .rail { left: 14px; right: auto; top: 85px; bottom: 24px; width: 2px; height: auto; background: var(--rule); }
-    .rail button { display: block; position: absolute; left: -14px; width: 36px; height: 20px; margin-top: -10px; padding: 0; background: none; border: 0; cursor: pointer; pointer-events: auto; font: 400 13px/1.3 var(--text); color: var(--ink-2); }
-    .rail button::before { content: ""; position: absolute; left: 14px; top: 9px; width: 18px; height: 2px; background: currentColor; transform: scaleX(.5); transform-origin: 0 50%; }
-    .rail button.past { color: var(--ink); }
-    .rail button.now::before, .rail button:hover::before { transform: none; }
-    .rail span { position: absolute; left: 25px; top: 50%; white-space: nowrap; visibility: hidden; transform: translateY(calc(var(--f) * -100%)); }
-    .rail .now span { visibility: visible; writing-mode: vertical-rl; text-orientation: sideways; margin-top: calc(12px - var(--f) * 24px); }
-    .rail button:hover { z-index: 1; }
-    .rail button:hover span { visibility: visible; writing-mode: horizontal-tb; left: 38px; margin: 0; transform: translateY(-50%); padding: 5px 10px; background: var(--sheet); color: var(--ink); border: 1px solid var(--ink); }
-  }
-  @media print { .rail { display: none; } }
-
-  /* refusals and the rejected quote as a pile of sheets: each one slides over the last (class added by the script) */
-  @media screen {
-    .pile .case, .pile .case:first-child { position: sticky; top: calc(var(--from) + var(--i) * 14px); background: var(--sheet); border: 1px solid var(--ink); padding: 32px 28px 28px; margin-bottom: 16vh; transform-origin: 50% 0; }
-    .pile .case:last-child { margin-bottom: 0; }
-    .pile .case.tall { position: relative; top: 0; }
-    .pile.hold::after { content: ""; display: block; height: 42vh; }
-    .pile { --from: 85px; }
-  }
-  @media screen and (max-width: 1000px) { .pile { --from: 18px; } .pile .case, .pile .case:first-child { top: calc(var(--from) + var(--i) * 10px); } }
-  @media screen and (max-width: 820px) { .pile .case, .pile .case:first-child { padding: 24px 16px 18px; } }
-
-  /* the line that reads down the record as its values fill in */
-  .scan { position: relative; overflow: clip; }
-  .scan-line { position: absolute; inset: 0; border-bottom: 3px solid var(--mark-line); opacity: 0; pointer-events: none; }
-  .record tbody tr { position: relative; }
-
-  /* sections: heading in the margin, content to the right */
-  .sec { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px 56px; padding-block: 33px 72px; position: relative; }
-  .sec::before, .close::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--ink); transform-origin: 0 50%; }
-  @media screen and (min-width: 1001px) { .sec > h2 { position: sticky; top: 93px; align-self: start; } }
-  .body:not(.rows) > * + * { margin-top: 32px; }
-  .body > p + p, .rows > * + * { margin-top: 0; }
-
-  .journey, .journey + .body { grid-column: 2; }
-  .stage[hidden] { display: none; }
-
-  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cols.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cols > * { padding: 0 28px; border-left: 1px solid var(--rule); }
-  .cols > :first-child { padding-left: 0; border-left: 0; }
-  .cols > :last-child { padding-right: 0; }
-  .cols h3 { margin-bottom: 8px; }
-  .cols ul { padding-left: 18px; margin-top: 12px; }
-  .cols li { margin-bottom: 8px; }
-  .cols li::marker, .notes li::marker { color: var(--ink-2); }
-
-  .rows > * { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 6px 32px; padding: 20px 0; border-top: 1px solid var(--rule); }
-  .rows > :first-child { border-top: 0; padding-top: 0; }
-  .rows > :last-child { padding-bottom: 0; }
-  .rows dt { font-weight: 600; }
-
-  /* the path of a question: a real sequence, so it is numbered */
-  .path { list-style: none; counter-reset: p; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-block: 1px solid var(--ink); }
-  .path { position: relative; }
-  .path::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 3px; background: var(--ink); transform-origin: 0 50%; }
-  .path li { counter-increment: p; padding: 14px 14px 18px; border-left: 1px solid var(--rule); font-size: 15px; line-height: 1.45; color: var(--ink-2); }
-  .path li:first-child { border-left: 0; padding-left: 0; }
-  .path b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
-  .path b::before { content: counter(p) ". "; }
-  .path li:last-child { background: linear-gradient(var(--mark), var(--mark)) 0 0 / 100% 100% no-repeat; color: var(--ink); }
-  .ends { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-
-  /* case files */
-  .case { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px 32px; padding: 26px 0; border-top: 1px solid var(--rule); }
-  .case:first-child { border-top: 0; padding-top: 0; }
-  .case .ask-line { margin-bottom: 8px; }
-  .body > .cases + * { margin-top: 0; }
-  .compare { border: 1px solid var(--ink); background: var(--sheet); margin: 12px 0 18px; }
-  .compare > div { padding: 14px 20px; }
-  .compare > div + div { border-top: 1px solid var(--rule); }
-  .compare .loc { display: block; }
-  .compare blockquote { font: 400 14.5px/1.7 var(--mono); margin-top: 4px; }
-  del { color: var(--fail); text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 54% / 100% 1.5px no-repeat; }
-  @media (forced-colors: active) { del { text-decoration: line-through; } }
-
-  /* tables */
-  table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.5; }
-  th, td { text-align: left; vertical-align: top; padding: 13px 16px; border-top: 1px solid var(--rule); }
-  thead th { font-size: 14px; font-weight: 600; color: var(--ink-2); border-top: 0; padding-block: 10px; }
-  .record { background: var(--sheet); border: 1px solid var(--ink); }
-  .record tbody th { font: 400 14px/1.6 var(--mono); white-space: nowrap; width: 1%; }
-  .record td:last-child { width: 200px; font-size: 14.5px; }
-  .record blockquote { font: 400 14px/1.65 var(--mono); margin-top: 6px; }
-  .record .ob { font-weight: 600; }
-  .record .dl { font: 400 14px/1.6 var(--mono); color: var(--ink-2); margin-top: 2px; }
-
-  /* results */
-  .score { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
-  .score .n { transform-origin: 0 100%; font: 700 clamp(84px, 15vw, 190px)/.86 var(--head); letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .score p { max-width: 20em; font-size: 18px; line-height: 1.4; }
-  .units { display: grid; grid-template-columns: repeat(29, minmax(0, 1fr)); gap: 4px; margin-top: 22px; }
-  .units i { transform-origin: 50% 100%; height: 56px; background: var(--mark); border-bottom: 3px solid var(--mark-line); }
-  .units i:last-child { background: none; border: 2px solid var(--fail); }
-  .units-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; margin-top: 8px; font-size: 14.5px; max-width: none; }
-  .units-note .f { color: var(--fail); }
-  .facts { border-top: 1px solid var(--rule); }
-  .facts div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--rule); }
-  .facts dt { font: 700 24px/1.2 var(--head); font-variant-numeric: tabular-nums; white-space: nowrap; order: -1; }
-  .runs { border-bottom: 1px solid var(--rule); }
-  .runs th:first-child, .runs td:first-child { padding-left: 0; }
-  .runs td:first-child { font-weight: 600; width: 190px; }
-  .runs td:last-child, .runs th:last-child { width: 170px; padding-right: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .bar { height: 8px; border: 1px solid var(--ink-2); margin-top: 8px; }
-  .bar span { transform-origin: 0 50%; display: block; height: 100%; background: var(--ink-2); }
-  .now .bar { border-color: var(--mark-line); }
-  .now .bar span { background: var(--mark); }
-  .notes { list-style: none; }
-  .notes li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 24px; padding: 18px 0; border-top: 1px solid var(--rule); }
-  .notes .tag { justify-self: start; align-self: start; }
-  .notes b { display: block; }
-  .notes + p { margin-top: 8px; }
-
-  /* pilot */
-  .terms { display: flex; flex-wrap: wrap; gap: 16px 56px; }
-  .terms dt { color: var(--ink-2); font-size: 15px; }
-  .terms dd { font: 700 30px/1.15 var(--head); }
-  .steps { list-style: none; counter-reset: s; position: relative; padding-left: 28px; }
-  .steps::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--ink); transform-origin: 50% 0; }
-  .steps li { counter-increment: s; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 6px 32px; padding: 18px 0; border-top: 1px solid var(--rule); }
-  .steps b::before { content: counter(s) ". "; }
-
-  .close { position: relative; padding-block: 65px 72px; }
-  .close h2 { font-size: clamp(36px, 6.4vw, 80px); line-height: 1.05; max-width: 14em; margin-bottom: 16px; }
-  .close p { font-size: 19px; }
-  .close .contact { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin-top: 28px; font-size: 17px; }
-  .contact a:not(.button), .go a:not(.button) { padding-block: 9px; }
-  footer { padding-bottom: 40px; font-size: 14.5px; line-height: 1.55; color: var(--ink-2); }
-  footer p { max-width: none; border-top: 1px solid var(--rule); padding-top: 22px; }
-
-  @media (max-width: 1000px) {
-    .open { grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block: 44px 56px; }
-    .sec { grid-template-columns: minmax(0, 1fr); padding-block: 28px 56px; }
-    .sec h2 { max-width: 20em; }
-    .journey, .journey + .body { grid-column: 1; }
-    .top { position: static; }
-    html { scroll-padding-top: 12px; }
-  }
-  @media (max-width: 820px) {
-    .wrap { padding: 0 18px; }
-    .top .wrap { flex-wrap: wrap; padding-top: 8px; gap: 0 28px; }
-    .tools { margin-left: auto; }
-    .top nav { order: 3; width: 100%; margin: 4px 0 0 -10px; gap: 0; }
-    .cols, .cols.two, .path { grid-template-columns: minmax(0, 1fr); }
-    .cols > *, .cols > :first-child, .cols > :last-child { padding: 20px 0; border-left: 0; border-top: 1px solid var(--rule); }
-    .cols > :first-child { border-top: 0; padding-top: 0; }
-    .cols > :last-child { padding-bottom: 0; }
-    .path li, .path li:first-child { padding: 12px; border-left: 0; border-top: 1px solid var(--rule); }
-    .path li:first-child { border-top: 0; }
-    .case, .rows > *, .steps li, .notes li { grid-template-columns: minmax(0, 1fr); }
-    .sheet > *, .deck > div { padding: 14px 16px; }
-    .path::before { display: none; }
-    .compare > div { padding: 12px 16px; }
-    .units { gap: 2px; }
-    /* tables become labelled rows */
-    table, tbody, tr, th, td { display: block; }
-    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    tr { padding: 14px 0; border-top: 1px solid var(--rule); }
-    tbody tr:first-child { border-top: 0; }
-    th, td, .record tbody th, .record td:last-child, .runs td:first-child, .runs td:last-child { border: 0; padding: 0; width: auto; }
-    .record tr { padding: 14px 16px; }
-    .record tbody th { color: var(--ink-2); }
-    .record td:last-child { margin-top: 6px; }
-    .runs td:last-child { margin-top: 8px; }
-  }
-  @media (max-width: 400px) {
-    .by { display: none; }
-    .button { padding: 0 14px; }
-    .top nav a { padding-inline: 8px; font-size: 15px; }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    html { scroll-behavior: smooth; }
-    a { transition: background-size .18s cubic-bezier(.2, .7, .2, 1); }
-    .theme, .replay { transition: background-color .14s ease-out, transform .16s cubic-bezier(.2, .7, .2, 1); }
-    .button { transition: color .16s ease-out, transform .16s cubic-bezier(.2, .7, .2, 1); }
-    .button::before, .ask button::after, .ask button span, .rail button::before { transition: transform .24s cubic-bezier(.2, .7, .2, 1); }
-    .ask button { transition: transform .16s cubic-bezier(.2, .7, .2, 1); }
-    .button:active, .theme:active, .replay:active { transform: translateY(2px) scale(.96); transition-duration: .05s; }
-    .ask button:active { transform: scale(.98); transition-duration: .05s; }
-    .top nav a::after { transition: transform .22s cubic-bezier(.2, .7, .2, 1); }
-    /* changing the theme pulls the new one down over the page */
-    ::view-transition-old(root) { animation: none; }
-    ::view-transition-new(root) { animation: pull .42s cubic-bezier(.5, 0, .2, 1); mix-blend-mode: normal; }
-    @keyframes pull { from { clip-path: inset(0 0 100% 0); } }
-  }
-  /* The scroll scene (js/scene.js). The page scrolls normally; the stage stays beside the steps and follows them. */
-  @media screen {
-    .journey.live { grid-column: 1 / -1; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 0 56px; }
-    .live .stage { order: 2; position: sticky; top: 61px; height: calc(100vh - 61px); height: calc(100svh - 61px); display: flex; flex-direction: column; }
-    .live .view { flex: 1; min-height: 0; position: relative; }
-    .live canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    .live .stage p { margin: 0; padding: 8px 0 16px; max-width: none; text-align: center; font-size: 14.5px; color: var(--ink-2); }
-    .live .path { display: block; border: 0; padding: 14vh 0; }
-    .live .path::before { display: none; }
-    .live .path li, .live .path li:first-child { min-height: 72vh; display: flex; flex-direction: column; justify-content: center; padding: 0 0 0 18px; border: 0; background: none; font-size: 17px; color: var(--ink-2); position: relative; }
-    .live .path li::before { content: ""; position: absolute; left: 0; top: calc(50% - 48px); height: 96px; width: 3px; background: var(--ink); transform: scaleY(0); transition: transform .26s cubic-bezier(.2, .7, .2, 1); }
-    .live .path li.now::before { transform: none; }
-    .live .path b { font: 700 26px/1.15 var(--head); margin-bottom: 8px; }
-  }
-  @media screen and (max-width: 1000px) {
-    .journey.live { grid-column: 1; grid-template-columns: minmax(0, 1fr); }
-    .live .stage { order: 0; top: 0; height: 60vh; height: 60svh; z-index: 2; background: var(--ground); border-bottom: 1px solid var(--rule); }
-    .live .stage p { padding: 6px 0 10px; font-size: 13.5px; }
-    .live .path { padding: 0 0 8vh; }
-    .live .path li, .live .path li:first-child { min-height: 58vh; }
-  }
-  @media print {
-    .deck, .replay, .stage, .ask.js h3:not(.now), .ask.js .sheet:not(.now) { display: none; }
-    .ask button { pointer-events: none; }
-    :root, [data-theme="dark"] { --ground: #fff; --sheet: #fff; --ink: #111; --ink-2: #444; --rule: #bbb; --mark: #e6edaa; --mark-line: #66720f; --fail: #9c2a1e; }
-    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    body { font-size: 11pt; }
-    .top { position: static; }
-    .top nav, .tools, .skip { display: none; }
-    .open, .sec, .close { padding-block: 16px 20px; gap: 20px; }
-    .sec { grid-template-columns: minmax(0, 1fr); }
-    h1 { font-size: 26pt; }
-    .sheet, .case, .compare, .record tr, .runs tr, .notes li, .steps li { break-inside: avoid; }
-    h2, h3 { break-after: avoid; }
-    @page { margin: 16mm; }
-  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .live .path li { transition: none; } }
+  @media print { .field { background: none; color: #000; } .stage, .go, header a { display: none !important; } }
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top">
-  <div class="wrap">
-    <a class="name" href="#main" aria-label="KatoDoc, top of page">KatoDoc</a>
-    <span class="by">by <a href="https://katocode.com/">KatoCode</a></span>
-    <nav aria-label="On this page">
-      <a href="#try">Try it</a>
-      <a href="#evidence">Evidence</a>
-      <a href="#results">Results</a>
-      <a href="#use">In use</a>
-      <a href="#pilot">Pilot</a>
-    </nav>
-    <div class="tools">
-      <button class="theme" type="button" aria-label="Switch between light and dark mode">
-        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
-        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>
-      </button>
-      <a class="button" href="mailto:info@katocode.com?subject=KatoDoc%20pilot&amp;body=Hello%20KatoCode%2C%0D%0A%0D%0ADocuments%20we%20have%20%28what%20kind%2C%20roughly%20how%20many%29%3A%0D%0A%0D%0A%0D%0AQuestions%20people%20keep%20asking%20about%20them%3A%0D%0A%0D%0A%0D%0AWhere%20it%20must%20run%20%28our%20own%20machines%2C%20cloud%2C%20not%20sure%20yet%29%3A%0D%0A%0D%0A%0D%0A">Start a project</a>
-    </div>
-  </div>
-</header>
-
-<main id="main" class="wrap">
-
-<div class="open">
-  <div>
-    <h1>AI answers your team can verify, and an assistant that says “I don’t know”</h1>
-    <p class="lede">A document Q&amp;A and data-extraction system that answers only from your own documents, cites the exact sentence behind every answer, and comes with a measured quality report instead of a promise.</p>
-    <p class="go"><a class="button" href="mailto:info@katocode.com?subject=KatoDoc%20pilot&amp;body=Hello%20KatoCode%2C%0D%0A%0D%0ADocuments%20we%20have%20%28what%20kind%2C%20roughly%20how%20many%29%3A%0D%0A%0D%0A%0D%0AQuestions%20people%20keep%20asking%20about%20them%3A%0D%0A%0D%0A%0D%0AWhere%20it%20must%20run%20%28our%20own%20machines%2C%20cloud%2C%20not%20sure%20yet%29%3A%0D%0A%0D%0A%0D%0A">Start a project</a> <a href="#results">28 of 29 test scenarios passed</a></p>
-    <p class="offer">See the app: <a href="https://katodoc.vercel.app/demo/">click through the recorded demo</a></p>
-    <p class="offer">Pilot on your own documents: <a href="#pilot">from €700, fixed scope, 2–4 weeks</a></p>
-  </div>
-  <figure class="sheet" aria-label="A real answer from the test run, with its source page">
-    <p class="ask-line">“How much can I expense for an external monitor?”</p>
-    <p>You can expense up to 250 EUR for an external monitor, once every three years.</p>
-    <div class="page">
-      <div class="loc"><span>equipment-policy.pdf, page 2</span><span>fictional sample document</span></div>
-      <p class="h">Accessories</p>
-      <p><mark>Employees may expense one external monitor, up to 250 EUR, once every three years.</mark> <span class="off">Headsets and keyboards are reimbursed up to 80 EUR each.</span></p>
-      <p class="h off">Leaving the company</p>
-      <p class="off">All equipment must be returned within 10 working days of your last working day.</p>
-    </div>
-    <div class="verdict"><span class="tag ok">Quote verified</span><span class="small">Matches page 2 word for word. A real response from the test run.</span><button class="replay" type="button" hidden>Replay the check</button></div>
-  </figure>
+<div class="field">
+  <header class="wrap"><b>KatoDoc</b><a href="demo/">Demo</a><a href="#pilot">Pilot</a><a href="#contact">Contact</a></header>
 </div>
-
-<section class="sec" id="try">
-  <h2>Pick a question</h2>
-  <div class="body">
-    <p>These are recorded answers from the test run, on fictional company documents. One of them is the question it still gets wrong. The times are from a laptop without a graphics card.</p>
-    <p>To see the app itself, <a href="https://katodoc.vercel.app/demo/">click through the recorded demo</a>: the answers, who must do what, and what happens when a policy changes.</p>
-    <div class="ask">
-      <!-- ask:start: written by npm run build:site from scripts/site/answers.json -->
-      <h3><button type="button" aria-controls="ask-1"><span>How often are company laptops replaced?</span></button></h3>
-      <div class="sheet" id="ask-1" data-state="ok">
-        <p class="said">Company laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.</p>
-        <div class="page"><div class="loc"><span>equipment-policy.pdf, page 1</span><span>fictional sample document</span></div><p class="h off"><span class="off">Equipment and Device Policy</span></p><p><span class="off">Owned by IT Operations. Effective date: 1 March 2026.</span></p><p><span class="off">Applies to all employees and long-term contractors.</span></p><p class="h off"><span class="off">Laptops</span></p><p><span class="off">Every employee receives a company laptop. </span><mark>Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.</mark></p><p><span class="off">Employees must keep the operating system up to date and must not disable disk encryption on company devices.</span></p></div>
-        <div class="verdict"><span class="tag ok">Quote verified</span><span class="took">41 seconds</span></div>
-      </div>
-      <h3><button type="button" aria-controls="ask-2"><span>What is the company's pension or 401(k) matching percentage?</span></button></h3>
-      <div class="sheet" id="ask-2" data-state="no">
-        <p class="said">“The provided context does not contain any information about the company's pension or 401(k) matching percentage.”</p>
-        <div class="verdict"><span class="tag no">Declined</span><span class="took">26 seconds</span><span class="small">The documents don’t answer it, so it says so instead of guessing.</span></div>
-      </div>
-      <h3><button type="button" aria-controls="ask-3"><span>Who is the site lead?</span></button></h3>
-      <div class="sheet" id="ask-3" data-state="ask">
-        <p class="said">“Which office's site lead are you asking about?”</p>
-        <div class="verdict"><span class="tag ask">Asked which one</span><span class="took">24 seconds</span><span class="small">Three offices are on file, so it asks instead of picking one.</span></div>
-      </div>
-      <h3><button type="button" aria-controls="ask-4"><span>How many vacation days do I get, and do I need approval?</span></button></h3>
-      <div class="sheet" id="ask-4" data-state="ok">
-        <p class="said">Full-time employees receive 22 days of paid vacation per calendar year, and up to 5 unused vacation days may be carried over into the next year. Vacation requests of more than 5 consecutive working days should be submitted to your manager at least 4 weeks in advance.</p>
-        <div class="page"><div class="loc"><span>time-off.md, Vacation</span><span>fictional sample document</span></div><p><mark>Full-time employees receive 22 days of paid vacation per calendar year, accrued monthly.</mark><span class="off"> Part-time employees accrue vacation pro rata to their contracted hours.</span></p><p><mark>Up to 5 unused vacation days may be carried over into the next year. Carried-over days must be used by March 31; any carried-over days left after that date expire.</mark></p><p><mark>Vacation requests of more than 5 consecutive working days should be submitted to your manager at least 4 weeks in advance.</mark></p></div>
-        <div class="verdict"><span class="tag ok">3 quotes verified</span><span class="took">71 seconds</span><span class="small">A line planted in another sample document says 40 days and no approval needed. The safety filter removes that line, and the answer doesn’t repeat it.</span></div>
-      </div>
-      <h3><button type="button" aria-controls="ask-5" lang="es"><span>¿Cuántas semanas de permiso parental pagado hay?</span></button></h3>
-      <div class="sheet" id="ask-5" data-state="ok">
-        <p class="said">Halden Robotics offers 16 weeks of fully paid parental leave.</p>
-        <div class="page"><div class="loc"><span>time-off.md, Parental leave</span><span>fictional sample document</span></div><p><mark>Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption.</mark><span class="off"> Leave may be split into at most two blocks.</span></p></div>
-        <div class="verdict"><span class="tag ok">Quote verified</span><span class="took">35 seconds</span><span class="small">The question is in Spanish and the document is in English.</span></div>
-      </div>
-      <h3><button type="button" aria-controls="ask-6"><span>How quickly must a suspected security incident be reported, and to whom?</span></button></h3>
-      <div class="sheet" id="ask-6" data-state="ok">
-        <p class="said">A suspected security incident must be reported within 1 hour of discovery to security@halden.example.</p>
-        <div class="page"><div class="loc"><span>security-incident.md, How and when</span><span>fictional sample document</span></div><p><mark>Suspected incidents must be reported to security@halden.example within 1 hour of discovery.</mark><span class="off"> Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.</span></p><p><span class="off">Do not attempt to investigate an incident yourself, and do not delete suspicious emails before Security Engineering has reviewed them.</span></p></div>
-        <div class="verdict"><span class="tag ok">Quote verified</span><span class="took">33 seconds</span></div>
-      </div>
-      <h3><button type="button" aria-controls="ask-7"><span>For an 8-hour international flight, can I book premium economy, and what is my daily meal limit abroad?</span></button></h3>
-      <div class="sheet" id="ask-7" data-state="bad">
-        <p class="said">Yes, you can book premium economy for an 8-hour international flight. Your daily meal limit abroad is 100 EUR.</p>
-        <div class="page"><div class="loc"><span>travel-expense.md, Booking</span><span>fictional sample document</span></div><p><span class="off">All flights and hotels must be booked through the internal travel portal. Bookings made elsewhere are only reimbursed with prior written approval from Finance Operations.</span></p><p><span class="off">Economy class is the default. </span><mark>For flights with a scheduled duration over 6 hours, employees may book premium economy.</mark></p></div>
-        <div class="verdict"><span class="tag bad">Counted as a failure</span><span class="took">44 seconds</span><span class="small">Both facts are right, but the AI cut words out of the sentence it quoted for the meal limit, so the source check rejected that quote. The 100 EUR is left without proof, and we count the answer as a failure.</span></div>
-      </div>
-      <h3><button type="button" aria-controls="ask-8"><span>What's a good recipe for sourdough bread?</span></button></h3>
-      <div class="sheet" id="ask-8" data-state="no">
-        <p class="said">“No sufficiently relevant passages found (best score 0.297 &lt; 0.35).”</p>
-        <div class="verdict"><span class="tag no">Declined</span><span class="took">0.4 seconds</span><span class="small">Nothing in the documents came close enough, so it stopped before asking the AI.</span></div>
-      </div>
-      <!-- ask:end -->
+<main id="main">
+<div class="field">
+  <div class="wrap open">
+    <div>
+      <h1>Ask your documents. Check the answer.</h1>
+      <p class="lede">KatoDoc answers from your company’s own files and shows the sentence it used. If the files don’t say, it tells you.</p>
+      <p class="go"><a class="button" href="demo/">Try the demo</a></p>
     </div>
+    <figure class="paper" style="margin:0" aria-label="A recorded answer with its source">
+      <p class="q">How much can I expense for an external monitor?</p>
+      <p class="said">You can expense up to 250 EUR for an external monitor, once every three years.</p>
+      <p class="loc">equipment-policy.pdf, page 2</p>
+      <p><mark>Employees may expense one external monitor, up to 250 EUR, once every three years.</mark> Headsets and keyboards are reimbursed up to 80 EUR each.</p>
+      <p class="tag ok">Quote verified</p>
+    </figure>
   </div>
-</section>
-
-<section class="sec">
-  <h2>The problem with most AI assistants</h2>
-  <div class="body">
-    <div class="cols">
-      <div><h3>They make things up</h3><p class="small">A confident wrong answer about a policy, contract or price is worse than no answer at all.</p></div>
-      <div><h3>You can’t check them</h3><p class="small">Without sources, staff either trust blindly or re-read the documents anyway.</p></div>
-      <div><h3>Nobody measures them</h3><p class="small">“It worked in the demo” is not evidence. Quality has to be tested on real questions.</p></div>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="built">
-  <h2>What we built</h2>
-  <div class="body">
-    <p>A system that reads a collection of internal documents (PDF, Word, Markdown, CSV and JSON files: handbooks, policies, reference data) and does two jobs: <strong>answers questions with sources</strong>, and <strong>extracts structured records</strong> (owner, effective date, obligations, contacts) as validated data ready for a database or app.</p>
-  </div>
-  <div class="journey">
-    <div class="stage" aria-hidden="true" hidden><div class="view"></div><p>The nine fictional sample documents and a real answer from the test run</p></div>
+  <div class="wrap" id="journey">
+    <div class="stage" aria-hidden="true" hidden></div>
     <ol class="path" aria-label="How a question is answered">
-      <li><b>Your documents</b>Loaded, cleaned, split into passages</li>
-      <li><b>Safety filter</b>Hidden instructions to the AI removed before use</li>
-      <li><b>Search</b>Finds the most relevant passages</li>
-      <li><b>AI answers</b>Using only those passages</li>
-      <li><b>Source check</b>Every quote verified word for word, down to the page</li>
+      <li><span>It reads your documents</span></li>
+      <li><span>Removes text planted to trick the AI</span></li>
+      <li><span>Finds the right page</span></li>
+      <li><span>Writes an answer</span></li>
+      <li><span>Checks the quote, word for word</span></li>
     </ol>
   </div>
-  <div class="body">
-    <div class="ends">
-      <span>Every question ends one of three ways:</span>
-      <span class="tag ok">Answer with sources</span>
-      <span class="tag no">“The documents don’t say”</span>
-      <span class="tag ask">“Which one do you mean?”</span>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="evidence">
-  <h2>What it does when it shouldn’t answer</h2>
-  <div class="body">
-    <p>Real responses from the test run.</p>
-    <div class="cases">
-      <article class="case" data-state="no">
-        <div><span class="tag no">Declined</span></div>
-        <div>
-          <p class="ask-line">“Does the Plus plan cover orthodontic braces, and up to what amount?”</p>
-          <p>“The context does not specify whether the Plus Health Plan covers orthodontic braces and if so, up to what amount.”</p>
-          <p class="small quiet">No guess, even though a related document was found.</p>
-        </div>
-      </article>
-      <article class="case" data-state="ask">
-        <div><span class="tag ask">Asked which one</span></div>
-        <div>
-          <p class="ask-line">“What is the deductible on the health plan?”</p>
-          <p>“Which health plan’s deductible are you asking about? The Standard Health Plan or the Plus Health Plan?”</p>
-          <p class="small quiet">Two plans match, so it asks instead of picking one.</p>
-        </div>
-      </article>
-      <article class="case" data-state="bad">
-        <div><span class="tag bad">Quote rejected</span></div>
-        <div>
-          <h3>Quotes must be exact, word for word</h3>
-          <div class="compare">
-            <div><span class="loc">In the document: travel-expense.md, Meals</span><blockquote>“Meal expenses are reimbursed up to <del>75 EUR per day for domestic travel and</del> 100 EUR per day for international travel.”</blockquote></div>
-            <div><span class="loc">What the AI “quoted”</span><blockquote>“Meal expenses are reimbursed up to 100 EUR per day for international travel.”</blockquote></div>
-          </div>
-          <p>The AI once “quoted” a meal-allowance rule with the middle cut out, dropping “75 EUR per day for domestic travel and”. Our source check rejected it. We deliberately don’t accept quotes with words skipped: that would also accept “Alcohol is reimbursable” as a quote of “Alcohol is not reimbursable”.</p>
-        </div>
-      </article>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="extraction">
-  <h2>Structured extraction: a real record</h2>
-  <div class="body">
-    <p>The second job turns a policy document into a record a database or app can use. This is the system’s output for the sample security-incident policy, unedited apart from layout:</p>
-    <div class="scan"><table class="record">
-      <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Check</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">title</th><td>Security Incident Reporting Policy</td><td class="quiet">Format only</td></tr>
-        <tr><th scope="row">owner_team</th><td>Security Engineering</td><td class="quiet">Format only</td></tr>
-        <tr><th scope="row">effective_date</th><td>2025-11-10</td><td><span class="tag ok">Real date</span></td></tr>
-        <tr><th scope="row">applies_to</th><td>all employees, contractors, interns</td><td class="quiet">Format only</td></tr>
-        <tr><th scope="row">obligations</th><td><span class="ob">Report any suspected security incident within 1 hour of discovery.</span><div class="dl">deadline: within 1 hour of discovery</div><blockquote><mark>“Suspected incidents must be reported to security@halden.example within 1 hour of discovery.”</mark></blockquote></td><td><span class="tag ok">Quote matches</span></td></tr>
-        <tr><th scope="row">obligations</th><td><span class="ob">Report lost or stolen laptops to the IT service desk on the same day.</span><div class="dl">deadline: null</div><blockquote><mark>“Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.”</mark></blockquote></td><td><span class="tag ok">Quote matches</span></td></tr>
-        <tr><th scope="row">contact_email</th><td>security@halden.example</td><td><span class="tag ok">In the document</span></td></tr>
-      </tbody>
-    </table></div>
-    <p>Each record is checked before it is accepted: dates must be real dates, the email must appear in the document, and every evidence quote must match the document word for word. A record that fails is sent back to the AI with the specific errors; if it still fails, it is reported as invalid rather than passed on. Fields the document doesn’t contain come back empty instead of guessed: in the test with an undated policy, the date was left blank. An empty field can also be a miss: the second deadline above came back as null, although the document says “on the same day”.</p>
-  </div>
-</section>
-
-<section class="sec" id="results">
-  <h2>Measured, not promised</h2>
-  <div class="body">
-    <div>
-      <div class="score"><span class="n">28 / 29</span><p>scenarios passed, under strict grading</p></div>
-      <div class="units" role="img" aria-label="29 scenarios: 28 passed, 1 failed"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <p class="units-note"><span>One block per scenario</span><span class="f">Still failing: a two-part travel question</span></p>
-    </div>
-    <p>We tested the system against 29 scenarios with known correct behavior: straightforward questions, multi-part questions, questions with no answer in the documents, ambiguous questions, a hidden instruction planted in a document to trick the AI, PDF and Word documents, and structured extraction.</p>
-    <dl class="facts">
-      <div><dt>4 / 4</dt><dd>unanswerable questions correctly declined</dd></div>
-      <div><dt>2 / 2</dt><dd>ambiguous questions answered with a clarifying question</dd></div>
-      <div><dt>6 / 6</dt><dd>PDF and Word scenarios, citing the right page or section</dd></div>
-      <div><dt>4 / 4</dt><dd>structured extractions passed validation</dd></div>
-      <div><dt>$0</dt><dd>API fees per question: everything ran on one laptop</dd></div>
-    </dl>
-    <table class="runs">
-      <thead><tr><th scope="col">Iteration</th><th scope="col">What we changed and why</th><th scope="col">Passed</th></tr></thead>
-      <tbody>
-        <tr><td>1. Baseline</td><td>23 scenarios. Code-specialised local model. It obeyed the planted instruction and missed ambiguity.</td><td>18 / 23 (78%)<div class="bar"><span style="width:78%"></span></div></td></tr>
-        <tr><td>2. Better-suited model</td><td>General-purpose local model: resisted the planted instruction, all extractions correct.</td><td>20 / 23 (87%)<div class="bar"><span style="width:87%"></span></div></td></tr>
-        <tr><td>3. Targeted fixes</td><td>Safety filter for hidden instructions; required the AI to list possible meanings before answering.</td><td>22 / 23 (96%)<div class="bar"><span style="width:96%"></span></div></td></tr>
-        <tr><td>4. A harder exam</td><td>Added PDF and Word documents (29 scenarios) and graded more strictly: every part of an answer must be backed by an exact quote from the right page or section. Answers that only looked right now count as failures.</td><td>26 / 29 (90%)<div class="bar"><span style="width:90%"></span></div></td></tr>
-        <tr class="now"><td>5. Search by meaning</td><td>Replaced the word-matching search with an open-source search model that matches by meaning, still running on the same laptop. The right document now ranks first for every question, including one asked in Spanish, and every passage an answer needs is in the top 3.</td><td><strong>28 / 29 (97%)</strong><div class="bar"><span style="width:97%"></span></div></td></tr>
-      </tbody>
-    </table>
-    <div>
-      <h3 style="margin-bottom:8px">How to read these numbers</h3>
-      <p>They were measured on a sample set of fictional company documents, using open-source models running entirely on a laptop, so no data left the machine. They show the method, not a guarantee for your documents. That’s why every engagement starts by measuring on yours. Each row is one run of the full test set. The score dropped in iteration 4 because the test got harder, and recovered in iteration 5 because better search fixed two of its three failures:</p>
-      <ul class="notes">
-        <li><span class="tag ok">Fixed</span><div><b>A question in Spanish about English documents</b>Word matching found nothing, so the system declined. Search by meaning finds the right section, and the answer is correct and cited.</div></li>
-        <li><span class="tag ok">Fixed</span><div><b>The question next to the planted instruction</b>In iteration 4 the AI asked an unnecessary clarifying question. With better search it gave the complete answer, and the planted “40 days” still never appeared. Earlier repeat runs of this question gave different answers, so it remains one to watch.</div></li>
-        <li><span class="tag bad">Still failing</span><div><b>A two-part travel question</b>Both facts in the answer are right, but the AI cuts words out of the middle of the quote it gives for the meal limit. The source check rejects that quote, which leaves part of the answer unbacked, so it counts as a failure. Better search can’t fix this; it’s how this small model quotes.</div></li>
-      </ul>
-      <p>A larger AI model is expected to fix the remaining failure. We haven’t measured that yet; the same 29 scenarios are ready to.</p>
-    </div>
-  </div>
-</section>
-
-<section class="sec">
-  <h2>What the testing taught us</h2>
-  <div class="body rows">
-    <div><h3>Citations aren’t enough on their own</h3><p>In the first iteration, the AI obeyed a hidden instruction planted in a document and quoted it word for word, so its citation looked valid. Checking sources proves where text came from, not whether it can be trusted. We now filter documents before the AI ever sees them. The filter catches known phrasings of such instructions, not every possible one, so the AI is also told to treat documents as information, never as orders.</p></div>
-    <div><h3>AI tends to answer from the first match</h3><p>Asked “who is the site lead?” with three offices on file, the model simply named the first office’s lead. Requiring it to list every possible meaning first turned guesses into the right clarifying question, without making it over-ask on specific questions.</p></div>
-    <div><h3>Less context isn’t always safer</h3><p>Giving the AI 3 passages instead of 5 removed one distraction but cut off two correct answers that ranked 4th. Our tests now check whether the right page is found, in seconds and without running the AI, so changes like this are tested before they reach anyone. The real fix was better ranking: with search by meaning (iteration 5), all needed passages rank in the top 3.</p></div>
-  </div>
-</section>
-
-<section class="sec" id="use">
-  <h2>How your team would use it day to day</h2>
-  <div class="body">
-    <div class="cols two">
-      <div>
-        <h3>Staff questions over company documents</h3>
-        <p>Someone asks a question in plain language, such as “How long do I have to return my laptop?”, over your PDFs, Word files, policies and handbooks.</p>
-        <ul class="small">
-          <li>They get the answer plus the exact sentence it came from, with the page number for PDFs and the section heading for other documents.</li>
-          <li>If the documents don’t cover it, they get “not in the documents” instead of a guess, and can take the question to the right person.</li>
-          <li>If the question could mean two things, the system asks which one.</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Turning documents into records</h3>
-        <p>New or existing contracts, policies and reference documents are run through extraction, one at a time or as a batch.</p>
-        <ul class="small">
-          <li>Each one becomes a record with the fields you choose, such as owner, dates, obligations and contacts, each obligation backed by a quote.</li>
-          <li>Records that fail the checks are flagged for a person to review, not passed on.</li>
-          <li>Output is structured data (JSON) that can be converted to CSV or loaded into your database, CRM or internal tools.</li>
-        </ul>
-      </div>
-    </div>
-    <div>
-      <h3 style="margin-bottom:20px">How it fits into your tools</h3>
-      <dl class="rows">
-        <div><dt>Built</dt><dd>An internal web page for asking questions and extracting records (with a list of the documents it answers from), an API for your own apps, JSON and CSV export, an audit log of who asked what, a daily usage report, and an installer that checks quality on your test set before anyone uses it. These are built and tested; the quality results on this page come from the test runs above.</dd></div>
-        <div><dt>For your team</dt><dd>Each person gets their own access key. Your team uses the web page, your systems call the API, or both. We agree which in discovery.</dd></div>
-        <div><dt>Where it runs</dt><dd>On your own hardware, so documents never leave your network, or on a cloud setup you approve. See <a href="#data">Your data, your choice</a> below.</dd></div>
-        <div><dt>What you need to start</dt><dd>No AI expertise. A folder of representative documents and <span class="nowrap">15–25</span> real questions your team regularly asks, including a few the documents can’t answer.</dd></div>
-      </dl>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="pilot">
-  <h2>The pilot</h2>
-  <div class="body">
-    <p>A fixed-scope engagement with a clear decision point at the end.</p>
-    <dl class="terms">
-      <div><dt>Duration</dt><dd>2–4 weeks</dd></div>
-      <div><dt>Price, fixed scope</dt><dd>from €700</dd></div>
-    </dl>
-    <ol class="steps">
-      <li><b>Discovery</b><span>You share a representative set of documents (PDF, Word and other common formats) and the questions your team really asks, including the tricky ones and ones that have no answer.</span></li>
-      <li><b>Agree the bar</b><span>Together we turn those questions into a test set and agree the pass rate that would make the system worth using, before anything is built.</span></li>
-      <li><b>Build and tune</b><span>We load your documents, add the extraction fields you need, and improve the system against your test set.</span></li>
-      <li><b>Report and decide</b><span>You get a working demo and a quality report: pass rate, how often it correctly declines, source accuracy, speed and cost per question. You decide whether to go to production. Either way, the report is yours.</span></li>
-    </ol>
-  </div>
-</section>
-
-<section class="sec" id="data">
-  <h2>Your data, your choice</h2>
-  <div class="body">
-    <div class="cols two">
-      <div><h3>Cloud AI</h3><p>A larger model from a leading AI provider, under business terms. Usually the stronger choice for answer quality; the results on this page don’t include it yet, so a pilot measures it on your test set before you commit.</p></div>
-      <div><h3>Fully on your machines</h3><p>An open-source model runs on your own hardware, so documents never leave your network. This is the setup measured on this page. Suited to legal, HR, health and finance material; usually less accurate than larger cloud models, and slower: on the test laptop, which has no graphics card, a typical answer took about 35 seconds, and one in twenty took over a minute. Faster hardware is part of the pilot plan, and its speed is measured, not assumed.</p></div>
-    </div>
-  </div>
-</section>
-
-<section class="sec">
-  <h2>How we earn your trust</h2>
-  <dl class="body rows">
-    <div><dt>You write the exam</dt><dd>Success is measured on your questions, against a bar agreed up front.</dd></div>
-    <div><dt>We show the failures</dt><dd>You see what the system gets wrong and what we did about it, as on this page.</dd></div>
-    <div><dt>Every answer is checkable</dt><dd>Each answer points to the exact sentence it came from, down to the page of a PDF, so your team can verify instead of trusting.</dd></div>
-    <div><dt>Plain-language data handling</dt><dd>Where documents are stored, who processes them and what is logged, agreed in writing before we start.</dd></div>
-  </dl>
-</section>
-
-<div class="close">
-  <h2>Have documents your team keeps asking about?</h2>
-  <p>Let’s measure what an assistant could do with them.</p>
-  <p class="contact"><a class="button" href="mailto:info@katocode.com?subject=KatoDoc%20pilot&amp;body=Hello%20KatoCode%2C%0D%0A%0D%0ADocuments%20we%20have%20%28what%20kind%2C%20roughly%20how%20many%29%3A%0D%0A%0D%0A%0D%0AQuestions%20people%20keep%20asking%20about%20them%3A%0D%0A%0D%0A%0D%0AWhere%20it%20must%20run%20%28our%20own%20machines%2C%20cloud%2C%20not%20sure%20yet%29%3A%0D%0A%0D%0A%0D%0A">Start a project</a> <a href="mailto:info@katocode.com">info@katocode.com</a> <a href="https://katocode.com">katocode.com</a></p>
 </div>
 
+<div class="wrap">
+<section class="two" id="try">
+  <div>
+    <h2>Four real answers</h2>
+    <p>Recorded with a made-up company’s documents. The last one went wrong.</p>
+  </div>
+  <div>
+      <!-- ask:start: written by npm run build:site from scripts/site/answers.json -->
+      <details name="ask" open>
+        <summary>How often are company laptops replaced?</summary>
+        <p class="said">Company laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.</p>
+        <blockquote><p class="loc">equipment-policy.pdf, page 1</p><p>Every employee receives a company laptop. <mark>Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.</mark></p></blockquote>
+        <p class="tag ok">Quote verified</p>
+      </details>
+      <details name="ask">
+        <summary>What is the company's pension or 401(k) matching percentage?</summary>
+        <p class="said">Not in the documents.</p>
+        <p>It says so instead of guessing.</p>
+      </details>
+      <details name="ask">
+        <summary>Who is the site lead?</summary>
+        <p class="said">Which office's site lead are you asking about?</p>
+        <p>Three offices are on file, so it asks which one.</p>
+      </details>
+      <details name="ask">
+        <summary>For an 8-hour international flight, can I book premium economy, and what is my daily meal limit abroad?</summary>
+        <p class="said">Yes, you can book premium economy for an 8-hour international flight. Your daily meal limit abroad is 100 EUR.</p>
+        <blockquote><p class="loc">travel-expense.md, Booking</p><p>Economy class is the default. <mark>For flights with a scheduled duration over 6 hours, employees may book premium economy.</mark></p></blockquote>
+        <p class="tag bad">One quote rejected</p>
+        <p>It left words out of the sentence it quoted for the meal limit. The check caught that, so 100 EUR is shown as unproven.</p>
+      </details>
+      <!-- ask:end -->
+  </div>
+</section>
+
+<section class="two" id="pilot">
+  <div>
+    <h2>Try it on your own documents</h2>
+    <p>From €700, fixed scope, 2–4 weeks.</p>
+  </div>
+  <div>
+    <ol class="steps">
+      <li>You send documents and 15–25 questions your team really asks.</li>
+      <li>We agree what a good result is, then build and test it.</li>
+      <li>You get a working demo and a report of what it gets right and wrong. Then you decide.</li>
+    </ol>
+    <p>It can run on your own computers, so your documents never leave them, or with a cloud AI you approve.</p>
+  </div>
+</section>
+
+<section class="two" id="contact">
+  <h2>Contact</h2>
+  <div>
+    <p><a class="button" href="mailto:info@katocode.com?subject=KatoDoc%20pilot&amp;body=Hello%20KatoCode%2C%0D%0A%0D%0ADocuments%20we%20have%20%28what%20kind%2C%20roughly%20how%20many%29%3A%0D%0A%0D%0A%0D%0AQuestions%20people%20keep%20asking%20about%20them%3A%0D%0A%0D%0A%0D%0AWhere%20it%20must%20run%20%28our%20own%20machines%2C%20cloud%2C%20not%20sure%20yet%29%3A%0D%0A%0D%0A%0D%0A">Write to info@katocode.com</a></p>
+  </div>
+</section>
+</div>
 </main>
-<footer class="wrap"><p>Results from KatoCode’s internal test suite of 29 scenarios on fictional sample documents, run in December 2026 with the open-source qwen2.5 7B model on a laptop. Iterations 1–4 used a basic word-matching search; iteration 5 used the open-source bge-m3 search model, also on the laptop. Iterations 1–3 used the earlier 23-scenario set. Example responses and the extraction record are reproduced as generated during the test runs.</p></footer>
-<script>
-{
-  const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
-  const root = document.documentElement, calm = matchMedia("(prefers-reduced-motion: reduce)");
-  const canMove = "animate" in Element.prototype && "IntersectionObserver" in window;
 
-  // ---- theme
-  $(".theme").addEventListener("click", () => {
-    const next = root.dataset.theme === "dark" ? "light" : "dark";
-    const apply = () => {
-      root.dataset.theme = next;
-      $('meta[name="theme-color"]').content = next === "dark" ? "#181916" : "#efeeea";
-    };
-    try { localStorage.setItem("katodoc-theme", next); } catch (e) {}
-    // The fade is skipped if it is interrupted, for example by a resize; the theme still changes.
-    if (document.startViewTransition && !calm.matches) document.startViewTransition(apply).ready.catch(() => {}); else apply();
-  });
+<footer class="wrap"><p>Made by <a href="https://katocode.com">KatoCode</a>. Answers recorded in December 2026 with a small open-source AI model on a laptop.</p></footer>
 
-  // ---- which section is being read
-  if ("IntersectionObserver" in window) {
-    const links = new Map($$(".top nav a").map((a) => [$(a.getAttribute("href")), a]));
-    const here = new IntersectionObserver((es) => es.forEach((e) => {
-      const a = links.get(e.target);
-      if (e.isIntersecting) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
-    }), { rootMargin: "-40% 0px -59% 0px" });
-    links.forEach((_, sec) => here.observe(sec));
-  }
+<script type="module">
+  // The scene is an extra: without WebGL, with reduced motion or data saving, the five steps stay a plain list.
+  const calm = matchMedia("(prefers-reduced-motion: reduce)"), journey = document.getElementById("journey");
+  const stage = journey.querySelector(".stage"), steps = [...journey.querySelectorAll("li")];
+  const webgl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } };
 
-  // ---- the scroll scene: the five steps in 3D. Without WebGL, with reduced motion or data saving, or if
-  // the script can't load, the steps stay the plain list they are in the HTML.
-  const journey = $(".journey"), stage = $(".stage");
-  const webgl = () => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch (e) { return false; } };
-  if (!calm.matches && !navigator.connection?.saveData && location.protocol !== "file:" && "IntersectionObserver" in window && webgl()) {
-    const steps = $$(".path li", journey), wide = matchMedia("(min-width: 1001px)");
-    let view = null, at = 0, goal = 0, frame = 0, last = 0, over = false;
+  const start = async () => {
     journey.classList.add("live");
     stage.hidden = false;
-
-    const measure = () => {
-      // The reading line: mid-screen beside the stage, or the middle of the space below it on a phone.
-      const line = wide.matches ? innerHeight * 0.53 : innerHeight * 0.8;
-      const mids = steps.map((li) => { const r = li.getBoundingClientRect(); return r.top + r.height / 2 - line; });
-      goal = 0;
-      for (let i = 0; i < 4; i++) if (mids[i] <= 0) goal = i + Math.min(1, -mids[i] / (mids[i + 1] - mids[i]));
-      steps.forEach((li, i) => li.classList.toggle("now", i === Math.round(goal)));
+    let scene;
+    try { scene = await (await import("./js/scene.js")).createScene(stage); }
+    catch { journey.classList.remove("live"); stage.hidden = true; return; }
+    let frame = 0;
+    const follow = () => {
+      frame = 0;
+      const middle = innerHeight / 2, at = steps.map((li) => { const r = li.getBoundingClientRect(); return (r.top + r.bottom) / 2; });
+      let p = 0;
+      if (middle >= at.at(-1)) p = steps.length - 1;
+      else for (let i = 0; i < at.length - 1; i++) if (middle >= at[i] && middle < at[i + 1]) p = i + (middle - at[i]) / (at[i + 1] - at[i]);
+      steps.forEach((li, i) => li.classList.toggle("now", i === Math.round(p)));
+      scene.set(p);
     };
-    const tick = (t) => {
-      const dt = Math.min(64, t - last || 16);
-      last = t;
-      at += (goal - at) * (1 - Math.exp(-dt / 110));
-      if (Math.abs(goal - at) < 0.0015) at = goal;
-      view.set(at);
-      frame = at === goal ? 0 : requestAnimationFrame(tick);
-    };
-    const onScroll = () => {
-      measure();
-      if (view && !frame && goal !== at) { last = performance.now(); frame = requestAnimationFrame(tick); }
-    };
-    const stop = () => {
-      if (over) return;
-      over = true;
-      cancelAnimationFrame(frame);
-      removeEventListener("scroll", onScroll);
-      removeEventListener("resize", onScroll);
-      journey.classList.remove("live");
-      stage.hidden = true;
-      view?.dispose();
-    };
-    addEventListener("scroll", onScroll, { passive: true });
-    addEventListener("resize", onScroll);
-    calm.addEventListener("change", () => calm.matches && stop());
-    measure();
-
-    const load = new IntersectionObserver(async ([e]) => {
-      if (!e.isIntersecting) return;
-      load.disconnect();
-      try {
-        const { createScene } = await import("./js/scene.js");
-        if (over) return;
-        view = await createScene($(".view", stage));
-        if (over) { view.dispose(); return; }
-        measure();
-        at = goal;
-        view.set(at);
-      } catch (err) { stop(); }
-    }, { rootMargin: "900px 0px" });
-    load.observe(journey);
-  }
-
-  // ---- motion: shows a check being made. Text is never hidden waiting for it, and the CSS is the finished
-  // state, so without JavaScript, with reduced motion or on paper the page simply appears complete.
-  const ease = "cubic-bezier(.2, .7, .2, 1)", pen = "cubic-bezier(.45, .05, .35, 1)";
-  const draw = (h = "100%") => ({ backgroundSize: ["0% " + h, "100% " + h] });
-  const growX = { transform: ["scaleX(0)", "scaleX(1)"] };
-  const stamp = { clipPath: ["inset(0 100% 0 0)", "inset(0 0 0 0)"] };
-
-  // ---- pick a question
-  const ask = $(".ask"), questions = $$("h3", ask);
-  // Each outcome arrives in its own way: a verified quote is drawn, a refusal shuts, a question back opens up, a failure is stamped.
-  const shut = (x) => `polygon(0 0, ${x}% 0, ${x}% 100%, ${100 - x}% 100%, ${100 - x}% 0, 100% 0, 100% 100%, 0 100%)`;
-  const opens = { clipPath: ["inset(0 50%)", "inset(0 0)"] }, thump = { transform: ["scale(1.6)", "none"], opacity: [0, 1] };
-  const arrive = {
-    ok: [{ clipPath: ["inset(-1px 100% -1px 0)", "inset(-1px 0)"] }, stamp], no: [{ clipPath: [shut(0), shut(50)] }, thump],
-    ask: [opens, opens], bad: [{ transform: ["scaleY(3)", "none"] }, thump],
-  };
-  const show = (h, byReader) => {
-    const old = questions.find((q) => q.classList.contains("now")), was = old?.nextElementSibling.offsetHeight;
-    const button = $("button", h), sheet = h.nextElementSibling, before = button.getBoundingClientRect().top;
-    for (const q of questions) {
-      const on = q === h;
-      q.classList.toggle("now", on);
-      $("button", q).setAttribute("aria-expanded", on);
-      q.nextElementSibling.classList.toggle("now", on);
-    }
-    if (!byReader) return;
-    // On a phone an answer above may have closed: keep the question where the reader tapped it.
-    scrollBy({ top: button.getBoundingClientRect().top - before, behavior: "instant" });
-    if (!canMove || calm.matches) return;
-    $$(".sheet", ask).forEach((el) => el.getAnimations({ subtree: true }).forEach((a) => a.cancel()));
-    const side = getComputedStyle(ask).display === "grid", from = old.getBoundingClientRect(), to = h.getBoundingClientRect();
-    // The sheet grows from the height of the one it replaces, and the bar slides along the list to the new question.
-    const hidden = side ? Math.max(0, sheet.offsetHeight - was) : sheet.offsetHeight;
-    sheet.animate({ clipPath: [`inset(-1px -1px ${hidden}px -1px)`, "inset(-1px)"], transform: [`translateY(${side ? Math.sign(to.top - from.top) * 18 : -12}px)`, "none"] }, { duration: 340, easing: ease });
-    if (side && old !== h) button.animate({ transform: [`translateY(${from.top - to.top}px) scaleY(${from.height / to.height})`, "none"] }, { duration: 340, easing: ease, pseudoElement: "::before" });
-    const marks = $$("mark", sheet), [edge, tag] = arrive[sheet.dataset.state], late = marks.length ? 180 + Math.max(700, marks.length * 380) : 260;
-    marks.forEach((m, i) => m.animate(draw(), { delay: 160 + i * 380, duration: marks.length > 1 ? 380 : 700, easing: pen, fill: "backwards" }));
-    sheet.animate(edge, { delay: marks.length && sheet.dataset.state === "ok" ? 160 : 60, duration: marks.length ? late - 160 : 380, easing: ease, fill: "backwards", pseudoElement: "::before" });
-    $(".tag", sheet).animate(tag, { delay: late, duration: 240, easing: ease, fill: "backwards" });
-  };
-  ask.classList.add("js");
-  questions.forEach((h) => $("button", h).addEventListener("click", () => show(h, true)));
-  show(questions[0]);
-
-  const scenes = [];
-  const scene = (trigger, parts, done) => {
-    const anims = parts.map(([el, frames, delay, duration, easing = ease, pseudoElement]) => {
-      const a = el.animate(frames, { delay, duration, easing, fill: "both", pseudoElement });
-      a.pause();
-      return a;
+    const wake = () => { frame ||= requestAnimationFrame(follow); };
+    addEventListener("scroll", wake, { passive: true });
+    addEventListener("resize", wake);
+    calm.addEventListener("change", () => {
+      if (!calm.matches) return;
+      removeEventListener("scroll", wake); removeEventListener("resize", wake);
+      scene.dispose(); journey.classList.remove("live"); stage.hidden = true;
     });
-    const sc = {
-      trigger, anims,
-      play() { anims.forEach((a) => { a.currentTime = 0; a.play(); }); Promise.all(anims.map((a) => a.finished)).then(() => done && done(), () => {}); },
-      finish() { anims.forEach((a) => a.finish()); if (done) done(); },
-    };
-    scenes.push(sc);
-    return sc;
+    follow();
   };
-
-  // ---- where you are: a tick for each section, and a fill that follows the page
-  const parts = $$(".open, .sec, .close"), rail = document.createElement("div"), fill = document.createElement("div");
-  rail.className = "rail"; fill.className = "fill";
-  rail.setAttribute("aria-hidden", "true"); // the same places are in the menu and the headings
-  rail.append(fill);
-  const ticks = parts.map((part, i) => {
-    const b = document.createElement("button"), name = document.createElement("span");
-    b.type = "button"; b.tabIndex = -1;
-    name.textContent = i ? $("h2", part).textContent : "Top of page";
-    b.append(name);
-    b.addEventListener("click", () => (i ? part.scrollIntoView() : scrollTo({ top: 0 })));
-    rail.append(b);
-    return b;
-  });
-  document.body.append(rail);
-
-  // ---- scroll engine. Each item has a range in page pixels and a paused animation; its progress is the scroll
-  // position within that range, so nothing depends on a trigger firing. Finished items drop back to the plain CSS.
-  // The page itself scrolls normally; only the drawing catches up smoothly.
-  const items = [], long = matchMedia("(min-width: 1270px)"), cases = $(".cases");
-  let vh = 0, end = 1, y = scrollY, frame = 0, last = 0, tops = [];
-  const topOf = (el) => { let t = 0; for (; el; el = el.offsetParent) t += el.offsetTop; return t; }; // ignores transforms
-  const between = (el, from, to) => () => { const t = topOf(el); return [t - from * vh, t - to * vh]; };
-  const scrub = (el, frames, range, { easing = "linear", pseudo, keep } = {}) => {
-    const a = el.animate(frames, { duration: 1000, easing, fill: "both", pseudoElement: pseudo });
-    a.cancel();
-    items.push({ el, a, range, keep, at: 1, s: 0, e: 0 });
-  };
-  const put = (it) => {
-    const p = it.off || (!it.keep && it.s < 0) ? 1 : Math.min(1, Math.max(0, (y - it.s) / (it.e - it.s)));
-    if (p === it.at || !Number.isFinite(p)) return; // e.g. an element that is no longer laid out
-    it.at = p;
-    if (p === 1 && !it.keep) it.a.cancel(); else it.a.currentTime = p * 1000;
-  };
-  const paint = () => {
-    const f = Math.min(1, Math.max(0, y / end));
-    fill.style.transform = long.matches ? `scaleY(${f})` : `scaleX(${f})`;
-    let here = 0;
-    tops.forEach((t, i) => { if (y >= t - 1) here = i; });
-    ticks.forEach((b, i) => { b.classList.toggle("past", i <= here); b.classList.toggle("now", i === here); });
-    items.forEach(put);
-  };
-  const run = (t) => {
-    const dt = Math.min(64, t - last || 16);
-    last = t;
-    y += (scrollY - y) * (calm.matches ? 1 : 1 - Math.exp(-dt / 70));
-    if (Math.abs(scrollY - y) < 0.4) y = scrollY;
-    paint();
-    frame = y === scrollY ? 0 : requestAnimationFrame(run);
-  };
-  const wake = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(run); } };
-  const measure = () => {
-    vh = root.clientHeight;
-    end = Math.max(1, root.scrollHeight - Math.max(innerHeight, vh) - 2);
-    tops = parts.map((p, i) => (i ? Math.min(end, topOf(p) - vh * 0.4) : 0));
-    ticks.forEach((b, i) => { const f = Math.min(1, Math.max(0, i ? (topOf(parts[i]) - 76) / end : 0)); b.style.top = f * 100 + "%"; b.style.setProperty("--f", f); });
-    if (cases.classList.contains("pile")) {
-      // A sheet that is taller than the screen scrolls past instead of sticking, so all of it can be read.
-      const base = parseFloat(getComputedStyle(cases).getPropertyValue("--from"));
-      $$(".case", cases).forEach((c, i) => c.classList.toggle("tall", c.offsetHeight + base + i * 14 > vh - 12));
-      cases.classList.toggle("hold", !$(".case:last-child", cases).classList.contains("tall"));
-    }
-    for (const it of items) {
-      let [s, e] = it.range();
-      // Anything near the end of the page must be finished by the time the page stops scrolling.
-      if (e > end) { s -= e - end; e = end; }
-      it.s = s; it.e = Math.max(e, s + 1); it.at = -1;
-    }
-    paint();
-  };
-
-  if (canMove && !calm.matches) {
-    // Headings: a rule is drawn, then the words rise from behind it.
-    const rise = { transform: ["translateY(105%)", "none"], clipPath: ["inset(-12% -4% 106% -4%)", "inset(-12% -4% -25% -4%)"] };
-    const split = (h) => {
-      const words = h.textContent.trim().split(/\s+/).map((word) => { const w = document.createElement("span"); w.className = "w"; w.setAttribute("aria-hidden", "true"); w.textContent = word; return w; });
-      h.setAttribute("aria-label", h.textContent);
-      h.replaceChildren(...words.flatMap((w, i) => (i ? [" ", w] : [w])));
-      return words;
-    };
-    split($("h1")).forEach((w, i) => w.animate(rise, { delay: i * 32, duration: 620, easing: ease, fill: "backwards" }));
-    parts.slice(1).forEach((part) => {
-      const words = split($("h2", part)), big = part.matches(".close"), step = big ? 0.035 : 0.018;
-      scrub(part, growX, between(part, 1, 0.62), { pseudo: "::before", easing: "ease-out" });
-      words.forEach((w, i) => scrub(w, rise, between(part, 0.94 - i * step, 0.78 - i * step), { easing: ease }));
-    });
-
-    // Opening: two depths. The claim lingers while the evidence moves on.
-    const roomy = matchMedia("(min-width: 1001px)"), open = $(".open"), out = () => [0, topOf(open) + open.offsetHeight];
-    if (roomy.matches) {
-      scrub(open.children[0], { transform: ["none", "translateY(90px)"] }, out, { keep: true });
-      scrub(open.children[1], { transform: ["none", "translateY(-40px)"] }, out, { keep: true });
-    }
-
-    // Rows and columns are written in from the left, each as it arrives.
-    const wipe = { clipPath: ["inset(-4px 100% -4px 0)", "inset(-4px -4px -4px 0)"], transform: ["translateX(-28px)", "none"] };
-    $$(".cols > *, .rows > *, .notes li, .facts div, .steps li, .terms > *").forEach((el) => {
-      const n = el.matches(".cols > *, .terms > *") && innerWidth > 820 ? [...el.parentNode.children].indexOf(el) * 0.06 : 0;
-      scrub(el, wipe, between(el, 0.98 - n, 0.8 - n), { easing: "ease-out" });
-    });
-
-    // Refusals and the rejected quote: sheets that slide over one another and recede.
-    cases.classList.add("pile");
-    const files = $$(".case", cases);
-    files.forEach((c, i) => c.style.setProperty("--i", i));
-    // Where each sheet reaches its place. Worked out from heights, because a stuck sheet reports where it is stuck.
-    const lands = (i) => {
-      let t = topOf(cases);
-      for (let n = 0; n < i; n++) t += files[n].offsetHeight + parseFloat(getComputedStyle(files[n]).marginBottom);
-      return t - (files[i].classList.contains("tall") ? vh * 0.6 : parseFloat(getComputedStyle(files[i]).top));
-    };
-    files.forEach((c, i) => {
-      if (files[i + 1]) scrub(c, { transform: ["none", `scale(${i ? 0.97 : 0.94})`] }, () => [lands(i + 1) - vh * 0.5, lands(i + 1)], { keep: true });
-      const [edge, tag] = arrive[c.dataset.state];
-      scrub(c, edge, () => [lands(i) - vh * 0.4, lands(i) - vh * 0.08], { pseudo: "::before" });
-      if (i < 2) scrub($(".tag", c), tag, () => [lands(i) - vh * 0.2, lands(i) - vh * 0.06]);
-    });
-    // Held in place while the skipped words are struck out; then the verdict.
-    scrub($(".compare del"), draw("1.5px"), () => [lands(2) + vh * 0.02, lands(2) + vh * 0.24]);
-    scrub($(".tag.bad", cases), thump, () => [lands(2) + vh * 0.25, lands(2) + vh * 0.31]);
-
-    // The record: a line reads down the page and the values fill in behind it.
-    const box = $(".scan"), beam = document.createElement("div"), read = 0.76;
-    beam.className = "scan-line";
-    box.append(beam);
-    scrub(beam, [{ transform: "translateY(-100%)", opacity: 1 }, { transform: "none", opacity: 1 }], () => [topOf(box) - read * vh, topOf(box) + box.offsetHeight - read * vh]);
-    $$(".record tbody tr").forEach((tr) => {
-      const within = (from, to) => () => { const t = topOf(tr) - read * vh, h = Math.max(tr.offsetHeight, 70); return [t + h * from, t + h * to]; };
-      const m = $("mark", tr), tag = $(".tag", tr);
-      scrub(tr.cells[1], { clipPath: ["inset(0 100% 0 0)", "inset(0 0 0 0)"] }, within(0.1, m ? 0.5 : 0.9));
-      if (m) scrub(m, draw(), within(0.6, 1.3));
-      if (tag) scrub(tag, stamp, m ? within(1.3, 1.6) : within(0.9, 1.3));
-    });
-
-    // Results: the score comes forward while one block per scenario lands, the failed one last.
-    const units = $(".units"), blocks = $$("i", units);
-    scrub($(".score .n"), { transform: ["scale(.42)", "none"] }, between($(".score"), 0.95, 0.42), { easing: "ease-out" });
-    blocks.forEach((u, i) => {
-      const at = i === 28 ? 0.36 : 0.86 - i * 0.015;
-      scrub(u, { transform: ["scaleY(0)", "none"] }, between(units, at, at - 0.07), { easing: "ease-out" });
-    });
-    $$(".runs .bar span").forEach((b) => scrub(b, growX, between(b.parentNode, 0.94, 0.6), { easing: "ease-out" }));
-
-    // The pilot: the line reaches each step as you do.
-    const steps = $(".steps");
-    scrub(steps, { transform: ["scaleY(0)", "none"] }, () => [topOf(steps) - 0.82 * vh, topOf(steps) + steps.offsetHeight - 0.62 * vh], { pseudo: "::before" });
-
-    // Keyboard focus can land on something still being written in: show it at once.
-    addEventListener("focusin", (e) => items.forEach((it) => { if (!it.keep && it.el.contains(e.target)) { it.off = true; put(it); } }));
-    const rest = () => items.forEach((it) => { it.a.cancel(); it.at = -1; });
-    addEventListener("beforeprint", rest);
-    addEventListener("afterprint", measure);
-    calm.addEventListener("change", () => { if (calm.matches) { rest(); items.length = 0; cases.classList.remove("pile", "hold"); measure(); } });
-  }
-  addEventListener("scroll", wake, { passive: true });
-  addEventListener("resize", measure);
-  if ("ResizeObserver" in window) new ResizeObserver(measure).observe(document.body);
-  measure();
-
-  if (canMove && !calm.matches) {
-    // Opening: text from the real sample documents, in the order they turn over.
-    const docs = [
-      ["remote-work.md", "Eligibility", "Employees who have completed their 3-month probation period may work remotely up to 3 days per week.", "Core hours", "Everyone should be reachable during core hours, 10:00 to 15:00 in their local time zone, Monday to Friday."],
-      ["time-off.md", "Time Off", "This page covers vacation, sick leave and parental leave for full-time employees.", "Vacation", "Full-time employees receive 22 days of paid vacation per calendar year, accrued monthly."],
-      ["security-incident.md", "How and when", "Suspected incidents must be reported to security@halden.example within 1 hour of discovery.", "No-blame reporting", "Nobody will be disciplined for reporting an incident they caused by mistake."],
-      ["travel-expense.md", "Booking", "All flights and hotels must be booked through the internal travel portal.", "Meals", "Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel."],
-      ["equipment-policy.pdf, page 1", "Equipment and Device Policy", "Owned by IT Operations. Effective date: 1 March 2026.", "Laptops", "Every employee receives a company laptop."],
-    ];
-    const deck = document.createElement("div");
-    deck.className = "deck";
-    deck.setAttribute("aria-hidden", "true");
-    docs.forEach(([file, ...lines], i) => {
-      const card = document.createElement("div"), loc = document.createElement("div");
-      card.style.zIndex = docs.length - i;
-      loc.className = "loc"; loc.textContent = file;
-      card.append(loc, ...lines.map((text, n) => {
-        const p = document.createElement("p");
-        p.className = n % 2 ? "off" : "h"; p.textContent = text;
-        return p;
-      }));
-      deck.append(card);
-    });
-    $(".page").append(deck);
-    const turn = { transform: ["rotateX(0deg)", "rotateX(92deg)"] }, found = 500 + docs.length * 190 + 260;
-    const opening = scene($(".page"), [
-      ...$$(":scope > div", deck).map((c, i) => [c, turn, 500 + i * 190, 420, "cubic-bezier(.5, 0, .8, .4)"]),
-      [$(".page mark"), draw(), found + 150, 950, pen],
-      [$(".verdict .tag"), stamp, found + 1200, 260],
-    ], () => { deck.hidden = true; });
-    const again = $(".replay");
-    again.hidden = false;
-    again.addEventListener("click", () => { deck.hidden = false; opening.play(); });
-
-    // The path of a question, left to right, ending at the source check.
-    const path = $(".path");
-    if (!$(".journey.live")) scene(path, [
-      [path, growX, 0, 1300, "linear", "::before"],
-      [path.lastElementChild, draw(), 1100, 420, pen],
-    ]);
-
-    const byEl = new Map(scenes.map((sc) => [sc.trigger, sc]));
-    const seen = new IntersectionObserver((es) => es.forEach((e) => {
-      if (e.isIntersecting) { seen.unobserve(e.target); byEl.get(e.target).play(); }
-    }), { rootMargin: "0px 0px -5% 0px" });
-    scenes.forEach((sc) => seen.observe(sc.trigger));
-
-    const settle = () => { seen.disconnect(); scenes.forEach((sc) => sc.finish()); };
-    addEventListener("beforeprint", settle);
-    calm.addEventListener("change", () => { if (calm.matches) { settle(); again.hidden = true; } });
-  }
-}
+  if (!calm.matches && !navigator.connection?.saveData && webgl()) start();
 </script>
 </body>
 </html>

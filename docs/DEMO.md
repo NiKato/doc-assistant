@@ -24,10 +24,10 @@ Every start makes the demo new, so you can rehearse as often as you like. Your o
 
 | | Do | Say |
 |---|---|---|
-| **1. A checked answer** (1 min) | **Ask a question** tab: click the example about security incidents. Point at the marked quote, then open "How this was checked". | "It answers from your documents only, and shows the sentence it used. The program, not the AI, checks that the sentence is really there, word for word." |
-| **2. No guessing** (1 min) | Under "Other examples", click the pension question, then the site lead. | "This isn't in the documents, so it says so. And here three offices match, so it asks which one." |
-| **3. Who must do what** (1 min) | **Obligations** tab: tick "Only with a deadline". Show one line and its quote. Untick, and point at "Download all as CSV". | "This is the list you'd otherwise make by hand before an audit. The AI makes a first draft and a person confirms each line. It can miss some, so it also shows sentences that sound like a duty but have no line." |
-| **4. A policy changes** (1½ min) | **Documents** tab: next to the security incident policy click **Replace** and pick `demo/security-incident.md`. Click **See what changed**: it opens the changed sentences. Then **Ask a question** and click the security incident example again. | "Security shortened a deadline. It shows the sentence that changed and marks the old lines as out of date. The answer is now 30 minutes, from the new text." |
+| **1. A checked answer** (1 min) | **Ask** tab: click the example about security incidents. Point at the underlined quote. | "It answers from your documents only, and shows the sentence it used. The program, not the AI, checks that the sentence is really there, word for word." |
+| **2. No guessing** (1 min) | Below the answer, click the pension question, then the site lead. | "This isn't in the documents, so it says so. And here three offices match, so it asks which one." |
+| **3. Who must do what** (1 min) | **Obligations** tab: open **More filters** and tick "Has a deadline". Open **Quote** under one line. Untick, and point at "Download as CSV". | "This is the list you'd otherwise make by hand before an audit. The AI makes a first draft and a person confirms each line. It can miss some, so it also shows what may be missing." |
+| **4. A policy changes** (1½ min) | **Documents** tab: next to the security incident policy click **Replace** and pick `demo/security-incident.md`. Click **See what changed**: it opens the changed sentences. Then open **Ask** and click the security incident example again. | "Security shortened a deadline. It shows the sentence that changed and marks the old lines as out of date. The answer is now 30 minutes, from the new text." |
 | **5. Stop** (½ min) | Leave the 30-minute answer on the screen. | "What would you want to ask your own documents?" Then listen. |
 
 ## Be straight about

@@ -1,18 +1,15 @@
 <section id="guide" aria-labelledby="guide-title"><div class="wrap">
-  <div class="about">
-    <h2 id="guide-title">Recorded demo</h2>
-    <p>This is the real app with the documents of a made-up company. A local AI model ({{model}}) wrote the answers on a laptop on {{date}}, and this page replays them. Nothing you type is sent anywhere.</p>
-    <p class="small"><a href="/#pilot">Try it on your own documents</a> <a href="/#results">What it gets wrong</a></p>
-  </div>
+  <h2 id="guide-title">Recorded demo</h2>
+  <p>The real app with a made-up company’s documents. {{model}} wrote these answers on a laptop on {{date}}. Nothing you type is sent.</p>
   <ol>
-    <li><button type="button" class="link" id="step-ask">Ask how fast to report a security incident</button></li>
-    <li><button type="button" class="link" id="step-duties">See who must do what, and by when</button></li>
-    <li><button type="button" class="link" id="step-change">Replace the security policy with a stricter one</button></li>
-    <li><button type="button" class="link" id="step-again">Ask the same question again</button></li>
+    <li><button type="button" class="link" id="step-ask">Ask a question</button></li>
+    <li><button type="button" class="link" id="step-duties">See who must do what</button></li>
+    <li><button type="button" class="link" id="step-change">Change the policy</button></li>
+    <li><button type="button" class="link" id="step-again">Ask again</button></li>
   </ol>
   <p id="guide-state" class="small" role="status"></p>
 </div></section>
-<noscript><p class="wrap">This demo needs JavaScript. The <a href="/#try">case study</a> shows recorded answers without it.</p></noscript>
+<noscript><p class="wrap">This demo needs JavaScript. The <a href="/#try">home page</a> shows recorded answers without it.</p></noscript>
 <div id="next" hidden>
-  <div class="wrap row"><span id="next-text" class="small"></span><button type="button" class="link" id="next-go"></button><a href="/#pilot" id="next-end" hidden>Try it on your own documents</a></div>
+  <div class="wrap row"><button type="button" class="link" id="next-go"></button><a href="/#pilot" id="next-end" hidden>Try it on your own documents</a></div>
 </div>
