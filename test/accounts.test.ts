@@ -112,7 +112,7 @@ describe.skipIf(!bin)("accounts", () => {
     accounts = openAccounts(config, mailer, log, (userId) => recordForPerson(db, userId, { action: "person.reset_password" }));
     await db.ready();
     await accounts.ready();
-    const deps = { db, accounts, mailer, publicUrl: SITE, site: config, log, root: join(tmpdir(), "katodoc-not-there"), workspaces: none, exports: noExports, orgLimits: {}, shared: { server: { maxBodyBytes: 1000, maxBatchFiles: 1, llmConcurrency: 1, maxQueue: 1 }, limiter: new Limiter(1, 1), log }, attempts: { take: (...a: Parameters<Attempts["take"]>) => attempts.take(...a) } as Attempts };
+    const deps = { db, accounts, mailer, publicUrl: SITE, site: config, log, root: join(tmpdir(), "katodoc-not-there"), workspaces: none, exports: noExports, orgLimits: {}, serverKeeps: { questions: 365, records: 0 }, shared: { server: { maxBodyBytes: 1000, maxBatchFiles: 1, llmConcurrency: 1, maxQueue: 1 }, limiter: new Limiter(1, 1), log, checkLlm: async () => true }, attempts: { take: (...a: Parameters<Attempts["take"]>) => attempts.take(...a) } as Attempts };
     server = createServer(createAccountsHandler(deps));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;
@@ -389,6 +389,39 @@ describe.skipIf(!bin)("accounts", () => {
       for (const proto of [undefined, "http", "https, http"]) expect((await b.send("GET", "/me", undefined, { "x-forwarded-proto": proto })).body.code).toBe("HTTPS_REQUIRED");
       expect((await b.send("GET", "/health", undefined, { "x-forwarded-proto": undefined })).body).toEqual({ status: "ok" });
     });
+
+    it("gives out the pages without a sign-in, locked down, and nothing else from their folder", async () => {
+      const b = new Browser();
+      for (const path of ["/", "/invite", "/reset", "/ui/settings.js", "/ui/account.css"]) {
+        const page = await b.get(path);
+        expect([path, page.status]).toEqual([path, 200]);
+        expect(page.headers).toMatchObject({ "strict-transport-security": "max-age=31536000", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-frame-options": "DENY" });
+        const policy = String(page.headers["content-security-policy"]);
+        for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "frame-ancestors 'none'", "base-uri 'none'"]) expect(policy.split("; ")).toContain(rule);
+        expect(policy).not.toMatch(/unsafe|\*/);
+        const post = await b.post(path);
+        expect([post.status, post.headers["allow"]]).toEqual([405, "GET"]);
+      }
+      for (const path of ["/ui/other.js", "/ui/", "/ui/../pages.ts", "/ui/%2e%2e/pages.ts", "/index.html"]) expect([401, 404], path).toContain((await b.get(path)).status);
+      expect((await b.send("GET", "/", undefined, { "x-forwarded-proto": "http" })).body).toMatchObject({ code: "HTTPS_REQUIRED" });
+    });
+
+    it("lists the workspaces somebody may open, and doesn't name the others", async () => {
+      const [t, other] = await Promise.all([team(), team()]);
+      const [board] = await db.withTenant(t, (tx) => tx.query<{ id: string }>("INSERT INTO katodoc.workspaces (org_id, slug, name, access) VALUES ($1, 'board', 'Board', 'restricted') RETURNING id", [t.orgId]));
+      const seen = async (b: Browser) => (await b.get("/me")).body.organizations.map((o: any) => [o.address, o.workspaces.map((w: any) => w.address).sort()]);
+      const all = [[t.slug, ["board", "main"]]];
+      const open = [[t.slug, ["main"]]];
+      expect(await Promise.all(ROLES.map((role) => seen(t[role].browser)))).toEqual(ROLES.map((role) => (role === "owner" || role === "admin" ? all : open)));
+      expect(await seen(other.owner.browser)).toEqual([[other.slug, ["main"]]]);
+      await db.withTenant(t, (tx) => tx.query("INSERT INTO katodoc.workspace_members (org_id, workspace_id, user_id) VALUES ($1, $2, $3)", [t.orgId, board!.id, t.member.id]));
+      expect([await seen(t.member.browser), await seen(t.viewer.browser)]).toEqual([all, open]);
+      // An admin without a second factor can't open anything, and isn't shown what there would be.
+      expect((await t.admin.browser.post("/me/second-factor/remove", { password: PASSWORD, code: t.admin.factor!.backupCodes[0] })).status).toBe(200);
+      const again = new Browser();
+      await again.signIn(t.admin.email);
+      expect(await seen(again)).toEqual([[t.slug, []]]);
+    });
   });
 
   describe("roles", () => {
@@ -591,7 +624,7 @@ describe.skipIf(!bin)("accounts", () => {
       await expect(openOrganization(db, input, operator, deliver)).rejects.toMatchObject({ code: "CONFLICT" });
       expect((await b.get(`/o/${input.slug}`)).body.code).toBe("SECOND_FACTOR_NEEDED");
       await secondFactor(b);
-      expect((await b.get(`/o/${input.slug}`)).body).toEqual({ address: input.slug, name: "First d.o.o.", role: "owner" });
+      expect((await b.get(`/o/${input.slug}`)).body).toEqual({ address: input.slug, name: "First d.o.o.", role: "owner", daysKept: { questions: 365, records: 0, securityLog: 0 } });
     });
   });
 

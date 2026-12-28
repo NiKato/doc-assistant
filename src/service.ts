@@ -357,6 +357,10 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     newTrace,
     /** Fails if files can't be scanned for malware right now, though they should be. */
     checkScanner: () => scanner.check(),
+    /** Only where people have accounts. Elsewhere the ids are the labels of the keys, and are shown as they are. */
+    people: async (ids: string[]): Promise<Record<string, string> | undefined> => book?.names([...new Set(ids)]),
+    /** What happens to every document before it is used, for people to see. */
+    protection: async () => ({ scanner: scanner.name, redaction: await redaction() }),
     getRetriever,
     reloadIndex,
 

@@ -17,6 +17,7 @@ import { HttpError, LargeFile, readJson, send, STATUS_BY_CODE } from "../http";
 import { routes } from "../routes";
 import { matchPath, type Method, type Route, type Shared } from "../routes/route";
 import { clientIp, sameOrigin, secure, type Site } from "../security";
+import { multiPages, sendPage } from "../pages";
 import { forClient } from "../workspaces";
 import type { Person } from "./accounts";
 import { type AuthRoute, authRoutes, type Deps, type Membership, type Request } from "./routes";
@@ -44,6 +45,7 @@ export interface HandlerDeps extends Deps {
 
 export function createAccountsHandler(deps: HandlerDeps) {
   const { db, accounts, attempts, site, log, workspaces, shared } = deps;
+  const pages = multiPages();
   /** When each key's "last used" was written, so that it is written once an hour and not at every request. */
   const keyNoted = new Map<string, number>();
 
@@ -150,6 +152,11 @@ export function createAccountsHandler(deps: HandlerDeps) {
         return send(res, ok ? 200 : 503, { status: ok ? "ok" : "degraded" });
       }
       secure(req, res, site);
+      const page = pages[path];
+      if (page) {
+        if (req.method !== "GET") throw new HttpError(405, "METHOD_NOT_ALLOWED", `Use GET for ${path}`, { allow: "GET" });
+        return sendPage(res, page);
+      }
       const { target, params } = find(path, req.method);
       const ip = clientIp(req, site);
       const userAgent = req.headers["user-agent"];

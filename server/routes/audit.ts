@@ -21,5 +21,5 @@ async function list(c: Call) {
     userId: q.get("user") ?? undefined,
     limit: Math.min(Math.max(Number(q.get("limit") ?? 200) || 200, 1), 1000),
   });
-  return send(c.res, 200, { mode: c.workspace.service.audit.mode, count: records.length, records });
+  return send(c.res, 200, { mode: c.workspace.service.audit.mode, count: records.length, records, people: await c.workspace.service.people(records.map((r) => r.userId)) });
 }

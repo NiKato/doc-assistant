@@ -1,6 +1,6 @@
 /**
  * The server for several organisations: accounts, members, invites and access keys, and for each workspace its own
- * documents, questions, register and records. An API only: the pages are phase 3 of docs/RFC-MULTI-TENANCY.md.
+ * documents, questions, register and records. The page is the same as for one organisation, plus accounts (server/pages.ts).
  */
 import { createServer } from "node:http";
 import { fileKeyProvider } from "../src/crypto/keyProvider";
@@ -16,6 +16,7 @@ import { Limiter } from "./limiter";
 import { openExports } from "../src/tenancy/exports";
 import { recordForPerson } from "../src/tenancy/securityLog";
 import { EVERY_MS, openHousekeeping } from "./housekeeping";
+import { modelCheck } from "./routes/health";
 import { openWorkspaces, workspacesConfig } from "./workspaces";
 
 const log = (line: Record<string, unknown>) => console.log(JSON.stringify(line));
@@ -44,7 +45,8 @@ setInterval(() => void housekeeping.run(), EVERY_MS).unref();
 const server = createServer(
   createAccountsHandler({
     db, accounts, mailer, attempts: new Attempts(), publicUrl: config.publicUrl, site: config, log,
-    root: work.root, workspaces, exports, orgLimits: work.orgLimits, shared: { server: work.limits, limiter, log },
+    root: work.root, workspaces, exports, orgLimits: work.orgLimits, serverKeeps: { questions: work.app.audit.retentionDays, records: work.app.records.retentionDays },
+    shared: { server: work.limits, limiter, log, checkLlm: modelCheck(work.app) },
   }),
 );
 server.requestTimeout = 120_000; // for a request to arrive in full, uploads included; answers may take longer

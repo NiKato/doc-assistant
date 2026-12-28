@@ -46,7 +46,11 @@ strong { font-weight: 600; }
 label { display: block; font-size: 15px; color: var(--blue); }
 h2 label { font: inherit; }
 label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); font-size: 16px; }
-label.check input { width: 20px; height: 20px; accent-color: var(--blue); }
+label.check input { appearance: none; flex: none; display: grid; place-content: center; width: 22px; height: 22px; margin: 0; border: 1.5px solid var(--blue); border-radius: 4px; background: var(--ground); }
+label.check input[type=radio] { border-radius: 50%; }
+label.check input:checked::before { content: ""; width: 14px; height: 14px; background: var(--blue); clip-path: polygon(12% 48%, 0 62%, 40% 98%, 100% 18%, 86% 6%, 38% 72%); }
+label.check input[type=radio]:checked::before { width: 12px; height: 12px; clip-path: circle(50%); }
+@media (forced-colors: active) { label.check input { appearance: auto; } }
 input[type=password], input[type=text], input[type=date], input[type=number], textarea, select {
   width: 100%; min-height: 48px; padding: 10px 12px; font: 400 17px/1.45 var(--text); color: var(--ink);
   background: var(--ground); border: 1.5px solid var(--blue); border-radius: 6px;

@@ -21,17 +21,26 @@ const el = (tag, props = {}, ...children) => {
 /** replaceChildren without the "null" text node a skipped optional part would otherwise leave. */
 const fill = (node, ...children) => node.replaceChildren(...children.filter((c) => c !== null && c !== undefined));
 
-let key = sessionStorage.getItem(KEY_STORE) || localStorage.getItem(KEY_STORE);
+/** On a server for several organisations people sign in with an account (server/ui/account.js), not with a key. */
+const accounts = document.documentElement.hasAttribute("data-accounts");
+/** There, every request goes to one workspace: /o/<organisation>/w/<workspace>. */
+let base = "";
+/** There, names by the ids that decisions and log entries are kept under. */
+let people = {};
+const who = (id) => (accounts ? people[id] || "Somebody no longer known" : id);
+
+let key = accounts ? null : sessionStorage.getItem(KEY_STORE) || localStorage.getItem(KEY_STORE);
 let isAdmin = false;
 let kinds = [];
 
 async function api(path, init = {}) {
-  const res = await fetch(path, {
+  const res = await fetch(base + path, {
     ...init,
-    headers: { authorization: `Bearer ${key}`, ...(init.headers || {}) },
+    headers: { ...(accounts ? {} : { authorization: `Bearer ${key}` }), ...(init.headers || {}) },
   });
   if (res.status === 401) {
-    signOut("Your access key was not accepted. Please sign in again.");
+    if (accounts) sessionEnded();
+    else signOut("Your access key was not accepted. Please sign in again.");
     throw new Error("unauthorized");
   }
   return res;
@@ -121,39 +130,42 @@ function showState(body) {
   showStatus(body);
   $("outdated").hidden = !body.outdated;
   library = { empty: Boolean(body.index.missing || body.index.documents === 0), samples: body.samples };
-  fill($("ask-start"), library.empty ? noDocuments() : null);
+  fill($("ask-start"), library.empty ? noDocuments() : accounts && !body.index.ok ? readAgain() : null);
   const samples = !library.empty && library.samples && library.samples.state !== "available";
   for (const b of document.querySelectorAll(".sample")) b.hidden = !samples;
 }
+const STATE = accounts ? "/status" : "/health";
 const refreshState = () =>
-  api("/health")
+  api(STATE)
     .then((r) => r.json())
     .then(showState)
     .catch(() => {});
 
 async function connect() {
   $("status").textContent = "Connecting…";
-  const res = await api("/health", { signal: AbortSignal.timeout(20_000) });
+  const res = await api(STATE, { signal: AbortSignal.timeout(20_000) });
   const body = await res.json();
   const loc = body.dataLocation;
   if (loc) {
     $("where").textContent =
       loc.mode === "cloud"
         ? `Questions and passages from your documents are sent to ${loc.processors.join(" and ")}.`
-        : "Your documents and questions stay on your own servers.";
+        : accounts
+          ? "No outside AI service gets your documents or questions."
+          : "Your documents and questions stay on your own servers.";
     $("where").hidden = false;
   }
   isAdmin = body.role === "admin";
   for (const n of document.querySelectorAll(".admin-only")) n.hidden = !isAdmin;
   showState(body);
-  await loadKinds(body.extractionKinds || ["policy"]);
+  if (!$("tab-extract").hidden || !accounts) await loadKinds(body.extractionKinds || ["policy"]);
   const today = new Date().toISOString().slice(0, 10);
   $("audit-since").value = today;
   $("audit-until").value = today;
   $("signin").hidden = true;
   $("app").hidden = false;
   $("signout").hidden = false;
-  $("question").focus();
+  if (!accounts) $("question").focus();
 }
 
 function signOut(message = "") {
@@ -195,27 +207,29 @@ $("signin-form").addEventListener("submit", async (e) => {
     if (err.message !== "unauthorized") unreachable();
   }
 });
-$("signout").addEventListener("click", () => signOut());
+$("signout").addEventListener("click", () => (accounts ? signOutOfAccount() : signOut()));
 
 // ------------------------------------------------------------ tabs
 
-for (const tab of document.querySelectorAll("[role=tab]")) {
-  tab.addEventListener("click", () => {
-    for (const t of document.querySelectorAll("[role=tab]")) {
-      const selected = t === tab;
-      t.setAttribute("aria-selected", String(selected));
-      $(t.getAttribute("aria-controls")).hidden = !selected;
-      if (selected && t.id === "tab-extract") {
-        loadSources();
-        if (!records.running) loadSaved();
-      }
-      if (selected && t.id === "tab-docs") loadDocuments();
-      if (selected && t.id === "tab-duties") loadDuties();
-      if (selected && t.id === "tab-audit") loadAudit();
-      if (selected && t.id === "tab-evals") loadEvals();
-    }
-  });
+/** What a tab loads each time it is opened. */
+const ON_OPEN = {
+  "tab-extract": () => {
+    loadSources();
+    if (!records.running) loadSaved();
+  },
+  "tab-docs": () => loadDocuments(),
+  "tab-duties": () => loadDuties(),
+  "tab-audit": () => loadAudit(),
+  "tab-evals": () => loadEvals(),
+};
+function selectTab(tab) {
+  for (const t of document.querySelectorAll("[role=tab]")) {
+    t.setAttribute("aria-selected", String(t === tab));
+    $(t.getAttribute("aria-controls")).hidden = t !== tab;
+  }
+  ON_OPEN[tab.id]?.();
 }
+for (const tab of document.querySelectorAll("[role=tab]")) tab.addEventListener("click", () => selectTab(tab));
 
 $("more").addEventListener("click", () => {
   const open = $("more-tabs").hidden;
@@ -250,6 +264,8 @@ const ERROR_TEXT = {
 };
 
 function describeError(body) {
+  // With accounts the server's words are written for whoever reads them, and there is no folder to sync.
+  if (accounts) return body.message || (body.code === "INDEX_MISSING" ? (isAdmin ? "Add the first one in the Documents tab." : ERROR_TEXT.INDEX_MISSING) : "Unexpected error.");
   if (body.code === "INDEX_MISSING" && isAdmin) return "Add the first one in the Documents tab, or run npm run sync if they are already in the documents folder.";
   return ERROR_TEXT[body.code] || body.message || "Unexpected error.";
 }
@@ -282,7 +298,7 @@ async function ask(question, fresh = false) {
     let result;
     if ((res.headers.get("content-type") || "").includes("ndjson")) {
       for await (const e of events(res)) {
-        if (e.event === "queued") stage(e.ahead === 1 ? "Waiting for 1 earlier request" : `Waiting for ${e.ahead} earlier requests`);
+        if (e.event === "queued") stage(!e.ahead ? "Waiting for the model" : e.ahead === 1 ? "Waiting for 1 earlier request" : `Waiting for ${e.ahead} earlier requests`);
         if (e.event === "passages") {
           stage("Writing the answer");
           $("found").replaceChildren(renderFound(e.passages));
@@ -350,7 +366,7 @@ function reusedNote(reused, question) {
 let warmedAt = -Infinity;
 for (const sign of ["focus", "input"]) {
   $("question").addEventListener(sign, () => {
-    if (!key || performance.now() - warmedAt < 60_000) return;
+    if (!(key || base) || performance.now() - warmedAt < 60_000) return;
     warmedAt = performance.now();
     api("/warm", { method: "POST" }).catch(() => {});
   });
@@ -824,7 +840,7 @@ async function loadSaved() {
       // Different types have different columns, so each gets its own file.
       el("div", {}, ...types.map((t) => csv(types.length > 1 ? `CSV: ${t} (${list.filter((r) => r.kind === t).length})` : "Download all as CSV", t))),
     ),
-    el("p", { class: "small quiet note" }, "Only you can open these."),
+    el("p", { class: "small quiet note" }, accounts ? "Only you can open these here. An export by an owner contains them too." : "Only you can open these."),
     el(
       "table",
       { class: "plain saved" },
@@ -894,10 +910,11 @@ async function loadDocuments() {
     if (!body.files) {
       return $("doclist").replaceChildren(el("p", {}, `${body.chunks} passages indexed. Ask your administrator to run a sync to list documents.`));
     }
-    if (!body.files.length && !(body.archived || []).length) return $("doclist").replaceChildren(noDocuments());
+    if (!body.files.length && !(body.archived || []).length && !(body.notIndexed || []).length) return $("doclist").replaceChildren(noDocuments());
     const archived = body.archived || [];
     const action = (name, source) => el("button", { type: "button", class: "link", "aria-label": `${name} ${source}`, onclick: () => docAction(name.toLowerCase(), source) }, name);
-    const nameCell = (title, source, note) => el("td", {}, el("strong", {}, title), el("p", { class: "loc" }, source), note ? el("p", { class: "small" }, note) : null);
+    const nameCell = (title, source, note, more = null) => el("td", {}, el("strong", {}, title), el("p", { class: "loc" }, source), note ? el("p", { class: "small" }, note) : null, more);
+    const actions = isAdmin || accounts; // with an account, everybody can download what they may read
     const version = (v) => (v ? `v${v}` : "–");
     fill(
       $("doclist"),
@@ -908,7 +925,7 @@ async function loadDocuments() {
         el(
           "thead",
           {},
-          el("tr", {}, el("th", {}, "Document"), el("th", {}, "Version"), isAdmin ? el("th", {}, "") : null),
+          el("tr", {}, el("th", {}, "Document"), el("th", {}, "Version"), actions ? el("th", {}, accounts ? "Actions" : "") : null),
         ),
         el(
           "tbody",
@@ -917,9 +934,9 @@ async function loadDocuments() {
             el(
               "tr",
               {},
-              nameCell(f.title, f.source, f.removedPassages.length ? `${plural(f.removedPassages.length, "hidden instruction")} to the AI removed` : null),
+              nameCell(f.title, f.source, f.removedPassages.length ? `${plural(f.removedPassages.length, "hidden instruction")} to the AI removed` : null, accounts ? documentDetails(f) : null),
               el("td", { class: "num", "data-label": "Version" }, new Date(f.indexedAt).toLocaleDateString() + (f.version > 1 ? ` (version ${f.version})` : "")),
-              isAdmin ? el("td", { class: "actions" }, replaceAction(f.source), action("Archive", f.source), action("Delete", f.source)) : null,
+              actions ? el("td", { class: "actions" }, accounts ? downloadAction(f.source) : null, ...(isAdmin ? [replaceAction(f.source), action("Archive", f.source), action("Delete", f.source)] : [])) : null,
             ),
           ),
         ),
@@ -946,6 +963,7 @@ async function loadDocuments() {
             ),
           )
         : null,
+      ...((body.notIndexed || []).length ? notUsed(body.notIndexed, action) : []).filter(Boolean),
     );
   } catch (err) {
     if (err.message !== "unauthorized") $("doclist").replaceChildren(errorBox("Could not reach the server."));
@@ -1055,6 +1073,7 @@ $("upload-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const files = [...$("upload-files").files];
   if (!files.length) return;
+  const restricted = accounts && $("upload-restricted").checked ? "&access=restricted" : "";
   const folder = $("upload-folder").value.trim().replace(/^\/+|\/+$/g, "");
   $("upload-btn").disabled = true;
   const lines = [];
@@ -1062,7 +1081,7 @@ $("upload-form").addEventListener("submit", async (e) => {
   try {
     for (const f of files) {
       const name = folder ? `${folder}/${f.name}` : f.name;
-      const res = await api(`/admin/documents?filename=${encodeURIComponent(name)}`, { method: "POST", body: f });
+      const res = await api(`/admin/documents?filename=${encodeURIComponent(name)}${restricted}`, { method: "POST", body: f });
       const body = await res.json();
       if (!res.ok) lines.push(el("li", { class: "problem" }, `${name}: ${describeError(body)}`));
       else if (!body.indexed) lines.push(el("li", { class: "problem" }, `${body.source}: saved, but could not be read (${body.failure}). It is not used for answers.`));
@@ -1097,6 +1116,7 @@ async function loadDuties() {
     if (!res.ok) return $("duties-list").replaceChildren(problem(body));
     const before = duties;
     duties = body;
+    people = body.people || people;
     renderDutiesSide();
     renderRun(body.run);
     // While documents are being read, redraw the list only when one finished: an open row stays open.
@@ -1264,7 +1284,7 @@ function renderDutyDocument(d, lines, filtering) {
                   l.kind === "permission" ? el("p", { class: "small quiet" }, "Permission or benefit") : null,
                   l.flags.length ? el("div", { class: "check-line" }, tag("bad", "Not in the quote"), ...l.flags.map((f) => el("p", { class: "small problem" }, FLAG[f.reason](f)))) : null,
                   l.found ? null : el("div", { class: "check-line" }, tag("bad", "Quote missing"), el("p", { class: "small problem" }, l.replacement ? "This quote is no longer in the document. It now says:" : "This quote is no longer in the document, and no sentence resembles it. Remove the line if the duty is gone."), l.replacement ? quote(l.replacement.quote, false) : null),
-                  l.checked ? el("p", { class: "small quiet" }, `Checked by ${l.checked.by}, ${new Date(l.checked.at).toLocaleDateString()}`) : null,
+                  l.checked ? el("p", { class: "small quiet" }, `Checked by ${who(l.checked.by)}, ${new Date(l.checked.at).toLocaleDateString()}`) : null,
                   // The proof is one click away; a line with a problem, or being corrected, shows it at once.
                   el(
                     "details",
@@ -1301,7 +1321,7 @@ function renderDutyDocument(d, lines, filtering) {
               "div",
               { class: "check-line", "data-line": r.id, tabindex: "-1" },
               el("p", {}, r.text),
-              el("p", { class: "small quiet" }, `By ${r.by}, ${new Date(r.at).toLocaleDateString()}.`),
+              el("p", { class: "small quiet" }, `By ${who(r.by)}, ${new Date(r.at).toLocaleDateString()}.`),
               canReview(d) ? el("div", { class: "line-actions" }, action("Undo", r.text, () => undoReview(d, r.id))) : null,
             ),
           ),
@@ -1421,6 +1441,7 @@ async function decide(id, path, init) {
       $("duties-run").replaceChildren(errorBox(describeError(body)));
       return $("duties-run").scrollIntoView({ block: "center" });
     }
+    people = { ...people, ...body.people };
     renderRun(duties.run); // clears an earlier error
     duties.documents = duties.documents.map((x) => (x.source === body.document.source ? body.document : x));
     editing = null;
@@ -1463,6 +1484,7 @@ $("audit-form").addEventListener("submit", (e) => {
 });
 
 async function loadAudit() {
+  if (accounts && $("audit-type").value === "security") return loadSecurityLog();
   const q = new URLSearchParams({ since: $("audit-since").value, until: $("audit-until").value, limit: "200" });
   if ($("audit-type").value) q.set("type", $("audit-type").value);
   if ($("audit-status").value) q.set("status", $("audit-status").value);
@@ -1471,6 +1493,7 @@ async function loadAudit() {
     const res = await api(`/admin/audit?${q}`);
     const body = await res.json();
     if (!res.ok) return $("auditlist").replaceChildren(errorBox(describeError(body)));
+    people = { ...people, ...body.people };
     if (body.mode === "off") return $("auditlist").replaceChildren(el("p", {}, "The audit log is turned off on this server (AUDIT_LOG_CONTENT=off)."));
     if (!body.records.length) return $("auditlist").replaceChildren(el("p", { class: "quiet" }, "No entries for these filters."));
     $("auditlist").replaceChildren(
@@ -1528,7 +1551,7 @@ function renderAuditRecord(r) {
     el(
       "details",
       {},
-      el("summary", {}, el("time", { datetime: r.at }, new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })), el("span", { class: "quiet" }, r.userId), el("span", { class: "what" }, what), outcome ? tag(...outcome) : null),
+      el("summary", {}, el("time", { datetime: r.at }, new Date(r.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })), el("span", { class: "quiet" }, who(r.userId)), el("span", { class: "what" }, what), outcome ? tag(...outcome) : null),
       el(
         "div",
         { class: "detail" },
@@ -1788,5 +1811,7 @@ function save(blob, name) {
 
 // ------------------------------------------------------------ start
 
-if (key) connect().catch((err) => err.message !== "unauthorized" && unreachable());
+// With accounts, server/ui/account.js starts the page.
+if (accounts) $("signin-form").remove();
+else if (key) connect().catch((err) => err.message !== "unauthorized" && unreachable());
 else signOut();

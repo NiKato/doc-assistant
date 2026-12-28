@@ -39,6 +39,18 @@ export function documentBook(db: Database, ref: WorkspaceRef, limits: Defaults =
   };
 
   return {
+    async names(ids) {
+      const [keys, people] = [ids.filter((id) => id.startsWith("key:")).map((id) => id.slice(4)), ids.filter((id) => !id.startsWith("key:"))];
+      const rows = await within((tx) =>
+        tx.query<{ id: string; name: string }>(
+          `SELECT u.id, u.name FROM katodoc_auth."user" u WHERE u.id = ANY($2)
+           UNION ALL SELECT 'key:' || k.id, k.label FROM katodoc.api_keys k WHERE k.org_id = $1 AND k.id::text = ANY($3)`,
+          [orgId, people, keys],
+        ),
+      );
+      return Object.fromEntries(rows.map((r) => [r.id, r.name]));
+    },
+
     async readable({ userId, role }) {
       if (role && readsEveryDocument(role)) return "all";
       const rows = await within((tx) =>

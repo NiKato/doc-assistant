@@ -79,7 +79,7 @@ function guardedBook(book: DocumentBook, log: Log): DocumentBook {
   const g = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => guarded(call, log, "documents in the database");
   return {
     readable: g(book.readable), prepare: g(book.prepare), uploaded: g(book.uploaded), indexed: g(book.indexed), removed: g(book.removed), details: g(book.details),
-    access: g(book.access), setAccess: g(book.setAccess), downloaded: g(book.downloaded), redactsPersonal: g(book.redactsPersonal), setRedactsPersonal: g(book.setRedactsPersonal),
+    names: g(book.names), access: g(book.access), setAccess: g(book.setAccess), downloaded: g(book.downloaded), redactsPersonal: g(book.redactsPersonal), setRedactsPersonal: g(book.setRedactsPersonal),
   };
 }
 

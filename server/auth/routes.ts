@@ -10,9 +10,10 @@ import type { TenantContext } from "../../src/tenancy/context";
 import { acceptInvite, findInvite, invite, openInvites, revokeInvite } from "../../src/tenancy/invites";
 import { asManager, changeRole, leave, listMembers, type Manager, removeMember } from "../../src/tenancy/members";
 import { type Defaults, usageOf } from "../../src/tenancy/limits";
-import { DELETE_AFTER_DAYS, retentionOf, SECURITY_LOG_MIN_DAYS, setRetention, startDeletion, stopDeletion } from "../../src/tenancy/lifecycle";
+import { daysKept, DELETE_AFTER_DAYS, retentionOf, SECURITY_LOG_MIN_DAYS, setRetention, startDeletion, stopDeletion } from "../../src/tenancy/lifecycle";
 import type { Exports } from "../../src/tenancy/exports";
 import { needsSecondFactor, type OrgPermission, type Permission, type Role, ROLES } from "../../src/tenancy/permissions";
+import { workspacesFor } from "../../src/tenancy/organizations";
 import { checkLog, readLog } from "../../src/tenancy/logReview";
 import type { WorkspaceRegistry } from "../../src/tenancy/registry";
 import { type Actor, recordForPerson } from "../../src/tenancy/securityLog";
@@ -35,6 +36,8 @@ export interface Deps {
   exports: Exports;
   /** What an organisation may use, unless the operator set something else for it. */
   orgLimits: Defaults;
+  /** Days the server keeps things if an organisation asks for nothing shorter. 0: forever. */
+  serverKeeps: { questions: number; records: number };
   log: (line: Record<string, unknown>) => void;
 }
 
@@ -158,7 +161,10 @@ const account: AuthRoute[] = [
       const [organizations, leaving] = await Promise.all([d.db.find.organizations(person.id), d.db.find.leaving(person.id)]);
       return {
         name: person.name, email: person.email, secondFactor: person.secondFactor,
-        organizations: organizations.map((o) => ({ address: o.slug, name: o.name, role: o.role, secondFactorNeeded: needsSecondFactor(o.role) && !person.secondFactor })),
+        organizations: await Promise.all(organizations.map(async (o) => {
+          const secondFactorNeeded = needsSecondFactor(o.role) && !person.secondFactor;
+          return { address: o.slug, name: o.name, role: o.role, secondFactorNeeded, workspaces: secondFactorNeeded ? [] : await workspacesFor(d.db, o, person.id) };
+        })),
         /** Their own organisations that are about to be deleted. They can still keep them. */
         ...(leaving.length && { leaving: leaving.map((o) => ({ address: o.slug, name: o.name, deletesAt: o.deletesAt })) }),
       };
@@ -282,7 +288,12 @@ const invites: AuthRoute[] = [
 const joined = (a: { role: Role }, secondFactor: boolean) => ({ status: "ok", role: a.role, secondFactorNeeded: needsSecondFactor(a.role) && !secondFactor });
 
 const organization: AuthRoute[] = [
-  { method: "GET", path: "/o/:org", for: "member", permission: "organization.see", handle: ({ org }) => ({ address: org.slug, name: org.name, role: org.role }) },
+  { method: "GET", path: "/o/:org", for: "member", permission: "organization.see", handle: async ({ org }, d) => {
+    const own = await d.db.withTenant(org, (tx) => retentionOf(tx, org.orgId));
+    // For everybody: people may know how long their questions are kept. 0: forever.
+    const daysKeptHere = { questions: daysKept(own.questions, d.serverKeeps.questions), records: daysKept(own.records, d.serverKeeps.records), securityLog: own.securityLog ?? 0 };
+    return { address: org.slug, name: org.name, role: org.role, daysKept: daysKeptHere };
+  } },
   { method: "POST", path: "/o/:org/leave", for: "member", permission: "organization.see", handle: ({ org }, d) => leave(d.db, org) },
   { method: "GET", path: "/o/:org/members", for: "member", permission: "members.manage", handle: async ({ org }, d) => ({ members: await listMembers(d.db, org) }) },
   {

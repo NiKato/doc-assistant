@@ -95,8 +95,8 @@ describe.skipIf(!bin)("an organisation's life", () => {
     exports = openExports({ db, root, master, workspaces, log, partBytes: 40_000 });
     housekeeping = openHousekeeping({ db, root, app, workspaces, exports, mailer, removeExpired: async () => {}, log });
     server = createServer(createAccountsHandler({
-      db, accounts, mailer, attempts: { take: (...a: Parameters<Attempts["take"]>) => attempts.take(...a) } as Attempts, publicUrl: SITE, site: config, log, root, workspaces, exports, orgLimits,
-      shared: { server: { maxBodyBytes: 200_000, maxBatchFiles: 5, llmConcurrency: 4, maxQueue: 200 }, limiter, log },
+      db, accounts, mailer, attempts: { take: (...a: Parameters<Attempts["take"]>) => attempts.take(...a) } as Attempts, publicUrl: SITE, site: config, log, root, workspaces, exports, orgLimits, serverKeeps: { questions: 365, records: 0 },
+      shared: { server: { maxBodyBytes: 200_000, maxBatchFiles: 5, llmConcurrency: 4, maxQueue: 200 }, limiter, log, checkLlm: async () => true },
     }));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;

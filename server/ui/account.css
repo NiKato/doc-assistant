@@ -1,0 +1,58 @@
+/* Only for pages with accounts; everything else is in app.css. */
+input[type=email] { width: 100%; min-height: 48px; padding: 10px 12px; font: 400 17px/1.45 var(--text); color: var(--ink); background: var(--ground); border: 1.5px solid var(--blue); border-radius: 6px; }
+input:read-only { border-color: var(--rule); color: var(--ink-2); }
+h2:focus:not(:focus-visible), h2[tabindex]:focus { outline: 0; }
+
+/* where one is */
+.place { max-width: 46%; font-size: 16px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+select.place { width: auto; min-height: 44px; padding: 4px 8px; flex: 0 1 auto; }
+.place ~ #signout { flex: none; }
+.place ~ .status:empty { min-width: 0; }
+
+/* forms */
+.signin { max-width: 440px; }
+.signin > * + * { margin-top: 16px; }
+form.account-form { display: grid; gap: 20px; justify-items: start; width: 100%; max-width: 440px; margin: 0; }
+.signin > div > .account-form, .signin > .account-form { margin-top: 24px; }
+.account-form label:not(.check) { margin-bottom: 4px; }
+.account-form > div { width: 100%; }
+.account-form .problem:empty, .problem:empty { display: none; }
+.steps, .detail { display: grid; gap: 16px; justify-items: start; }
+.steps:focus { outline: 0; }
+.detail > *, .steps > * { max-width: 100%; }
+.detail > div, .detail > details, .steps > div, .steps > details { width: 100%; }
+fieldset { margin: 0; padding: 0; border: 0; }
+legend { padding: 0; font-size: 15px; color: var(--blue); }
+.people { margin-left: 30px; }
+
+/* always dark on white: that is what cameras expect */
+.qr { width: 232px; max-width: 100%; background: #fff; border: 1px solid var(--rule); }
+.qr path { fill: #15326e; }
+.secret { font-size: 18px; font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; user-select: all; }
+.codes { display: grid; grid-template-columns: repeat(2, max-content); gap: 0 32px; user-select: text; }
+
+#notes:not(:empty) { padding-bottom: 16px; }
+#more-tabs:not([hidden]) { flex-basis: 100%; }
+
+/* settings */
+#settings .out { display: grid; gap: 48px; }
+#settings h3 { margin: 0 0 8px; }
+.settings > li { border-top: 1px solid var(--rule); }
+.settings > li:last-child { border-bottom: 1px solid var(--rule); }
+.settings summary { font-size: 17px; padding-block: 12px; }
+.settings .detail { padding: 4px 0 28px; }
+.settings .detail table { width: 100%; }
+.facts > div { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 4px 20px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.facts dt { color: var(--blue); }
+.facts + .small { margin-top: 12px; }
+.detail .facts { width: 100%; }
+#members td select { max-width: 160px; }
+td .detail.small { gap: 6px; padding-bottom: 12px; }
+
+@media (max-width: 760px) {
+  .facts > div { grid-template-columns: minmax(0, 1fr); }
+  .top .wrap { flex-wrap: wrap; padding-block: 12px; }
+  .status:empty { display: none; }
+  #signout { margin-left: auto; }
+  .place { max-width: 50%; }
+}

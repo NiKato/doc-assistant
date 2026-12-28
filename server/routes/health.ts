@@ -1,11 +1,15 @@
 import type { AppConfig } from "../../src/config";
 import { describeKinds } from "../../src/extraction/schemas";
+import type { KnowledgeService } from "../../src/service";
 import type { TenantContext } from "../../src/tenancy/context";
 import { can } from "../../src/tenancy/permissions";
 import { send } from "../http";
 import { type Call, installation, type Route } from "./route";
 
-export const healthRoutes: Route[] = [{ method: "GET", path: "/health", permission: "public", handle: health }];
+export const healthRoutes: Route[] = [
+  { method: "GET", path: "/health", permission: "public", handle: health },
+  { method: "GET", path: "/status", permission: "read", handle: status },
+];
 
 /**
  * Where documents and questions are processed, for the page to state plainly. "self-hosted" means
@@ -20,35 +24,62 @@ export function dataLocation(app: AppConfig): { mode: "self-hosted" | "cloud"; p
     : { mode: "self-hosted", processors: [app.llm.provider === "ollama" ? `Ollama at ${new URL(app.llm.ollama.host).hostname}` : app.llm.provider] };
 }
 
-async function health({ res, ctx, workspace: { app, service }, shared }: Call<TenantContext | undefined>) {
-  const { checkLlm, outdated } = installation({ shared });
-  let index: Record<string, unknown>;
-  let indexOk = true;
+/** A cloud provider isn't asked: there is no free way to. */
+export const modelCheck = (app: AppConfig) => async (): Promise<boolean> => {
+  if (app.llm.provider !== "ollama") return true;
+  try {
+    return (await fetch(`${app.llm.ollama.host}/api/version`, { signal: AbortSignal.timeout(2000) })).ok;
+  } catch {
+    return false;
+  }
+};
+
+/** What the page has to know about a workspace before it can offer anything. Nothing in it is about the server's own folders or settings. */
+async function about({ ctx, workspace: { app, service }, shared }: Pick<Call, "ctx" | "workspace" | "shared">) {
+  const [index, llmOk] = await Promise.all([indexOf(service), shared.checkLlm()]);
+  return {
+    status: index.ok && llmOk ? "ok" : "degraded",
+    index,
+    llm: { ok: llmOk, provider: app.llm.provider, model: app.llm.model },
+    encrypted: service.storage.encrypted,
+    role: can(ctx, "documents.manage") ? "admin" : "user",
+    extractionKinds: describeKinds().map((k) => k.kind),
+    dataLocation: dataLocation(app),
+    samples: await service.samples(),
+    ...(await service.protection()),
+  };
+}
+
+async function indexOf(service: KnowledgeService) {
   try {
     await service.getRetriever();
-    index = { ok: true, embedder: service.embedder.id, documents: await service.documentCount() };
+    return { ok: true as const, embedder: service.embedder.id, documents: await service.documentCount() };
   } catch (err) {
-    indexOk = false;
     // Nothing indexed yet, as opposed to an index that is damaged or was made with another model.
-    index = { ok: false, error: (err as Error).message, missing: (err as { code?: string }).code === "INDEX_MISSING" };
+    return { ok: false as const, error: (err as Error).message, missing: (err as { code?: string }).code === "INDEX_MISSING" };
   }
-  const llmOk = await checkLlm();
-  const ok = indexOk && llmOk;
-  const admin = ctx !== undefined && can(ctx, "documents.manage");
-  const body = ctx
-    ? {
-        status: ok ? "ok" : "degraded",
-        index,
-        llm: { ok: llmOk, provider: app.llm.provider, model: app.llm.model },
-        queue: shared.limiter.stats,
-        encrypted: service.storage.encrypted,
-        audit: { mode: service.audit.mode, writeErrors: service.audit.writeErrors },
-        role: admin ? "admin" : "user",
-        extractionKinds: describeKinds().map((k) => k.kind),
-        dataLocation: dataLocation(app),
-        samples: await service.samples(),
-        outdated: admin && outdated(),
-      }
-    : { status: ok ? "ok" : "degraded" };
-  return send(res, ok ? 200 : 503, body);
+}
+
+async function status(c: Call) {
+  const now = await about(c);
+  if (c.shared.installation || now.index.ok) return send(c.res, 200, now);
+  // One organisation of several: what is wrong with the files is for whoever runs the server.
+  c.shared.log({ level: "error", msg: "index", workspace: c.ctx.workspaceId, error: now.index.error });
+  return send(c.res, 200, { ...now, index: { ok: false, missing: now.index.missing } });
+}
+
+async function health({ res, ctx, workspace, shared }: Call<TenantContext | undefined>) {
+  const { outdated } = installation({ shared });
+  const { service } = workspace;
+  if (!ctx) {
+    const ok = (await indexOf(service)).ok && (await shared.checkLlm());
+    return send(res, ok ? 200 : 503, { status: ok ? "ok" : "degraded" });
+  }
+  const now = await about({ ctx, workspace, shared });
+  return send(res, now.status === "ok" ? 200 : 503, {
+    ...now,
+    queue: shared.limiter.stats,
+    audit: { mode: service.audit.mode, writeErrors: service.audit.writeErrors },
+    outdated: now.role === "admin" && outdated(),
+  });
 }

@@ -16,6 +16,8 @@ export interface Shared {
   server: ServerLimits;
   limiter: Limiter;
   log: (line: Record<string, unknown>) => void;
+  /** Whether the model server answers. */
+  checkLlm: () => Promise<boolean>;
   /** Only in a server for one organisation. */
   installation?: Installation;
 }
@@ -23,7 +25,6 @@ export interface Shared {
 /** What concerns the installation and no organisation in it. */
 export interface Installation {
   evals: EvalJobs;
-  checkLlm: () => Promise<boolean>;
   outdated: () => boolean;
 }
 

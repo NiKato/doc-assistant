@@ -1,6 +1,6 @@
 # RFC: KatoDoc for many client organisations
 
-Status: **steps 1 to 8 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
+Status: **steps 1 to 8 and the pages (section 8) built, step 9 is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
 Everything under "What exists" was read in the code. Everything else is a proposal.
 
 ## 1. Summary
@@ -264,7 +264,9 @@ New dependencies: `pg`, `better-auth`, `nodemailer`. The zip for exports is writ
 
 Database tests start a temporary PostgreSQL and never use an existing one. If none is installed they are reported as skipped, not passed.
 
-## 8. Phase 3: pages
+## 8. Phase 3: pages (done)
+
+Built in `server/pages.ts` and `server/ui/{account,organization,settings,qr}.js` with `account.css`; tests in `test/pages.test.ts`. New for them: `GET /status`, the workspaces in `GET /me`, `daysKept` in `GET /o/:org`, and names beside decisions and log entries. Checked by hand against a real server in one browser (Chromium), not in Safari, Firefox or on a real phone.
 
 Same design rules as now: short text, navy and blue, Atkinson, no counters. The recorded demo is built from `server/ui/`, so new elements stay hidden unless the server reports multi mode, and `npm run build:site` runs with every change.
 
@@ -276,7 +278,7 @@ Same design rules as now: short text, navy and blue, Atkinson, no counters. The 
 6. Export and delete.
 7. Browser checks at computer and phone size, in light and dark, by keyboard, for each role.
 
-`server/ui/app.js` has 1,789 lines; the new pages go into separate files, added to the fixed list of served files.
+The new pages are in separate files, added to the fixed list of served files.
 
 A workspace is meant for one client or matter, showing only the parts it needs.
 
@@ -299,7 +301,7 @@ Steps 1 and 2 need none of these.
 - **It weakens the strongest isolation KatoDoc has.** One server per client can't leak between clients. Keep offering that for sensitive clients; `TENANCY=single` exists for this.
 - **It adds duties, not only features:** backups, updates, incident response, a data processing agreement, and a person on call.
 - **Cloud models are unmeasured here.** No accuracy or speed result in this repo used them. D4 depends on that test.
-- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 8 have been built and run, and the malware scan only against a stand-in for ClamAV.
+- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 8 and the pages have been built and run, and the malware scan only against a stand-in for ClamAV.
 
 ## Sources
 

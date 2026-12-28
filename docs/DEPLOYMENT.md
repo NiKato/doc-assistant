@@ -214,7 +214,7 @@ Tested on PostgreSQL 14 and 15. Not yet on 17 or 18, which are the versions to i
 
 ### Several organisations
 
-**Not ready for clients.** With `TENANCY=multi` one server holds several organisations, each with its own documents, questions, register, records and logs. It is an API: there are no pages yet, and links in emails point to pages that don't exist yet (phase 3 of [the plan](RFC-MULTI-TENANCY.md)). Installing it for clients is not covered yet either (step 9). A single install is unchanged.
+**Not ready for clients.** With `TENANCY=multi` one server holds several organisations, each with its own documents, questions, register, records and logs. People sign in on its pages (below); everything the pages do also works through the API. Installing it for clients is not covered yet (step 9 of [the plan](RFC-MULTI-TENANCY.md)). A single install is unchanged.
 
 To try it on your own computer:
 
@@ -222,9 +222,22 @@ To try it on your own computer:
 2. Make a master key: `npm run encryption -- new-key`, and keep a copy apart from the data. Everything stored is encrypted here; without the key the server doesn't start.
 3. In `.env`: `TENANCY=multi`, `MASTER_KEY_FILE`, `PUBLIC_URL=http://localhost:8080`, `AUTH_SECRET=` (from `openssl rand -base64 32`) and `MAIL_FOLDER=mail-out`. Emails are then written to that folder, not sent.
 4. `npm run organization -- --address acme --name "Acme" --owner anna@example.com` opens an organisation and invites its first owner. If the invite runs out, the same command sends a new one.
-5. `npm run serve`. Accounts and members: `server/auth/routes.ts`. Documents and questions: the routes at the top of `server/app.ts`, under `/o/acme/w/main`, for example `POST /o/acme/w/main/ask`. Programs with an access key can use the short address (`POST /ask`): the key says which workspace.
+5. `npm run serve`, then open the link in the newest file in `mail-out`.
+
+For programs: accounts and members are in `server/auth/routes.ts`. Documents and questions are the routes at the top of `server/app.ts`, under `/o/acme/w/main`, for example `POST /o/acme/w/main/ask`. Programs with an access key can use the short address (`POST /ask`): the key says which workspace.
 
 On a server, `PUBLIC_URL` must be `https://`. KatoDoc doesn't speak https itself, so a proxy such as Caddy or nginx stands in front, is the only way in, and sets `X-Forwarded-For` and `X-Forwarded-Proto` itself. Then set `TRUST_PROXY=true`. Emails need `SMTP_URL` and `MAIL_FROM`.
+
+The pages:
+
+- **Invite, sign-in, new password.** The links in emails open `/invite` and `/reset`. The secret part of a link stands after the `#`, so it reaches no server log, and the page takes it out of the address at once. Owners and admins set up their second factor before anything opens; the QR code is drawn in the browser.
+- **The app** as in a single install, for the workspace named in the header. Somebody with several gets a list there. The address names the organisation, the workspace and the tab, so a link leads a colleague to the same place, if they may see it.
+- **Documents:** who added one and when, whether it was checked for malware, who may read it, the original file, and files that couldn't be read, with a way to try again.
+- **Members** (owners and admins): invite, change a role, remove.
+- **Audit log:** the type "Security" shows the security log and checks it.
+- **Settings:** for everybody the own account and how this workspace treats documents, as the server reports it, including that whoever runs the server can technically read them. For owners and admins also personal data, access keys and limits; for owners how long things are kept, the export and the deletion.
+
+A single install doesn't serve or load any of this. Not in the pages yet: making a workspace, and limiting one to certain members.
 
 How it works:
 

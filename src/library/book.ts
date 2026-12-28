@@ -54,6 +54,8 @@ export interface DocumentBook {
   setAccess(who: Reader, source: string, access: Access, readers: string[]): Promise<DocumentAccess>;
   /** Written before the file is sent: no entry, no download. */
   downloaded(who: Reader, source: string): Promise<void>;
+  /** Names of people and labels of access keys, by the ids that logs and decisions are kept under. Unknown ones are left out. */
+  names(ids: string[]): Promise<Record<string, string>>;
   redactsPersonal(): Promise<boolean>;
   setRedactsPersonal(who: Reader, on: boolean): Promise<void>;
 }

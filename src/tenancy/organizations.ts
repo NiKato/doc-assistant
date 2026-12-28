@@ -46,3 +46,14 @@ export async function openOrganization(
   else await create(db, input, actor, (tx, { orgId }) => inviteOwner(tx, orgId, input.name));
   return { created: !unclaimed };
 }
+
+/** The workspaces this person may open: the same rule as katodoc.find_workspace, which decides at every request. */
+export const workspacesFor = (db: Database, ref: { orgId: string }, userId: string): Promise<{ address: string; name: string }[]> =>
+  db.withTenant(ref, (tx) =>
+    tx.query(
+      `SELECT w.slug AS address, w.name FROM katodoc.workspaces w JOIN katodoc.memberships m ON m.org_id = w.org_id AND m.user_id = $2
+       WHERE w.org_id = $1 AND (w.access = 'organization' OR m.role IN ('owner', 'admin')
+         OR EXISTS (SELECT FROM katodoc.workspace_members x WHERE x.org_id = w.org_id AND x.workspace_id = w.id AND x.user_id = $2))
+       ORDER BY w.name, w.id`,
+      [ref.orgId, userId],
+    ));

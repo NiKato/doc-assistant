@@ -3,6 +3,7 @@
  *
  *   GET  /                       the web page for staff (server/ui/), plus its script, styles and fonts under /ui/
  *   GET  /health                 200 when the index loads and the model server answers (details and role need a key)
+ *   GET  /status                 the same details, always 200
  *   GET  /documents              what the assistant answers from: id, version, passages, removed hidden instructions,
  *                                plus archived documents
  *   POST /documents/link         {"source"} → {"path", "expiresAt"}: where to get the original file, for 60 seconds
@@ -51,8 +52,6 @@
  * Auth: `Authorization: Bearer <key>`. Keys come from API_KEYS / ADMIN_API_KEYS; admin keys can call every route.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AppConfig } from "../src/config";
 import { AppError } from "../src/errors";
@@ -65,26 +64,14 @@ import { EvalJobs } from "./evalJobs";
 import { HttpError, send, STATUS_BY_CODE } from "./http";
 import { Limiter } from "./limiter";
 import { ModelQueue } from "./modelQueue";
+import { sendPage, singlePages } from "./pages";
 import { routes } from "./routes";
 import { matchPath, type Method, type Route, type Shared } from "./routes/route";
-import { PAGE_HEADERS } from "./security";
 import { openWorkspace, type Workspace } from "./workspace";
 
 export { Limiter } from "./limiter";
 export { dataLocation } from "./routes/health";
-
-/**
- * The page, script, stylesheet and font: read once at start-up, served from memory. A fixed map, so no
- * request path ever reaches the file system.
- */
-const UI_DIR = join(import.meta.dirname, "ui");
-const FONT = { type: "font/woff2", cache: "public, max-age=604800" };
-const UI_FILES: Record<string, { file: string; type: string; cache?: string }> = {
-  "/": { file: "index.html", type: "text/html; charset=utf-8" },
-  "/ui/app.js": { file: "app.js", type: "text/javascript; charset=utf-8" },
-  "/ui/app.css": { file: "app.css", type: "text/css; charset=utf-8" },
-  "/ui/fonts/atkinson-hyperlegible-next-latin.woff2": { file: "fonts/atkinson-hyperlegible-next-latin.woff2", ...FONT },
-};
+import { modelCheck } from "./routes/health";
 
 export interface ApiDeps {
   service: KnowledgeService;
@@ -107,26 +94,15 @@ export function createApiHandler(deps: ApiDeps) {
     server,
     limiter,
     log,
+    checkLlm: deps.checkLlm ?? modelCheck(app),
     installation: {
       evals: deps.evals ?? new EvalJobs({ evalsDir: server.evalsDir, indexDir: server.evalIndexDir }),
       outdated: deps.outdated ?? (() => false),
-      checkLlm:
-        deps.checkLlm ??
-        (async () => {
-          if (app.llm.provider !== "ollama") return true;
-          try {
-            return (await fetch(`${app.llm.ollama.host}/api/version`, { signal: AbortSignal.timeout(2000) })).ok;
-          } catch {
-            return false;
-          }
-        }),
     },
   };
   // One client, one workspace: the service this process was started with.
   const workspaces = new WorkspaceRegistry<Workspace>(() => openWorkspace(app, service, new ModelQueue(limiter)), { max: 1, busy: (w) => w.registerRun.active });
-  const ui = Object.fromEntries(
-    Object.entries(UI_FILES).map(([path, f]) => [path, { body: readFileSync(join(UI_DIR, f.file)), type: f.type, cache: f.cache ?? "no-cache" }]),
-  );
+  const pages = singlePages();
 
   // Today's two kinds of key as roles. Whoever holds an admin key also runs the installation.
   const keys: { digest: Buffer; ctx: TenantContext }[] = [
@@ -145,11 +121,10 @@ export function createApiHandler(deps: ApiDeps) {
   }
 
   async function dispatch(req: IncomingMessage, res: ServerResponse, url: URL, ctx: TenantContext | undefined) {
-    const page = ui[url.pathname];
+    const page = pages[url.pathname];
     if (page) {
       if (req.method !== "GET") throw wrongMethod(url.pathname, ["GET"]);
-      res.writeHead(200, { "content-type": page.type, "cache-control": page.cache, ...PAGE_HEADERS });
-      return res.end(page.body);
+      return sendPage(res, page);
     }
 
     const path = url.pathname.replace(/\/+$/, "") || "/";

@@ -99,6 +99,7 @@ const text = (o: Own) => Buffer.from(`# Leave\n\nEmployees of ${o.word} get ${o.
 const CASES: Record<string, Case> = {
   "POST /admin/samples": { own: 409 }, // only into a workspace without documents
   "DELETE /admin/samples": {},
+  "GET /status": {},
   "GET /documents": {},
   "POST /documents/link": { body: (o) => ({ source: source(o) }), names: true },
   "GET /documents/file": { query: (o) => ({ link: o.link }), names: true },
@@ -165,16 +166,16 @@ describe.skipIf(!bin)("organisations in one server", () => {
   }
 
   /** A server that knows nothing yet: what it says comes from the files and the database. */
-  async function start(opts: { env?: Record<string, string>; open?: number; atOnce?: number; scanner?: FileScanner } = {}) {
+  async function start(opts: { env?: Record<string, string>; open?: number; atOnce?: number; scanner?: FileScanner; embedder?: LocalHashEmbedder } = {}) {
     await stop();
     const app = loadConfig({ LLM_PROVIDER: "ollama", OLLAMA_MODEL: "m", EMBEDDING_PROVIDER: "local", MASTER_KEY_FILE: join(dir, "master.key"), ...opts.env });
     const limiter = new Limiter(opts.atOnce ?? 4, 200);
-    const workspaces = openWorkspaces({ config: { app, root, open: opts.open ?? 10 }, db, master, embedder: new LocalHashEmbedder(), llm, ...(opts.scanner && { scanner: opts.scanner }), limiter, log });
+    const workspaces = openWorkspaces({ config: { app, root, open: opts.open ?? 10 }, db, master, embedder: opts.embedder ?? new LocalHashEmbedder(), llm, ...(opts.scanner && { scanner: opts.scanner }), limiter, log });
     const exports = openExports({ db, root, master, workspaces, log });
     housekeeping = openHousekeeping({ db, root, app, workspaces, exports, mailer: { send: async () => {} }, removeExpired: async () => {}, log });
     server = createServer(createAccountsHandler({
-      db, accounts, mailer: { send: async () => {} }, attempts: new Attempts(), publicUrl: SITE, site: config, log, root, workspaces, exports, orgLimits: {},
-      shared: { server: { maxBodyBytes: 200_000, maxBatchFiles: 5, llmConcurrency: 4, maxQueue: 200 }, limiter, log },
+      db, accounts, mailer: { send: async () => {} }, attempts: new Attempts(), publicUrl: SITE, site: config, log, root, workspaces, exports, orgLimits: {}, serverKeeps: { questions: 365, records: 0 },
+      shared: { server: { maxBodyBytes: 200_000, maxBatchFiles: 5, llmConcurrency: 4, maxQueue: 200 }, limiter, log, checkLlm: async () => true },
     }));
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;
@@ -830,6 +831,51 @@ describe.skipIf(!bin)("organisations in one server", () => {
       await createMasterKeyFile(join(dir, `other-${count}.key`));
       await expect(o.load(await fileKeyProvider(join(dir, `other-${count}.key`)))).rejects.toThrow(/not the master key/);
     });
+  });
+
+  it("names the people behind decisions and questions, keys by their label, and nobody else", async () => {
+    const line = async (o: Org) => (await o.owner.get(`${o.at}/obligations`)).body.documents.find((d: any) => d.source === source(o)).lines[0].id as string;
+    const id = await line(a);
+    const body = { source: source(a), id, verdict: "confirmed" };
+    const done = await a.owner.post(`${a.at}/admin/obligations/review`, body);
+    expect(done.body.people).toEqual({ [a.ownerId]: "owner" });
+    const seen = await team.viewer.browser.get(`${a.at}/obligations`);
+    expect(seen.body.people).toEqual({ [a.ownerId]: "owner" });
+    expect((await a.owner.get(`${a.at}/obligations?format=csv`)).body).toContain("owner");
+    expect((await a.owner.get(`${a.at}/obligations?format=csv`)).body).not.toContain(a.ownerId);
+
+    // A name is typed by its owner: a spreadsheet must not run it.
+    await admin("UPDATE katodoc_auth.\"user\" SET name = '=1+1' WHERE id = $1", [a.ownerId]);
+    expect((await a.owner.get(`${a.at}/obligations?format=csv`)).body).toMatch(/'=1\+1/);
+    await admin("UPDATE katodoc_auth.\"user\" SET name = 'owner' WHERE id = $1", [a.ownerId]);
+
+    const byKey = await withKey(a.key, "POST", "/admin/obligations/review", body);
+    const [[who, label]] = Object.entries(byKey.body.people) as [[string, string]];
+    expect(who).toMatch(/^key:/);
+    expect(label).not.toContain(who.slice(4));
+    const log = (await a.owner.get(`${a.at}/admin/audit`)).body;
+    expect(new Set(Object.keys(log.people))).toEqual(new Set(log.records.map((r: any) => r.userId).filter((u: string) => u in log.people)));
+    expect(Object.keys(log.people)).not.toContain(b.ownerId);
+    await a.owner.del(`${a.at}/admin/obligations/review?${new URLSearchParams({ source: source(a), id })}`);
+  });
+
+  it("reports how it treats documents, the same to everybody who can read", async () => {
+    const [mine, viewers] = [await a.owner.get(`${a.at}/status`), await team.viewer.browser.get(`${a.at}/status`)];
+    expect(mine.body).toMatchObject({ status: "ok", encrypted: true, role: "admin", scanner: "none", redaction: { secrets: true, personal: false }, dataLocation: { mode: expect.any(String), processors: expect.any(Array) } });
+    expect(viewers.body).toEqual({ ...mine.body, role: "user" });
+    expect(JSON.stringify(mine.body)).not.toMatch(/\/(Users|private|tmp|var)\/|https?:/);
+
+    // What is wrong with an index is about the server's settings: that goes to its log, not to the organisation.
+    logs.length = 0;
+    await start({ embedder: new LocalHashEmbedder(64) });
+    try {
+      const broken = await a.owner.get(`${a.at}/status`);
+      expect([broken.status, broken.body.status, broken.body.index]).toEqual([200, "degraded", { ok: false, missing: false }]);
+      expect(logs.join("\n")).toContain('"msg":"index"');
+    } finally {
+      await start();
+    }
+    expect((await a.owner.get(`${a.at}/status`)).body.index.ok).toBe(true);
   });
 
   it("tells clients that something is wrong, and only the operator what", async () => {
