@@ -76,8 +76,9 @@ input[type=file]::file-selector-button { min-height: 48px; margin-right: 12px; p
 .side > *, .side form > *, #duties-filters > .fields { max-width: 100%; }
 #duties-filters, .side form, .side textarea, .fields, #from-files, #from-text, #custom-box { width: 100%; }
 #question { font-size: 22px; line-height: 1.35; padding: 14px 16px; }
-.sample { display: block; }
-.sample.link + .sample.link { margin-left: 0; }
+/* a list of questions, one per line; a long one wraps without running into the next */
+.sample.link, .questions .link { display: block; padding-block: 10px; }
+.sample.link + .sample.link, .questions .link + .link { margin-left: 0; }
 .where { max-width: none; padding: 16px 0 40px; font-size: 15px; color: var(--ink-2); }
 .note { margin-bottom: 16px; }
 

@@ -51,9 +51,11 @@
       box.className = "sheet";
       box.dataset.state = "ask";
       const part = document.createElement("div");
+      const list = document.createElement("div");
+      list.className = "questions";
       const text = document.createElement("p");
       text.textContent = "This recording only has these questions:";
-      part.append(text, ...recording.before.answers.map((a) => {
+      list.append(...recording.before.answers.map((a) => {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "link";
@@ -61,6 +63,7 @@
         b.addEventListener("click", () => put(a.result.question));
         return b;
       }));
+      part.append(text, list);
       box.append(part);
       $("ask-empty").hidden = true;
       $("answer").replaceChildren(box);
@@ -90,7 +93,8 @@
       await load();
       bring(id);
     };
-    const first = recording.before.answers[0].result.question;
+    /** The question whose answer the policy change alters: asked before it and again after it. */
+    const first = recording.before.answers.find((a) => (a.result.citations || []).some((c) => c.source === recording.changed)).result.question;
     /** Says where the visitor is, and offers the step that follows. */
     const steps = ["step-ask", "step-duties", "step-change", "step-again"];
     const done = (id) => {

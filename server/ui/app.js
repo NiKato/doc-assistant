@@ -310,7 +310,7 @@ function otherSamples(question) {
   return [
     el(
       "div",
-      { class: "after" },
+      { class: "after questions" },
       ...all.filter((b) => b.dataset.question !== question).map((b) => el("button", { type: "button", class: "link", onclick: () => b.click() }, b.dataset.question)),
     ),
   ];

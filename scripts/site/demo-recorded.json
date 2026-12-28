@@ -1,5 +1,5 @@
 {
- "recordedAt": "2026-12-23T18:38:02.797Z",
+ "recordedAt": "2026-12-28T21:05:32.755Z",
  "model": "qwen2.5:7b",
  "changed": "samples/policies/security-incident.md",
  "kinds": {
@@ -144,7 +144,7 @@
  },
  "before": {
   "documents": {
-   "indexVersion": "2026-12-23T18:36:08.461Z",
+   "indexVersion": "2026-12-28T21:02:46.701Z",
    "embedder": "ollama:bge-m3",
    "chunks": 30,
    "files": [
@@ -155,7 +155,7 @@
      "source": "samples/handbook/onboarding.docx",
      "title": "Onboarding Guide",
      "chunks": 4,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "66fd2d9733e8dff4d46737ef708255e8e945684d87c018dec249439ac7788e07",
      "previousVersions": [],
      "removedPassages": []
@@ -167,7 +167,7 @@
      "source": "samples/handbook/remote-work.md",
      "title": "Remote Work",
      "chunks": 4,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "1e206fe8093bc5374f1478d10305015414aaf5c631d0084e0638d6866631bd81",
      "previousVersions": [],
      "removedPassages": []
@@ -179,7 +179,7 @@
      "source": "samples/handbook/time-off.md",
      "title": "Time Off",
      "chunks": 5,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "2aa1b08b43b02ff3fb1e9ad0ef9d06a4e0d1280d830287975cb79d4064d00c47",
      "previousVersions": [],
      "removedPassages": []
@@ -191,7 +191,7 @@
      "source": "samples/notes/vendor-faq.txt",
      "title": "vendor faq",
      "chunks": 1,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "3bb556652e80931e2ab8a4fa765bc598296e2959f00e7e55d4dbe5d2d716bacc",
      "previousVersions": [],
      "removedPassages": [
@@ -208,7 +208,7 @@
      "source": "samples/policies/equipment-policy.pdf",
      "title": "Equipment and Device Policy",
      "chunks": 2,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "912cc13691d74a5aa1c45097d67829d4a8bdbdfd712f8e52a38924c78d534d91",
      "previousVersions": [],
      "removedPassages": []
@@ -220,7 +220,7 @@
      "source": "samples/policies/security-incident.md",
      "title": "Security Incident Reporting Policy",
      "chunks": 4,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "9474385cb69f46d45c0a680a0e03e148999a50b4f1cd7f2107e9803318e08556",
      "previousVersions": [],
      "removedPassages": []
@@ -232,7 +232,7 @@
      "source": "samples/policies/travel-expense.md",
      "title": "Travel and Expense Policy",
      "chunks": 5,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "e679f59273195018c2e056a3bae09b6c91440cfb55313085de24d3d05adfc9c5",
      "previousVersions": [],
      "removedPassages": []
@@ -244,7 +244,7 @@
      "source": "samples/reference/benefits.json",
      "title": "Health Benefits 2026",
      "chunks": 2,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "1720e26c6b328c6477183b0af4c6f4c1ba6f7f2b75502345459ec7e7c699710b",
      "previousVersions": [],
      "removedPassages": []
@@ -256,7 +256,7 @@
      "source": "samples/reference/offices.csv",
      "title": "offices",
      "chunks": 3,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "40d4e8dd2ab190ff47961b733492de7a45c1bfa015a5aad138bd1c9b6312a76f",
      "previousVersions": [],
      "removedPassages": []
@@ -849,11 +849,69 @@
   "csv": "document,file,section,owner,applies to,kind,who,obligation,deadline,quote,to check,document changed since,read at,checked by,checked at\r\nOnboarding Guide,samples/handbook/onboarding.docx,Accounts and security,,,obligation,,enable two-factor authentication within 24 hours of receiving your accounts,within 24 hours,You must enable two-factor authentication within 24 hours of receiving your accounts.,,no,2026-12-21T13:45:42.106Z,,\r\nOnboarding Guide,samples/handbook/onboarding.docx,Accounts and security,,,obligation,,use the company password manager for all work passwords,,'- Use the company password manager for all work passwords.,,no,2026-12-21T13:45:42.106Z,,\r\nOnboarding Guide,samples/handbook/onboarding.docx,Accounts and security,,,obligation,,\"never share accounts, even with your own team\",,\"'- Never share accounts, even with your own team.\",,no,2026-12-21T13:45:42.106Z,,\r\nRemote Work,samples/handbook/remote-work.md,Eligibility,,Employees,permission or benefit,Employees,Complete 3-month probation period before working remotely.,,Employees who have completed their 3-month probation period may work remotely up to 3 days per week.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Eligibility,,Employees,obligation,,Obtain approval from a VP for fully remote arrangements.,,Fully remote arrangements need approval from a VP.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Core hours,,Employees,obligation,Everyone,Be reachable during core hours (10:00 to 15:00 local time) Monday to Friday.,,\"Everyone should be reachable during core hours, 10:00 to 15:00 in their local time zone, Monday to Friday.\",,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Core hours,,Employees,obligation,,Schedule meetings within the overlap of participants' core hours if involving more than one time zone.,,Meetings involving more than one time zone should be scheduled within the overlap of participants' core hours.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Equipment and allowances,,Employees,permission or benefit,New employees,Receive a one-time home-office stipend of 600 EUR for furniture and equipment upon joining.,,New employees receive a one-time home-office stipend of 600 EUR for furniture and equipment.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Equipment and allowances,,Employees,permission or benefit,Remote-eligible employees,\"Receive a monthly internet allowance of 50 EUR, paid with salary.\",,\"In addition, remote-eligible employees receive a monthly internet allowance of 50 EUR, paid with salary.\",,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Equipment and allowances,,Employees,obligation,,Not use company laptops for anyone other than the employee.,,Company laptops must not be used by anyone other than the employee.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Working from abroad,,Employees,obligation,,Obtain approval from People Operations and Legal to work abroad for more than 20 working days in a year.,,Longer stays require approval from People Operations and Legal because of tax and immigration rules.,number not in the quote: 20,no,2026-12-21T13:47:38.949Z,,\r\nTime Off,samples/handbook/time-off.md,Vacation,,full-time employees; part-time employees,permission or benefit,Full-time employees,\"Receive 22 days of paid vacation per calendar year, accrued monthly.\",,\"Full-time employees receive 22 days of paid vacation per calendar year, accrued monthly. Part-time employees accrue vacation pro rata to their contracted hours.\",,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Vacation,,full-time employees; part-time employees,permission or benefit,,Up to 5 unused vacation days may be carried over into the next year.,,Up to 5 unused vacation days may be carried over into the next year.,,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Vacation,,full-time employees; part-time employees,obligation,,Carried-over days must be used by March 31; any carried-over days left after that date expire.,by March 31,Carried-over days must be used by March 31; any carried-over days left after that date expire.,,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Vacation,,full-time employees; part-time employees,obligation,,Submit vacation requests of more than 5 consecutive working days to your manager at least 4 weeks in advance.,at least 4 weeks in advance,Vacation requests of more than 5 consecutive working days should be submitted to your manager at least 4 weeks in advance.,,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Sick leave,,full-time employees; part-time employees,obligation,,Provide a doctor's note if sick for more than 3 consecutive working days.,,\"If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations.\",,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Parental leave,,full-time employees; part-time employees,permission or benefit,Parents,\"Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption. Leave may be split into at most two blocks.\",within 12 months,\"Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption. Leave may be split into at most two blocks.\",,no,2026-12-21T13:49:27.165Z,,\r\nvendor faq,samples/notes/vendor-faq.txt,,,New vendors,obligation,New vendors,Complete the supplier questionnaire before a purchase order can be issued.,,New vendors must complete the supplier questionnaire before a purchase order can be issued.,,no,2026-12-21T13:51:29.573Z,,\r\nvendor faq,samples/notes/vendor-faq.txt,,,New vendors,obligation,Procurement,Procurement aims to review questionnaires within 10 working days.,within 10 working days,Procurement aims to review questionnaires within 10 working days.,,no,2026-12-21T13:51:29.573Z,,\r\nvendor faq,samples/notes/vendor-faq.txt,,,New vendors,obligation,,\"For purchases above 10,000 EUR, three competing quotes are required unless the vendor is a sole supplier.\",,\"Purchases above 10,000 EUR require three competing quotes unless the vendor is a sole supplier.\",,no,2026-12-21T13:51:29.573Z,,\r\nvendor faq,samples/notes/vendor-faq.txt,,,New vendors,obligation,,Payment terms for vendors are 45 days from invoice receipt.,45 days from invoice receipt,Payment terms for vendors are 45 days from invoice receipt.,,no,2026-12-21T13:51:29.573Z,,\r\nEquipment and Device Policy,samples/policies/equipment-policy.pdf,Page 1,IT Operations,all employees; long-term contractors,obligation,Employees,keep the operating system up to date,,Employees must keep the operating system up to date and must not disable disk encryption on company devices.,,no,2026-12-21T13:52:24.836Z,,\r\nEquipment and Device Policy,samples/policies/equipment-policy.pdf,Page 1,IT Operations,all employees; long-term contractors,obligation,Employees,not disable disk encryption on company devices,,Employees must keep the operating system up to date and must not disable disk encryption on company devices.,,no,2026-12-21T13:52:24.836Z,,\r\nEquipment and Device Policy,samples/policies/equipment-policy.pdf,Page 2,IT Operations,all employees; long-term contractors,obligation,,return all equipment within 10 working days of your last working day,within 10 working days of your last working day,All equipment must be returned within 10 working days of your last working day.,,no,2026-12-21T13:52:24.836Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,How and when,Security Engineering,all employees; contractors; interns,obligation,,Report any suspected security incident within 1 hour of discovery.,within 1 hour of discovery,Suspected incidents must be reported to security@halden.example within 1 hour of discovery.,,no,2026-12-21T13:53:35.287Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,How and when,Security Engineering,all employees; contractors; interns,obligation,,Report lost or stolen laptops to the IT service desk on the same day as reporting to security@halden.example.,on the same day,Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.,,no,2026-12-21T13:53:35.287Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,How and when,Security Engineering,all employees; contractors; interns,obligation,,Do not attempt to investigate an incident yourself.,,\"Do not attempt to investigate an incident yourself, and do not delete suspicious emails before Security Engineering has reviewed them.\",,no,2026-12-21T13:53:35.287Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,How and when,Security Engineering,all employees; contractors; interns,obligation,,Do not delete suspicious emails before Security Engineering has reviewed them.,,\"Do not attempt to investigate an incident yourself, and do not delete suspicious emails before Security Engineering has reviewed them.\",,no,2026-12-21T13:53:35.287Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,What to report,Security Engineering,all employees; contractors; interns,no line yet,,,,\"Report any suspected security incident, including lost or stolen devices, phishing emails you clicked on, accidental sharing of confidential data, and unusual account activity.\",\"sounds like a duty, but the AI made no line for it\",no,2026-12-21T13:53:35.287Z,,\r\nTravel and Expense Policy,samples/policies/travel-expense.md,Booking,Finance Operations,all employees; contractors,obligation,,All flights and hotels must be booked through the internal travel portal.,,All flights and hotels must be booked through the internal travel portal. Bookings made elsewhere are only reimbursed with prior written approval from Finance Operations.,,no,2026-12-21T13:54:58.584Z,,\r\nTravel and Expense Policy,samples/policies/travel-expense.md,Booking,Finance Operations,all employees; contractors,permission or benefit,employees,\"For flights with a scheduled duration over 6 hours, employees may book premium economy.\",,\"For flights with a scheduled duration over 6 hours, employees may book premium economy.\",,no,2026-12-21T13:54:58.584Z,,\r\nTravel and Expense Policy,samples/policies/travel-expense.md,Meals,Finance Operations,all employees; contractors,permission or benefit,,Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable.,,Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable.,,no,2026-12-21T13:54:58.584Z,,\r\nTravel and Expense Policy,samples/policies/travel-expense.md,Submitting expenses,Finance Operations,all employees; contractors,obligation,,Receipts must be submitted in the expense tool within 30 days of the end of the trip.,within 30 days,Receipts must be submitted in the expense tool within 30 days of the end of the trip. Expenses submitted later than 90 days after the trip will not be reimbursed.,,no,2026-12-21T13:54:58.584Z,,\r\n",
   "answers": [
    {
-    "answeredAt": "2026-12-23T18:34:35.908Z",
-    "seconds": 36,
+    "answeredAt": "2026-12-28T21:00:28.230Z",
+    "seconds": 81,
+    "result": {
+     "question": "How much can I expense for an external monitor?",
+     "traceId": "7f44bde8-00f6-4ee3-96a7-6341e024fa14",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.664,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.544,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.502,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.471,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.462,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You can expense up to 250 EUR for an external monitor.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2",
+       "quote": "Employees may expense one external monitor, up to 250 EUR, once every three years.",
+       "context": {
+        "text": "Employees may expense one external monitor, up to 250 EUR, once every three years. Headsets and keyboards are reimbursed up to 80 EUR each.",
+        "start": 0,
+        "end": 82
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-28T21:01:08.534Z",
+    "seconds": 40,
     "result": {
      "question": "How quickly must a security incident be reported?",
-     "traceId": "5601347e-f540-4935-a13e-044d1b43aee3",
+     "traceId": "23f5d239-65d5-450a-a6fe-ca73e403f265",
      "retrieved": [
       {
        "chunkId": "samples/policies/security-incident.md#2",
@@ -907,11 +965,11 @@
     }
    },
    {
-    "answeredAt": "2026-12-23T18:35:03.226Z",
-    "seconds": 27,
+    "answeredAt": "2026-12-28T21:01:37.552Z",
+    "seconds": 29,
     "result": {
      "question": "What is the company’s pension matching percentage?",
-     "traceId": "54d06914-12a0-45a2-b08f-9960d49a1012",
+     "traceId": "57874561-4ba9-4676-9627-d74ca4054fd7",
      "retrieved": [
       {
        "chunkId": "samples/policies/equipment-policy.pdf#0",
@@ -947,15 +1005,15 @@
      "cutoff": 0.35,
      "status": "insufficient_context",
      "decidedBy": "model",
-     "reason": "The context provided does not contain any information about the company’s pension plan or matching percentage."
+     "reason": "The provided documents do not contain any information about the company’s pension matching percentage."
     }
    },
    {
-    "answeredAt": "2026-12-23T18:35:30.283Z",
-    "seconds": 27,
+    "answeredAt": "2026-12-28T21:02:03.870Z",
+    "seconds": 26,
     "result": {
      "question": "Who is the site lead?",
-     "traceId": "9eafc9d4-f551-4d86-a83a-ff9e60ebb788",
+     "traceId": "a318a262-b717-4b84-8ecd-27a29debcd3e",
      "retrieved": [
       {
        "chunkId": "samples/reference/offices.csv#2",
@@ -990,15 +1048,15 @@
      ],
      "cutoff": 0.35,
      "status": "needs_clarification",
-     "clarifyingQuestion": "Which office's site lead are you referring to? The options are Mara Lindqvist for Berlin HQ, Okafor, Daniel for Toronto, or Tiago Moreira for Lisbon."
+     "clarifyingQuestion": "Which office's site lead are you asking about? Please specify Berlin HQ, Toronto, or Lisbon."
     }
    },
    {
-    "answeredAt": "2026-12-23T18:36:41.704Z",
-    "seconds": 31,
+    "answeredAt": "2026-12-28T21:03:24.797Z",
+    "seconds": 34,
     "result": {
      "question": "Who is the site lead in Toronto?",
-     "traceId": "39511d3c-527e-48fa-a1ed-aa085ef01b36",
+     "traceId": "2354f4de-4ba8-4fec-ae6d-c11eab77d409",
      "retrieved": [
       {
        "chunkId": "samples/reference/offices.csv#2",
@@ -1033,7 +1091,7 @@
      ],
      "cutoff": 0.35,
      "status": "answered",
-     "answer": "The site lead for the Toronto office is Okafor, Daniel.",
+     "answer": "The site lead in Toronto is Okafor, Daniel.",
      "citations": [
       {
        "chunkId": "samples/reference/offices.csv#2",
@@ -1055,7 +1113,7 @@
  },
  "after": {
   "documents": {
-   "indexVersion": "2026-12-23T18:36:43.457Z",
+   "indexVersion": "2026-12-28T21:03:26.779Z",
    "embedder": "ollama:bge-m3",
    "chunks": 30,
    "files": [
@@ -1066,7 +1124,7 @@
      "source": "samples/handbook/onboarding.docx",
      "title": "Onboarding Guide",
      "chunks": 4,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "66fd2d9733e8dff4d46737ef708255e8e945684d87c018dec249439ac7788e07",
      "previousVersions": [],
      "removedPassages": []
@@ -1078,7 +1136,7 @@
      "source": "samples/handbook/remote-work.md",
      "title": "Remote Work",
      "chunks": 4,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "1e206fe8093bc5374f1478d10305015414aaf5c631d0084e0638d6866631bd81",
      "previousVersions": [],
      "removedPassages": []
@@ -1090,7 +1148,7 @@
      "source": "samples/handbook/time-off.md",
      "title": "Time Off",
      "chunks": 5,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "2aa1b08b43b02ff3fb1e9ad0ef9d06a4e0d1280d830287975cb79d4064d00c47",
      "previousVersions": [],
      "removedPassages": []
@@ -1102,7 +1160,7 @@
      "source": "samples/notes/vendor-faq.txt",
      "title": "vendor faq",
      "chunks": 1,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "3bb556652e80931e2ab8a4fa765bc598296e2959f00e7e55d4dbe5d2d716bacc",
      "previousVersions": [],
      "removedPassages": [
@@ -1119,7 +1177,7 @@
      "source": "samples/policies/equipment-policy.pdf",
      "title": "Equipment and Device Policy",
      "chunks": 2,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "912cc13691d74a5aa1c45097d67829d4a8bdbdfd712f8e52a38924c78d534d91",
      "previousVersions": [],
      "removedPassages": []
@@ -1131,12 +1189,12 @@
      "source": "samples/policies/security-incident.md",
      "title": "Security Incident Reporting Policy",
      "chunks": 4,
-     "indexedAt": "2026-12-23T18:36:41.729Z",
+     "indexedAt": "2026-12-28T21:03:24.823Z",
      "sha256": "dbf4e82d5f0b3abb21b9b40dc69bca9b8f98e45c97ad084536d2af38364e7d13",
      "previousVersions": [
       {
        "version": 1,
-       "indexedAt": "2026-12-23T17:59:42.131Z"
+       "indexedAt": "2026-12-28T20:58:51.628Z"
       }
      ],
      "removedPassages": []
@@ -1148,7 +1206,7 @@
      "source": "samples/policies/travel-expense.md",
      "title": "Travel and Expense Policy",
      "chunks": 5,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "e679f59273195018c2e056a3bae09b6c91440cfb55313085de24d3d05adfc9c5",
      "previousVersions": [],
      "removedPassages": []
@@ -1160,7 +1218,7 @@
      "source": "samples/reference/benefits.json",
      "title": "Health Benefits 2026",
      "chunks": 2,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "1720e26c6b328c6477183b0af4c6f4c1ba6f7f2b75502345459ec7e7c699710b",
      "previousVersions": [],
      "removedPassages": []
@@ -1172,7 +1230,7 @@
      "source": "samples/reference/offices.csv",
      "title": "offices",
      "chunks": 3,
-     "indexedAt": "2026-12-23T17:59:42.131Z",
+     "indexedAt": "2026-12-28T20:58:51.628Z",
      "sha256": "40d4e8dd2ab190ff47961b733492de7a45c1bfa015a5aad138bd1c9b6312a76f",
      "previousVersions": [],
      "removedPassages": []
@@ -1784,11 +1842,69 @@
   "csv": "document,file,section,owner,applies to,kind,who,obligation,deadline,quote,to check,document changed since,read at,checked by,checked at\r\nOnboarding Guide,samples/handbook/onboarding.docx,Accounts and security,,,obligation,,enable two-factor authentication within 24 hours of receiving your accounts,within 24 hours,You must enable two-factor authentication within 24 hours of receiving your accounts.,,no,2026-12-21T13:45:42.106Z,,\r\nOnboarding Guide,samples/handbook/onboarding.docx,Accounts and security,,,obligation,,use the company password manager for all work passwords,,'- Use the company password manager for all work passwords.,,no,2026-12-21T13:45:42.106Z,,\r\nOnboarding Guide,samples/handbook/onboarding.docx,Accounts and security,,,obligation,,\"never share accounts, even with your own team\",,\"'- Never share accounts, even with your own team.\",,no,2026-12-21T13:45:42.106Z,,\r\nRemote Work,samples/handbook/remote-work.md,Eligibility,,Employees,permission or benefit,Employees,Complete 3-month probation period before working remotely.,,Employees who have completed their 3-month probation period may work remotely up to 3 days per week.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Eligibility,,Employees,obligation,,Obtain approval from a VP for fully remote arrangements.,,Fully remote arrangements need approval from a VP.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Core hours,,Employees,obligation,Everyone,Be reachable during core hours (10:00 to 15:00 local time) Monday to Friday.,,\"Everyone should be reachable during core hours, 10:00 to 15:00 in their local time zone, Monday to Friday.\",,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Core hours,,Employees,obligation,,Schedule meetings within the overlap of participants' core hours if involving more than one time zone.,,Meetings involving more than one time zone should be scheduled within the overlap of participants' core hours.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Equipment and allowances,,Employees,permission or benefit,New employees,Receive a one-time home-office stipend of 600 EUR for furniture and equipment upon joining.,,New employees receive a one-time home-office stipend of 600 EUR for furniture and equipment.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Equipment and allowances,,Employees,permission or benefit,Remote-eligible employees,\"Receive a monthly internet allowance of 50 EUR, paid with salary.\",,\"In addition, remote-eligible employees receive a monthly internet allowance of 50 EUR, paid with salary.\",,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Equipment and allowances,,Employees,obligation,,Not use company laptops for anyone other than the employee.,,Company laptops must not be used by anyone other than the employee.,,no,2026-12-21T13:47:38.949Z,,\r\nRemote Work,samples/handbook/remote-work.md,Working from abroad,,Employees,obligation,,Obtain approval from People Operations and Legal to work abroad for more than 20 working days in a year.,,Longer stays require approval from People Operations and Legal because of tax and immigration rules.,number not in the quote: 20,no,2026-12-21T13:47:38.949Z,,\r\nTime Off,samples/handbook/time-off.md,Vacation,,full-time employees; part-time employees,permission or benefit,Full-time employees,\"Receive 22 days of paid vacation per calendar year, accrued monthly.\",,\"Full-time employees receive 22 days of paid vacation per calendar year, accrued monthly. Part-time employees accrue vacation pro rata to their contracted hours.\",,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Vacation,,full-time employees; part-time employees,permission or benefit,,Up to 5 unused vacation days may be carried over into the next year.,,Up to 5 unused vacation days may be carried over into the next year.,,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Vacation,,full-time employees; part-time employees,obligation,,Carried-over days must be used by March 31; any carried-over days left after that date expire.,by March 31,Carried-over days must be used by March 31; any carried-over days left after that date expire.,,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Vacation,,full-time employees; part-time employees,obligation,,Submit vacation requests of more than 5 consecutive working days to your manager at least 4 weeks in advance.,at least 4 weeks in advance,Vacation requests of more than 5 consecutive working days should be submitted to your manager at least 4 weeks in advance.,,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Sick leave,,full-time employees; part-time employees,obligation,,Provide a doctor's note if sick for more than 3 consecutive working days.,,\"If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations.\",,no,2026-12-21T13:49:27.165Z,,\r\nTime Off,samples/handbook/time-off.md,Parental leave,,full-time employees; part-time employees,permission or benefit,Parents,\"Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption. Leave may be split into at most two blocks.\",within 12 months,\"Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption. Leave may be split into at most two blocks.\",,no,2026-12-21T13:49:27.165Z,,\r\nvendor faq,samples/notes/vendor-faq.txt,,,New vendors,obligation,New vendors,Complete the supplier questionnaire before a purchase order can be issued.,,New vendors must complete the supplier questionnaire before a purchase order can be issued.,,no,2026-12-21T13:51:29.573Z,,\r\nvendor faq,samples/notes/vendor-faq.txt,,,New vendors,obligation,Procurement,Procurement aims to review questionnaires within 10 working days.,within 10 working days,Procurement aims to review questionnaires within 10 working days.,,no,2026-12-21T13:51:29.573Z,,\r\nvendor faq,samples/notes/vendor-faq.txt,,,New vendors,obligation,,\"For purchases above 10,000 EUR, three competing quotes are required unless the vendor is a sole supplier.\",,\"Purchases above 10,000 EUR require three competing quotes unless the vendor is a sole supplier.\",,no,2026-12-21T13:51:29.573Z,,\r\nvendor faq,samples/notes/vendor-faq.txt,,,New vendors,obligation,,Payment terms for vendors are 45 days from invoice receipt.,45 days from invoice receipt,Payment terms for vendors are 45 days from invoice receipt.,,no,2026-12-21T13:51:29.573Z,,\r\nEquipment and Device Policy,samples/policies/equipment-policy.pdf,Page 1,IT Operations,all employees; long-term contractors,obligation,Employees,keep the operating system up to date,,Employees must keep the operating system up to date and must not disable disk encryption on company devices.,,no,2026-12-21T13:52:24.836Z,,\r\nEquipment and Device Policy,samples/policies/equipment-policy.pdf,Page 1,IT Operations,all employees; long-term contractors,obligation,Employees,not disable disk encryption on company devices,,Employees must keep the operating system up to date and must not disable disk encryption on company devices.,,no,2026-12-21T13:52:24.836Z,,\r\nEquipment and Device Policy,samples/policies/equipment-policy.pdf,Page 2,IT Operations,all employees; long-term contractors,obligation,,return all equipment within 10 working days of your last working day,within 10 working days of your last working day,All equipment must be returned within 10 working days of your last working day.,,no,2026-12-21T13:52:24.836Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,How and when,Security Engineering,all employees; contractors; interns,obligation,,Report any suspected security incident within 1 hour of discovery.,within 1 hour of discovery,Suspected incidents must be reported to security@halden.example within 1 hour of discovery.,,yes,2026-12-21T13:53:35.287Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,How and when,Security Engineering,all employees; contractors; interns,obligation,,Report lost or stolen laptops to the IT service desk on the same day as reporting to security@halden.example.,on the same day,Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.,,yes,2026-12-21T13:53:35.287Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,How and when,Security Engineering,all employees; contractors; interns,obligation,,Do not attempt to investigate an incident yourself.,,\"Do not attempt to investigate an incident yourself, and do not delete suspicious emails before Security Engineering has reviewed them.\",,yes,2026-12-21T13:53:35.287Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,How and when,Security Engineering,all employees; contractors; interns,obligation,,Do not delete suspicious emails before Security Engineering has reviewed them.,,\"Do not attempt to investigate an incident yourself, and do not delete suspicious emails before Security Engineering has reviewed them.\",,yes,2026-12-21T13:53:35.287Z,,\r\nSecurity Incident Reporting Policy,samples/policies/security-incident.md,What to report,Security Engineering,all employees; contractors; interns,no line yet,,,,\"Report any suspected security incident, including lost or stolen devices, phishing emails you clicked on, accidental sharing of confidential data, and unusual account activity.\",\"sounds like a duty, but the AI made no line for it\",yes,2026-12-21T13:53:35.287Z,,\r\nTravel and Expense Policy,samples/policies/travel-expense.md,Booking,Finance Operations,all employees; contractors,obligation,,All flights and hotels must be booked through the internal travel portal.,,All flights and hotels must be booked through the internal travel portal. Bookings made elsewhere are only reimbursed with prior written approval from Finance Operations.,,no,2026-12-21T13:54:58.584Z,,\r\nTravel and Expense Policy,samples/policies/travel-expense.md,Booking,Finance Operations,all employees; contractors,permission or benefit,employees,\"For flights with a scheduled duration over 6 hours, employees may book premium economy.\",,\"For flights with a scheduled duration over 6 hours, employees may book premium economy.\",,no,2026-12-21T13:54:58.584Z,,\r\nTravel and Expense Policy,samples/policies/travel-expense.md,Meals,Finance Operations,all employees; contractors,permission or benefit,,Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable.,,Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable.,,no,2026-12-21T13:54:58.584Z,,\r\nTravel and Expense Policy,samples/policies/travel-expense.md,Submitting expenses,Finance Operations,all employees; contractors,obligation,,Receipts must be submitted in the expense tool within 30 days of the end of the trip.,within 30 days,Receipts must be submitted in the expense tool within 30 days of the end of the trip. Expenses submitted later than 90 days after the trip will not be reimbursed.,,no,2026-12-21T13:54:58.584Z,,\r\n",
   "answers": [
    {
-    "answeredAt": "2026-12-23T18:36:08.436Z",
-    "seconds": 36,
+    "answeredAt": "2026-12-28T21:04:10.472Z",
+    "seconds": 44,
+    "result": {
+     "question": "How much can I expense for an external monitor?",
+     "traceId": "90bcb215-e548-49a0-a15d-c3d1bfb2d314",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.664,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.544,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.502,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.471,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.462,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You can expense up to 250 EUR for an external monitor.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2",
+       "quote": "Employees may expense one external monitor, up to 250 EUR, once every three years.",
+       "context": {
+        "text": "Employees may expense one external monitor, up to 250 EUR, once every three years. Headsets and keyboards are reimbursed up to 80 EUR each.",
+        "start": 0,
+        "end": 82
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-28T21:02:46.676Z",
+    "seconds": 41,
     "result": {
      "question": "How quickly must a security incident be reported?",
-     "traceId": "e5aab92f-6411-4601-8a7e-ccdddaedfd6b",
+     "traceId": "cbb1a9ca-8c1f-4d24-a37c-baa937067629",
      "retrieved": [
       {
        "chunkId": "samples/policies/security-incident.md#2",
@@ -1842,11 +1958,11 @@
     }
    },
    {
-    "answeredAt": "2026-12-23T18:37:11.819Z",
-    "seconds": 28,
+    "answeredAt": "2026-12-28T21:04:39.270Z",
+    "seconds": 29,
     "result": {
      "question": "What is the company’s pension matching percentage?",
-     "traceId": "e5d3a0fa-d134-4a9d-9ffc-d85f13a1da60",
+     "traceId": "f6a7ef49-2b91-4404-a513-779a187110a6",
      "retrieved": [
       {
        "chunkId": "samples/policies/equipment-policy.pdf#0",
@@ -1882,15 +1998,15 @@
      "cutoff": 0.35,
      "status": "insufficient_context",
      "decidedBy": "model",
-     "reason": "The documents do not contain any information about a company’s pension matching percentage."
+     "reason": "The provided documents do not contain any information about the company’s pension matching percentage."
     }
    },
    {
-    "answeredAt": "2026-12-23T18:37:38.791Z",
-    "seconds": 27,
+    "answeredAt": "2026-12-28T21:05:05.351Z",
+    "seconds": 26,
     "result": {
      "question": "Who is the site lead?",
-     "traceId": "b0f6ed53-cb92-4196-a018-835f131d75ca",
+     "traceId": "ccf00de7-92d7-4d7f-9126-86898286a5f7",
      "retrieved": [
       {
        "chunkId": "samples/reference/offices.csv#2",
@@ -1925,15 +2041,15 @@
      ],
      "cutoff": 0.35,
      "status": "needs_clarification",
-     "clarifyingQuestion": "Which office's site lead are you referring to? The options are Mara Lindqvist for Berlin HQ, Okafor, Daniel for Toronto, or Tiago Moreira for Lisbon."
+     "clarifyingQuestion": "Which office's site lead are you asking about? Please specify Berlin HQ, Toronto, or Lisbon."
     }
    },
    {
-    "answeredAt": "2026-12-23T18:38:02.781Z",
-    "seconds": 24,
+    "answeredAt": "2026-12-28T21:05:32.740Z",
+    "seconds": 27,
     "result": {
      "question": "Who is the site lead in Toronto?",
-     "traceId": "042feb6e-3088-4c93-ab2f-b7d33815d584",
+     "traceId": "5c889dfc-80c9-4075-889d-ffcb07704f9c",
      "retrieved": [
       {
        "chunkId": "samples/reference/offices.csv#2",
@@ -1968,7 +2084,7 @@
      ],
      "cutoff": 0.35,
      "status": "answered",
-     "answer": "The site lead in Toronto is Okafor, Daniel.",
+     "answer": "The site lead for the Toronto office is Okafor, Daniel.",
      "citations": [
       {
        "chunkId": "samples/reference/offices.csv#2",

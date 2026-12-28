@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadRecording, renderDemo } from "../scripts/site/demo-page";
+// @ts-expect-error plain JavaScript module, shared with the browser bundle
+import * as scene from "../scripts/site/scene-text.js";
 import { loadDocument } from "../src/ingest/loaders";
 import { canonicalForMatch } from "../src/ingest/normalize";
 import type { QaResult } from "../src/qa/schema";
@@ -34,10 +36,19 @@ describe("the public recorded demo", () => {
         expect([a.citationIssues, a.unsupportedClaims]).toEqual([[], []]);
         for (const c of a.citations) expect(canonicalForMatch(await documentText(c.source, changed))).toContain(canonicalForMatch(c.quote));
       }
-      expect(answers.map((a) => a.status)).toEqual(["answered", "insufficient_context", "needs_clarification", "answered"]);
+      expect(answers.map((a) => a.status)).toEqual(["answered", "answered", "insufficient_context", "needs_clarification", "answered"]);
     }
-    expect(r.before.answers[0].result.answer).toContain("1 hour");
-    expect(r.after.answers[0].result.answer).toContain("30 minutes");
+    // The guided steps ask about the policy that changes, before and after it does.
+    expect(r.before.answers[1].result.answer).toContain("1 hour");
+    expect(r.after.answers[1].result.answer).toContain("30 minutes");
+    expect(r.before.answers[1].result.citations[0].source).toBe(r.changed);
+  });
+
+  it("answers the question on the home page, from the same sentence", async () => {
+    const [a, home] = [(await loadRecording()).before.answers[0].result, await read("site/index.html")];
+    expect(a.question).toBe(scene.QUESTION);
+    expect(home).toContain(a.question);
+    expect(a.citations.map((c: { quote: string }) => c.quote.replace(/\.$/, ""))).toContain(scene.QUOTE.replace(/\.$/, ""));
   });
 
   it("offers the questions that were recorded, and holds no key or local path", async () => {
