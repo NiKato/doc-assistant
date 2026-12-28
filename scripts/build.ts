@@ -16,6 +16,7 @@ const entries = {
   report: "cli/report.ts",
   encryption: "cli/encryption.ts",
   migrate: "cli/migrate.ts",
+  organization: "cli/organization.ts",
   eval: "evals/run.ts",
   // Started by the server itself (src/ingest/isolated.ts), not from the command line.
   "parse-worker": "src/ingest/parseWorker.ts",
@@ -27,6 +28,9 @@ await build({
   outdir: "dist",
   outExtension: { ".js": ".mjs" },
   bundle: true,
+  // What only one of the two ways to start needs (server/main.ts) goes into files of its own.
+  splitting: true,
+  chunkNames: "chunk-[hash]",
   packages: "external",
   platform: "node",
   format: "esm",

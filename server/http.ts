@@ -29,6 +29,7 @@ export const STATUS_BY_CODE: Record<string, number> = {
   LLM_TRUNCATED: 502,
   LLM_INVALID_OUTPUT: 502,
   NOT_FOUND: 404,
+  FORBIDDEN: 403,
   CONFLICT: 409,
   READ_ONLY: 409,
   CONFIG: 500,

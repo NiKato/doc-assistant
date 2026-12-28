@@ -135,7 +135,7 @@ Documents added during the demo are deleted when the next one starts.
 `);
 const child = spawn(process.execPath, ["--import", "tsx", "server/main.ts"], {
   stdio: "inherit",
-  env: { ...workspace("session").env, PREPARED_ANSWERS_PATH: ANSWERS, API_HOST: "127.0.0.1", API_PORT: String(PORT) },
+  env: { ...workspace("session").env, TENANCY: "single", PREPARED_ANSWERS_PATH: ANSWERS, API_HOST: "127.0.0.1", API_PORT: String(PORT) },
 });
 // Ctrl+C reaches the app too: let it finish its requests, then leave with it.
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => signal === "SIGTERM" && child.kill(signal));

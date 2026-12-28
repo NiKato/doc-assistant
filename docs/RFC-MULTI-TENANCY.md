@@ -1,6 +1,6 @@
 # RFC: KatoDoc for many client organisations
 
-Status: **steps 1 to 4 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
+Status: **steps 1 to 5 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
 Everything under "What exists" was read in the code. Everything else is a proposal.
 
 ## 1. Summary
@@ -112,12 +112,14 @@ A workspace is open to the whole organisation or restricted to listed people. A 
 
 Proposal: **Better Auth** as a library inside our server, for accounts, password hashing (scrypt) and database sessions. It accepts a `pg` pool and has a Node handler, and it keeps user data on our side, which a hosted login service would not. Its own organisation feature is not used: tenancy stays in our tables, under row-level security.
 
-- Cookies: `HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-` prefix. Better Auth's defaults were not stated on the pages read, so a test must assert these.
+- Cookies: `HttpOnly`, `Secure`, `SameSite=Lax`, `__Host-` prefix. Built: Better Auth's own defaults differ, so they are set and a test asserts them. On `http://localhost` browsers refuse that prefix, so it is left out there.
 - Cookies bring a risk the app doesn't have today: another site triggering requests. Every changing request needs a matching `Origin`.
 - Sessions end on password change, on removal from an organisation and on "sign out everywhere".
 - Invites: random token, stored hashed, tied to one email address, single use, 7 days. An invite can't grant a higher role than the inviter's.
 - **Password reset goes only through the person's own email.** If an organisation's admin could reset it, they could enter that person's account in another client's organisation. This is why multi mode needs an email service.
-- Two-factor sign-in (authenticator app): required for owners and admins before the first real client.
+- Two-factor sign-in (authenticator app): required for owners and admins. Built that way from the start, not only before the first real client.
+- Better Auth's own web routes are not reachable. Requests go through KatoDoc's few routes, so sign-up without an invite, changing an email address or trusting a device don't exist.
+- Still open: help for somebody who loses both phone and backup codes, and sign-ins in the organisation's security log (step 8).
 
 ### 4.5 Encryption
 
@@ -188,7 +190,7 @@ PostgreSQL 17 or 18. Built and tested on 14 and 15, the versions at hand; 14 rea
 | `0003_keys`, built | `org_keys` (wrapped data keys, version, provider, key id). Until step 6 the keys are still read from `data-keys.json` |
 | `0004_documents`, built | `documents`, `document_versions`, `document_grants` |
 | `0005_audit`, built | `audit_logs` |
-| Step 5 | Better Auth's tables for users, accounts, sessions and verification, in schema `auth`, and the foreign keys to them. They depend on D1 |
+| `0006_identity`, built | Better Auth's tables for users, accounts, sessions, second factors and verification, in schema `katodoc_auth` (some hosts already use `auth`), and the foreign key from `memberships`. People belong to no organisation, so no row security there |
 | Step 8 | `org_limits`, `usage_counters`, `jobs` (scan, index, export, delete), `deletion_receipts` |
 | With the first connector | `connector_secrets` (ciphertext). KatoDoc has no connector today |
 
@@ -250,13 +252,13 @@ Each step is one reviewable commit, with all existing tests passing unchanged in
 | 2, done | **Route table, `TenantContext`, `WorkspaceRegistry`**, with one built-in workspace. No visible change | `server/app.ts` → `server/routes/*.ts`, new `src/tenancy/{context,permissions,registry}.ts`, `server/registerRun.ts` |
 | 3, done | **Storage interface** with plain and encrypted versions, a key file, and a command to turn encryption on and off. Off unless `MASTER_KEY_FILE` is set | New `src/storage/{folder,encryptedFolder,storage,convert}.ts`, `src/crypto/{envelope,keyProvider,dataKeys}.ts`, `cli/encryption.ts`; the modules in step 1 plus `register.ts`, `records.ts`, `audit.ts` |
 | 4, done | **PostgreSQL**, migrations, roles, row security, `withTenant`, creating an organisation, the security log's table. The app doesn't use it yet | New `db/migrations/`, `src/db/`, `src/tenancy/organizations.ts`, `cli/migrate.ts`, `test/db.test.ts`; `src/config.ts` |
-| 5 | **Accounts, sessions, invites, API keys**, role checks, security headers, HSTS | New `server/auth/`, `server/security.ts`; `server/config.ts`, `server/main.ts` |
+| 5, done | **Accounts, sessions, invites, API keys**, role checks, security headers, HSTS. An API only: no pages, no documents | New `server/auth/`, `server/security.ts`, `server/multi.ts`, `src/tenancy/{members,invites,apiKeys,securityLog}.ts`, `cli/organization.ts`, `test/accounts.test.ts`; `server/main.ts` (the single server moved to `server/single.ts`) |
 | 6 | **Tenant addresses and the isolation tests** | `server/routes/`, new `test/isolation.test.ts` |
 | 7 | **Documents:** restricted access, signed download, scan, redaction | `src/retrieval/retriever.ts`, `src/store/vectorStore.ts:158`, `src/qa/reuse.ts`, new `src/ingest/{scan,redact}.ts` |
 | 8 | **Security log, quotas, rate limits, fair queue, retention, export, deletion** | New `src/tenancy/{audit,limits,lifecycle}.ts`; `server/app.ts` `Limiter` |
 | 9 | **Import** of an existing install as an organisation (copies, never moves) and the hosted deployment | New `cli/tenant.ts`, `deploy/hosted/`; `Dockerfile` |
 
-New dependencies: `pg`, `better-auth`, one zip library. A KMS client only if a KMS is chosen.
+New dependencies: `pg`, `better-auth`, `nodemailer`, one zip library. A KMS client only if a KMS is chosen.
 
 Database tests start a temporary PostgreSQL and never use an existing one. If none is installed they are reported as skipped, not passed.
 
@@ -280,12 +282,12 @@ A workspace is meant for one client or matter, showing only the parts it needs.
 
 | # | Decision | Proposal | Needed before |
 |---|---|---|---|
-| D1 | Sign-in | Better Auth in our server, email and password with a second factor; Google and Microsoft later | Step 5 |
-| D2 | Email service for invites and resets | Any SMTP service in the EU | Step 5 |
+| D1 | Sign-in | **Decided:** Better Auth in our server, email and password with a second factor; Google and Microsoft later | Step 5 |
+| D2 | Email service for invites and resets | **Decided:** any SMTP service in the EU; which one is still open | Step 5 |
 | D3 | Master key | **Decided for self-hosting: a key file.** The host's KMS for the hosted service is still open | Step 9 (KMS) |
 | D4 | Models for the hosted service | Cloud models, after the paid test. The local model takes about 35 seconds per answer on this laptop, one at a time, which can't serve several clients | Step 9 |
 | D5 | Hosting | One EU server with the existing container and managed PostgreSQL. Not Vercel: the app keeps indexes in memory and files on disk | Step 9 |
-| D6 | Who may upload | Owners and admins, as now | Step 5 |
+| D6 | Who may upload | **Decided:** owners and admins, as now | Step 5 |
 | D7 | Security log after an organisation is deleted | Delete it with the organisation, keep the receipt; confirm with a lawyer | Step 8 |
 
 Steps 1 and 2 need none of these.
@@ -295,7 +297,7 @@ Steps 1 and 2 need none of these.
 - **It weakens the strongest isolation KatoDoc has.** One server per client can't leak between clients. Keep offering that for sensitive clients; `TENANCY=single` exists for this.
 - **It adds duties, not only features:** backups, updates, incident response, a data processing agreement, and a person on call.
 - **Cloud models are unmeasured here.** No accuracy or speed result in this repo used them. D4 depends on that test.
-- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 4 have been built and run.
+- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 5 have been built and run.
 
 ## Sources
 

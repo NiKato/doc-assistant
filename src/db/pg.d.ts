@@ -16,6 +16,8 @@ declare module "pg" {
     statement_timeout?: number;
     idle_in_transaction_session_timeout?: number;
     application_name?: string;
+    /** Settings for every connection, as for psql: "-c name=value". */
+    options?: string;
   }
   interface Queryable {
     query<R = Record<string, unknown>>(query: string | QueryConfig): Promise<QueryResult<R>>;

@@ -7,7 +7,8 @@ import { databaseUrls } from "../src/config";
 import { checkedUrl } from "../src/db/connection";
 import { type Database, openDatabase, type Tx } from "../src/db/database";
 import { migrate } from "../src/db/migrate";
-import { createOrganization, recordEvent } from "../src/tenancy/organizations";
+import { createOrganization } from "../src/tenancy/organizations";
+import { recordEvent } from "../src/tenancy/securityLog";
 import { postgresBin, startPostgres, type TestServer } from "./postgres";
 
 const MIGRATIONS = join(import.meta.dirname, "../db/migrations");
@@ -66,6 +67,7 @@ describe.skipIf(!bin)("the database", () => {
     await pgServer.admin("postgres", "CREATE DATABASE kd OWNER host_admin");
     await migrate(pgServer.url("host_admin", "kd"), MIGRATIONS, { apply: true });
     await admin("CREATE ROLE server LOGIN IN ROLE katodoc_app");
+    await admin(`INSERT INTO katodoc_auth."user" ("id", "name", "email", "emailVerified") SELECT n, n, n || '@example.com', true FROM unnest(ARRAY['anna', 'ben', 'mia', 'vic', 'one', 'two']) n`);
     db = openDatabase(pgServer.url("server", "kd"));
     narrow = openDatabase(pgServer.url("server", "kd"), { max: 1 });
     a = await createOrganization(db, { slug: "acme", name: "Acme", ownerId: "anna" }, operator);
@@ -105,14 +107,17 @@ describe.skipIf(!bin)("the database", () => {
          FROM pg_constraint WHERE contype = 'f' AND connamespace = 'katodoc'::regnamespace`,
       );
       expect(keys.length).toBeGreaterThan(10);
-      for (const k of keys) expect(k.columns, `${k.from} → ${k.to}`).toContain("org_id");
+      // People belong to no organisation: the one link to them is who is a member.
+      const people = keys.filter((k) => k.to === 'katodoc_auth."user"');
+      expect(people).toEqual([{ from: "katodoc.memberships", to: 'katodoc_auth."user"', columns: ["user_id"] }]);
+      for (const k of keys) if (!people.includes(k)) expect(k.columns, `${k.from} → ${k.to}`).toContain("org_id");
     });
 
     it("gives nobody more than planned", async () => {
       expect(await admin("SELECT proname FROM pg_proc WHERE pronamespace = 'katodoc'::regnamespace AND has_function_privilege('public', oid, 'EXECUTE')")).toEqual([]);
       // Functions that run with other rights than the caller's: only the lookups, with a fixed search path.
       expect(await admin("SELECT proname, proowner::regrole::text AS owner, proconfig FROM pg_proc WHERE pronamespace = 'katodoc'::regnamespace AND prosecdef ORDER BY 1")).toEqual(
-        ["find_api_key", "find_invite", "find_organizations", "find_workspace"].map((proname) => ({ proname, owner: "katodoc_lookup", proconfig: ["search_path=katodoc, pg_temp"] })),
+        ["find_api_key", "find_invite", "find_organizations", "find_unclaimed", "find_workspace"].map((proname) => ({ proname, owner: "katodoc_lookup", proconfig: ["search_path=katodoc, pg_temp"] })),
       );
       expect(await admin("SELECT rolname FROM pg_roles WHERE rolname LIKE 'katodoc%' AND (rolsuper OR rolbypassrls OR rolcanlogin OR rolcreaterole OR rolcreatedb)")).toEqual([]);
       expect(await admin("SELECT has_schema_privilege('server', 'katodoc', 'CREATE') OR has_schema_privilege('katodoc_lookup', 'katodoc', 'CREATE') AS can")).toEqual([{ can: false }]);
@@ -360,6 +365,10 @@ describe.skipIf(!bin)("the database", () => {
     for (const user of ["loose", "cleaner"]) await expect(ready(user), user).rejects.toThrow(/also has rights/);
     await expect(ready("stranger")).rejects.toThrow(/not in katodoc_app/);
     await expect(ready("server", "postgres")).rejects.toThrow(/npm run migrate/);
+    // A database from before there were accounts.
+    await pgServer.admin("postgres", "CREATE DATABASE older OWNER host_admin");
+    await pgServer.admin("older", "CREATE SCHEMA katodoc; GRANT USAGE ON SCHEMA katodoc TO katodoc_app; CREATE TABLE katodoc.organizations (id int)");
+    await expect(ready("server", "older")).rejects.toThrow(/earlier version.*npm run migrate/);
   });
 
   describe("migrations", () => {
@@ -367,7 +376,7 @@ describe.skipIf(!bin)("the database", () => {
       await pgServer.admin("postgres", `CREATE DATABASE ${name} OWNER host_admin`);
       return pgServer.url("host_admin", name);
     };
-    const all = ["0001_roles.sql", "0002_tenancy.sql", "0003_keys.sql", "0004_documents.sql", "0005_audit.sql"];
+    const all = ["0001_roles.sql", "0002_tenancy.sql", "0003_keys.sql", "0004_documents.sql", "0005_audit.sql", "0006_identity.sql"];
 
     it("shows first, applies once, also when two start together", async () => {
       const url = await fresh("twice");
@@ -382,12 +391,12 @@ describe.skipIf(!bin)("the database", () => {
       const dir = await mkdtemp(join(tmpdir(), "migrations-"));
       try {
         await cp(MIGRATIONS, dir, { recursive: true });
-        const next = join(dir, "0006_more.sql");
+        const next = join(dir, "0007_more.sql");
         await writeFile(next, "CREATE TABLE katodoc.extra (id int); SELECT 1/0;");
-        await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0006_more.sql failed and was undone/);
+        await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0007_more.sql failed and was undone/);
         expect(await pgServer.admin("broken", "SELECT to_regclass('katodoc.extra') AS t")).toEqual([{ t: null }]);
         await writeFile(next, "CREATE TABLE katodoc.extra (id int);");
-        expect(await migrate(url, dir, { apply: true })).toEqual({ applied: all, pending: ["0006_more.sql"] });
+        expect(await migrate(url, dir, { apply: true })).toEqual({ applied: all, pending: ["0007_more.sql"] });
         await expect(migrate(url, MIGRATIONS, { apply: true })).rejects.toThrow(/this version of KatoDoc doesn't/);
         await writeFile(join(dir, "0003_keys.sql"), `${await readFile(join(dir, "0003_keys.sql"), "utf8")}\n-- later`);
         await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0003_keys.sql was changed/);

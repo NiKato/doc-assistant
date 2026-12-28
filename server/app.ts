@@ -60,6 +60,7 @@ import { HttpError, send, STATUS_BY_CODE } from "./http";
 import { Limiter } from "./limiter";
 import { routes } from "./routes";
 import { matchPath, type Method, type Route, type Shared } from "./routes/route";
+import { PAGE_HEADERS } from "./security";
 import { openWorkspace, type Workspace } from "./workspace";
 
 export { Limiter } from "./limiter";
@@ -76,19 +77,6 @@ const UI_FILES: Record<string, { file: string; type: string; cache?: string }> =
   "/ui/app.js": { file: "app.js", type: "text/javascript; charset=utf-8" },
   "/ui/app.css": { file: "app.css", type: "text/css; charset=utf-8" },
   "/ui/fonts/atkinson-hyperlegible-next-latin.woff2": { file: "fonts/atkinson-hyperlegible-next-latin.woff2", ...FONT },
-};
-
-/**
- * Strict policy for the page: only this server's own script, styles and API, no inline code, no framing.
- * Document text shown in the page is inserted as text, and this policy is the second line of defence.
- */
-const PAGE_HEADERS = {
-  "content-security-policy":
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; " +
-    "form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
-  "referrer-policy": "no-referrer",
-  "x-frame-options": "DENY",
-  "x-content-type-options": "nosniff",
 };
 
 export interface ApiDeps {

@@ -20,6 +20,8 @@ export type ErrorCode =
   | "LLM_TRUNCATED"
   | "LLM_INVALID_OUTPUT"
   | "NOT_FOUND"
+  /** A member of the organisation, but the role doesn't include this. */
+  | "FORBIDDEN"
   | "CONFLICT"
   | "READ_ONLY";
 

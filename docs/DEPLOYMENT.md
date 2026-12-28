@@ -193,7 +193,7 @@ How it works: the master key encrypts the data keys in `data-keys.json`; each fi
 
 ### Database
 
-**A single install doesn't need one.** This is the groundwork for several organisations in one install: the app doesn't use it yet, and there are no accounts or sign-in (steps 5 and 6 of [the plan](RFC-MULTI-TENANCY.md)).
+**A single install doesn't need one.** It is for several organisations in one install, see the next section.
 
 1. Create an empty database with your PostgreSQL's administrator, for example `createdb katodoc`.
 2. Put `DATABASE_ADMIN_URL=postgresql://admin:password@localhost:5432/katodoc` in `.env`. This login must be allowed to create roles. Special characters in the password are written as in web addresses (`@` is `%40`). For a database on another computer add `?sslmode=verify-full`; without it the address is refused.
@@ -207,9 +207,40 @@ How organisations are kept apart:
 - The server's login can't switch this off, own a table, or delete an organisation. A login with more rights is refused.
 - The security log can only be added to and read. Entries are numbered and linked by hashes, so a changed or missing one in the middle shows. Entries cut off at the end don't show yet.
 - This protects against mistakes in KatoDoc's code, not against somebody who has taken over the server or administers the database.
-- File names, workspace names and email addresses of invited people are readable in the database. Document text is not in it.
+- File names, workspace names, and names and email addresses of people are readable in the database. Document text is not in it.
 
 Tested on PostgreSQL 14 and 15. Not yet on 17 or 18, which are the versions to install.
+
+### Several organisations
+
+**Not ready for clients.** With `TENANCY=multi` the server has accounts, sign-in, members, invites and access keys, as an API. It has no pages yet, and no documents or questions (step 6 and phase 3 of [the plan](RFC-MULTI-TENANCY.md)). Links in emails point to pages that don't exist yet. A single install is unchanged.
+
+To try it on your own computer:
+
+1. Set up the database as above.
+2. In `.env`: `TENANCY=multi`, `PUBLIC_URL=http://localhost:8080`, `AUTH_SECRET=` (from `openssl rand -base64 32`) and `MAIL_FOLDER=mail-out`. Emails are then written to that folder, not sent.
+3. `npm run organization -- --address acme --name "Acme" --owner anna@example.com` opens an organisation and invites its first owner. If the invite runs out, the same command sends a new one.
+4. `npm run serve`. The routes are listed in `server/auth/routes.ts`.
+
+On a server, `PUBLIC_URL` must be `https://`. KatoDoc doesn't speak https itself, so a proxy such as Caddy or nginx stands in front, is the only way in, and sets `X-Forwarded-For` and `X-Forwarded-Proto` itself. Then set `TRUST_PROXY=true`. Emails need `SMTP_URL` and `MAIL_FROM`.
+
+How it works:
+
+- **Accounts** are only made with an invite. An invite is for one email address, works once and ends after 7 days. It stops working if its sender leaves or gets a lower role.
+- **Passwords** have at least 12 characters and are stored as scrypt hashes. A new password ends every other session. Only the person can reset it, by email; an organisation's admin can't.
+- **Second factor** (authenticator app, 10 backup codes): owners and admins can't do anything in an organisation without it.
+- **Sessions** end after three days without use. Membership and role are looked up at every request, so a removed member is out at once.
+- **Roles:** owners and admins manage members, invites and access keys. Only an owner can make, change or remove an owner, and the last one stays.
+- **Access keys** work in one workspace and end after a year unless you choose otherwise. They can't manage people or keys. When a member is removed, their keys go on working; the answer lists them for you to check.
+- **Requests started by other websites** are refused, by their `Origin`.
+- **Limits:** 10 wrong passwords per account and 60 attempts per address in 15 minutes. They are kept in memory, so run one server process.
+
+Good to know:
+
+- Somebody who knows a person's email address can use up their 10 attempts and keep them from signing in for 15 minutes.
+- Nobody can help a person who loses both phone and backup codes yet. The first pilot needs a procedure for that.
+- Sign-ins and password changes are in the server's log, not in the organisation's security log. Changes to members, invites and keys are in the security log.
+- Losing `AUTH_SECRET` signs everybody out and makes every second factor unusable. Keep a copy with the other secrets.
 
 ### Access control (production, not pilot)
 

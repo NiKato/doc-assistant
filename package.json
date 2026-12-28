@@ -19,6 +19,7 @@
     "demo": "tsx --env-file-if-exists=.env cli/demo.ts",
     "encryption": "tsx --env-file-if-exists=.env cli/encryption.ts",
     "migrate": "tsx --env-file-if-exists=.env cli/migrate.ts",
+    "organization": "tsx --env-file-if-exists=.env cli/organization.ts",
     "report": "tsx --env-file-if-exists=.env cli/report.ts",
     "build": "tsx scripts/build.ts",
     "record:demo": "tsx --env-file-if-exists=.env scripts/site/record-demo.ts",
@@ -34,7 +35,9 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.19.0",
+    "better-auth": "^1.7.32",
     "mammoth": "^1.13.1",
+    "nodemailer": "^11.4.1",
     "pg": "^8.23.1",
     "unpdf": "^3.0.0",
     "zod": "^4.6.7"

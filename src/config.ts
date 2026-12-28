@@ -266,3 +266,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 export function databaseUrls(env: Record<string, string | undefined> = process.env): { url: string | undefined; adminUrl: string | undefined } {
   return { url: env["DATABASE_URL"]?.trim() || undefined, adminUrl: env["DATABASE_ADMIN_URL"]?.trim() || undefined };
 }
+
+/** Which way the server starts. Anything but the two words is an error: a typo must not open the other mode. */
+export function tenancy(env: Record<string, string | undefined> = process.env): "single" | "multi" {
+  const value = env["TENANCY"]?.trim() || "single";
+  if (value !== "single" && value !== "multi") throw new AppError("CONFIG", `TENANCY must be "single" or "multi", not "${value}".`);
+  return value;
+}

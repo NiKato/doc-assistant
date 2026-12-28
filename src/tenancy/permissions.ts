@@ -1,4 +1,4 @@
-/** What each role may do in a workspace. The only place that decides it. */
+/** What each role may do, in a workspace and in the organisation. The only place that decides it. */
 export const ROLES = ["owner", "admin", "member", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -25,3 +25,23 @@ export function can(who: { role: Role; operator: boolean }, permission: Permissi
   const granted: readonly Role[] | "operator" = GRANTS[permission];
   return granted === "operator" ? who.operator : granted.includes(who.role);
 }
+
+const ORG_GRANTS = {
+  "organization.see": EVERYONE,
+  /** Members, their roles up to admin, and invites. */
+  "members.manage": ADMINS,
+  "keys.manage": ADMINS,
+  /** Make somebody an owner, or change or remove one. */
+  "owners.manage": ["owner"],
+} as const satisfies Record<string, readonly Role[]>;
+
+export type OrgPermission = keyof typeof ORG_GRANTS;
+export const ORG_PERMISSIONS = Object.keys(ORG_GRANTS) as OrgPermission[];
+
+export const canInOrg = (role: Role, permission: OrgPermission): boolean => (ORG_GRANTS[permission] as readonly Role[]).includes(role);
+
+/** Whether this role may give, change or take away that one. So nobody can grant more than they have. */
+export const canGrant = (role: Role, granted: Role): boolean => canInOrg(role, granted === "owner" ? "owners.manage" : "members.manage");
+
+/** Roles that can let others in, or see everything: a password alone isn't enough for them. */
+export const needsSecondFactor = (role: Role): boolean => ADMINS.includes(role);

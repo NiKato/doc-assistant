@@ -8,6 +8,8 @@ data/demo/
 # Only the samples already in git are kept there: files added later may be private (git add -f for a new sample)
 data/docs/
 logs/
+# Emails written instead of sent (MAIL_FOLDER): invite links and addresses
+mail-out/
 evals/results/
 evals/clarify/results/
 .vercel

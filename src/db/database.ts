@@ -40,6 +40,8 @@ export interface Database {
     organizations(userId: string): Promise<{ orgId: string; slug: string; name: string; role: Role }[]>;
     apiKey(sha256: Buffer): Promise<FoundKey | undefined>;
     invite(sha256: Buffer): Promise<FoundInvite | undefined>;
+    /** An organisation that nobody has joined yet, for the operator to invite its first owner again. */
+    unclaimed(orgSlug: string): Promise<{ orgId: string; name: string } | undefined>;
   };
   close(): Promise<void>;
 }
@@ -82,6 +84,8 @@ export function openDatabase(url: string, opts: { max?: number; log?: (line: Rec
       // Only now: without rights on the schema, this question itself is an error.
       const [tables] = await run<{ there: boolean }>(pool, "SELECT to_regclass('katodoc.organizations') IS NOT NULL AS there");
       if (!tables!.there) throw empty();
+      const [newest] = await run<{ there: boolean }>(pool, "SELECT to_regnamespace('katodoc_auth') IS NOT NULL AS there");
+      if (!newest!.there) throw new AppError("CONFIG", "The database is from an earlier version of KatoDoc. Run: npm run migrate");
     },
 
     async withTenant({ orgId }, work) {
@@ -127,6 +131,10 @@ export function openDatabase(url: string, opts: { max?: number; log?: (line: Rec
       },
       async invite(sha256) {
         const [r] = await run<FoundInvite>(pool, `SELECT invite_id AS "inviteId", org_id AS "orgId", org_name AS "orgName", email, role FROM katodoc.find_invite($1)`, [sha256]);
+        return r;
+      },
+      async unclaimed(orgSlug) {
+        const [r] = await run<{ orgId: string; name: string }>(pool, `SELECT org_id AS "orgId", name FROM katodoc.find_unclaimed($1)`, [orgSlug]);
         return r;
       },
     },
