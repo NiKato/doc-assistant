@@ -39,7 +39,7 @@
   .field { background: var(--field); color: #fff; overflow-x: clip; }
   /* the header lies on the same blue, so the pattern runs up behind it */
   .bar { position: relative; z-index: 2; background: none; }
-  main > .field { margin-top: -80px; }
+  main > .field:first-child { margin-top: -80px; }
   /* js/seal.js: engraved lines, as on a banknote or a certificate; it stays in view while the blue scrolls by */
   .seal { display: block; position: sticky; top: 0; width: 100%; height: 100vh; height: 100svh; margin-bottom: -100vh; margin-bottom: -100svh; }
   .field > .wrap { position: relative; }
@@ -51,6 +51,8 @@
   header a:hover { text-decoration: underline; }
   .open { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px 72px; align-items: center; padding-block: 136px 112px; }
   h1 { font-size: clamp(44px, 6.6vw, 84px); line-height: 1; letter-spacing: -.025em; text-wrap: balance; }
+  h1 span { display: block; }
+  .go a:not(.button) { padding: 10px 0; }
   .lede { font-size: 22px; line-height: 1.45; margin-top: 28px; max-width: 30em; }
   .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin-top: 36px; }
   .button { display: inline-block; padding: 16px 28px; border-radius: 6px; font-weight: 600; line-height: 1.2; text-decoration: none; background: var(--blue); color: var(--ground); }
@@ -80,7 +82,7 @@
   .live .stage { order: 2; position: sticky; top: 0; height: 100vh; height: 100svh; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .live .path { display: block; padding: 0; }
-  .live .path li { min-height: 90vh; display: flex; align-items: center; font-size: 34px; line-height: 1.15; opacity: .6; transition: opacity .2s; }
+  .live .path li { min-height: 64vh; display: flex; align-items: center; font-size: 34px; line-height: 1.15; opacity: .6; transition: opacity .2s; }
   .live .path li.now { opacity: 1; }
 
   section { padding-block: 104px 0; }
@@ -99,11 +101,28 @@
   summary:hover { text-decoration: underline; text-underline-offset: 4px; }
   blockquote { padding-left: 20px; border-left: 1px solid var(--rule); line-height: 1.75; }
 
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: 18px 0; border-bottom: 1px solid var(--rule); font-weight: 400; }
+  tbody th { width: 38%; padding-right: 28px; font-weight: 600; color: var(--blue); }
+  td .loc { display: block; }
+  .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .then { margin: 36px 0 8px; }
+  del { color: var(--fail); text-decoration-thickness: 2px; }
+  ins { font-weight: 600; text-decoration: underline; text-decoration-color: var(--blue); text-decoration-thickness: 3px; text-underline-offset: 5px; }
+
+  /* the page closes as it opened: the offer, on the engraved blue */
+  .end { margin-top: 120px; padding: 0; }
+  .end .seal { position: absolute; inset: 0; height: 100%; margin: 0; }
+  .end { position: relative; overflow: hidden; }
+  .end .open { padding-block: 104px; }
+  .end h2 { color: #fff; font-size: clamp(38px, 5.2vw, 64px); line-height: 1.04; }
+  .end .paper { transform: none; padding: 36px 40px; }
+  .end .steps li::marker { color: #0046b8; }
   .steps { padding-left: 1.2em; display: grid; gap: 20px; }
   .steps li { padding-left: 8px; }
   .steps li::marker { color: var(--blue); font-weight: 600; }
   .steps + p { margin-top: 32px; }
-  footer.wrap { padding-block: 104px 48px; font-size: 16px; color: var(--ink-2); }
+  footer.wrap { padding-block: 40px 48px; font-size: 16px; color: var(--ink-2); }
 
   @media (min-width: 901px) and (max-height: 700px) {
     h1 { font-size: 60px; }
@@ -120,11 +139,20 @@
     .path { grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .live { grid-template-columns: minmax(0, 1fr); }
     .live .stage { order: 0; height: 68vh; height: 68svh; }
-    .live .path li { min-height: 78vh; font-size: 28px; align-items: flex-end; opacity: 0; }
+    .live .path li { min-height: 66vh; font-size: 28px; align-items: flex-end; opacity: 0; }
     /* the words sit under the picture, on the same blue */
     .live .path { position: relative; z-index: 1; }
     section { padding-top: 80px; }
-    header { gap: 20px; }
+    header { gap: 18px; }
+    .end { margin-top: 88px; }
+  }
+  @media (max-width: 560px) {
+    tbody th, tbody td { display: block; width: auto; padding: 0; border: 0; }
+    tbody tr { display: block; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+  }
+  @media (max-width: 900px) {
+    .end .open { padding-block: 72px; }
+    .end .paper { padding: 28px 24px; }
   }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .live .path li { transition: none; } }
   @media print { .field { background: none; color: #000; } .stage, .seal, .go, header a { display: none !important; } }
@@ -133,16 +161,16 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="field bar">
-  <header class="wrap"><b>KatoDoc</b><a href="demo/">Demo</a><a href="#pilot">Pilot</a><a href="#contact">Contact</a></header>
+  <header class="wrap"><b>KatoDoc</b><a href="demo/">Demo</a><a href="#duties">Obligations</a><a href="#pilot">Pilot</a></header>
 </div>
 <main id="main">
 <div class="field">
   <canvas class="seal" aria-hidden="true"></canvas>
   <div class="wrap open">
     <div class="say">
-      <h1>Ask your documents. Check the answer.</h1>
-      <p class="lede">KatoDoc answers from your company’s own files and shows the sentence it used. If the files don’t say, it tells you.</p>
-      <p class="go"><a class="button" href="demo/">Try the demo</a></p>
+      <h1><span>Ask your documents.</span> <span>Check the answer.</span></h1>
+      <p class="lede">KatoDoc answers HR, operations and compliance questions from your company’s own files, and shows the sentence it used.</p>
+      <p class="go"><a class="button" href="demo/">Try the demo</a> <a href="#pilot">Use your own documents</a></p>
     </div>
     <figure class="paper" style="margin:0" aria-label="A recorded answer with its source">
       <p class="q">How much can I expense for an external monitor?</p>
@@ -167,26 +195,25 @@
 <div class="wrap">
 <section class="two" id="try">
   <div>
-    <h2>Four real answers</h2>
-    <p>Recorded with a made-up company’s documents. The last one went wrong.</p>
+    <h2>It tells you when it doesn’t know</h2>
+    <p>Real answers, recorded with a made-up company’s documents. In the last one the AI misquoted, and the check caught it.</p>
   </div>
   <div>
       <!-- ask:start: written by npm run build:site from scripts/site/answers.json -->
       <details name="ask" open>
-        <summary>How often are company laptops replaced?</summary>
-        <p class="said">Company laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.</p>
-        <blockquote><p class="loc">equipment-policy.pdf, page 1</p><p>Every employee receives a company laptop. <mark>Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.</mark></p></blockquote>
-        <p class="tag ok">Quote verified</p>
-      </details>
-      <details name="ask">
         <summary>What is the company's pension or 401(k) matching percentage?</summary>
         <p class="said">Not in the documents.</p>
-        <p>It says so instead of guessing.</p>
       </details>
       <details name="ask">
         <summary>Who is the site lead?</summary>
         <p class="said">Which office's site lead are you asking about?</p>
         <p>Three offices are on file, so it asks which one.</p>
+      </details>
+      <details name="ask">
+        <summary>How often are company laptops replaced?</summary>
+        <p class="said">Company laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.</p>
+        <blockquote><p class="loc">equipment-policy.pdf, page 1</p><p>Every employee receives a company laptop. <mark>Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.</mark></p></blockquote>
+        <p class="tag ok">Quote verified</p>
       </details>
       <details name="ask">
         <summary>For an 8-hour international flight, can I book premium economy, and what is my daily meal limit abroad?</summary>
@@ -199,31 +226,50 @@
   </div>
 </section>
 
-<section class="two" id="pilot">
+<section class="two" id="duties">
   <div>
-    <h2>Try it on your own documents</h2>
-    <p>From €700, fixed scope, 2–4 weeks.</p>
+    <h2>It lists what must be done, and by when</h2>
+    <p>KatoDoc drafts the list from your policies. It can miss something, so a person checks it.</p>
   </div>
   <div>
-    <ol class="steps">
-      <li>You send documents and 15–25 questions your team really asks.</li>
-      <li>We agree what a good result is, then build and test it.</li>
-      <li>You get a working demo and a report of what it gets right and wrong. Then you decide.</li>
-    </ol>
-    <p>It can run on your own computers, so your documents never leave them, or with a cloud AI you approve.</p>
-  </div>
-</section>
-
-<section class="two" id="contact">
-  <h2>Contact</h2>
-  <div>
-    <p><a class="button" href="mailto:info@katocode.com?subject=KatoDoc%20pilot&amp;body=Hello%20KatoCode%2C%0D%0A%0D%0ADocuments%20we%20have%20%28what%20kind%2C%20roughly%20how%20many%29%3A%0D%0A%0D%0A%0D%0AQuestions%20people%20keep%20asking%20about%20them%3A%0D%0A%0D%0A%0D%0AWhere%20it%20must%20run%20%28our%20own%20machines%2C%20cloud%2C%20not%20sure%20yet%29%3A%0D%0A%0D%0A%0D%0A">Write to info@katocode.com</a></p>
+      <!-- duties:start: written by npm run build:site from data/samples-reading.json -->
+      <table>
+        <thead class="hide"><tr><th scope="col">By when</th><th scope="col">What</th></tr></thead>
+        <tbody>
+        <tr><th scope="row">Within 24 hours</th><td>Enable two-factor authentication within 24 hours of receiving your accounts<span class="loc">onboarding.docx</span></td></tr>
+        <tr><th scope="row">Within 10 working days of your last working day</th><td>Return all equipment within 10 working days of your last working day<span class="loc">equipment-policy.pdf</span></td></tr>
+        <tr><th scope="row">Within 1 hour of discovery</th><td>Report any suspected security incident within 1 hour of discovery<span class="loc">security-incident.md</span></td></tr>
+        <tr><th scope="row">Within 30 days</th><td>Receipts must be submitted in the expense tool within 30 days of the end of the trip<span class="loc">travel-expense.md</span></td></tr>
+        </tbody>
+      </table>
+      <p class="then">When a policy changes, it shows you what is different:</p>
+      <p class="said">Suspected incidents must be reported to security@halden.example within <del>1 hour</del> <ins>30 minutes</ins> of discovery.</p>
+      <!-- duties:end -->
   </div>
 </section>
 </div>
+
+<section class="field end" id="pilot">
+  <canvas class="seal" aria-hidden="true"></canvas>
+  <div class="wrap open">
+    <div class="say">
+      <h2>Try it on your own documents</h2>
+      <p class="lede">A pilot takes 2–4 weeks and starts at €700, with a fixed scope.</p>
+      <p class="go"><a class="button" href="mailto:info@katocode.com?subject=KatoDoc%20pilot&amp;body=Hello%20KatoCode%2C%0D%0A%0D%0ADocuments%20we%20have%20%28what%20kind%2C%20roughly%20how%20many%29%3A%0D%0A%0D%0A%0D%0AQuestions%20people%20keep%20asking%20about%20them%3A%0D%0A%0D%0A%0D%0AWhere%20it%20must%20run%20%28our%20own%20machines%2C%20cloud%2C%20not%20sure%20yet%29%3A%0D%0A%0D%0A%0D%0A">Write to info@katocode.com</a></p>
+    </div>
+    <div class="paper">
+      <ol class="steps">
+        <li>Send us documents, and 15–25 questions your team really asks.</li>
+        <li>We agree what a good result is, then build and test it.</li>
+        <li>You get a working demo and a report of what it gets right and wrong. Then you decide.</li>
+      </ol>
+      <p>It can run on your own computers, so your documents never leave them, or with a cloud AI you approve.</p>
+    </div>
+  </div>
+</section>
 </main>
 
-<footer class="wrap"><p>Made by <a href="https://katocode.com">KatoCode</a>. Answers recorded in December 2026 with a small open-source AI model on a laptop.</p></footer>
+<footer class="wrap"><p>Made by <a href="https://katocode.com">KatoCode</a>. Answers recorded in December 2026 with a small open-source AI model on a laptop. <a href="https://github.com/NiKato/doc-assistant">Read the code</a>.</p></footer>
 
 <script type="module">
   // The scene is an extra: without WebGL, with reduced motion or data saving, the five steps stay a plain list.
@@ -291,6 +337,16 @@
       if (open < 1) wake();
     };
     const wake = () => { frame ||= requestAnimationFrame(draw); };
+    // The one at the end stands still behind the offer, and is drawn when the reader gets near it.
+    const end = document.querySelector(".end .seal"), offer = document.querySelector(".end .paper"), words = document.querySelector(".end .say");
+    let paintEnd;
+    const close = () => {
+      paintEnd ??= createSeal(end);
+      const box = end.getBoundingClientRect(), card = offer.getBoundingClientRect(), text = words.getBoundingClientRect(), wide = innerWidth > 900;
+      const x = card.left + card.width * (wide ? 0.8 : 0.6), y = wide ? card.top + card.height / 2 : card.bottom;
+      paintEnd?.({ x: x - box.left, y: y - box.top, radius: wide ? x - text.right - 12 : y - text.bottom - 12 });
+    };
+    new IntersectionObserver(([e], me) => { if (e.isIntersecting) { me.disconnect(); close(); addEventListener("resize", close); } }, { rootMargin: "400px" }).observe(end);
     addEventListener("scroll", wake, { passive: true });
     addEventListener("resize", wake);
     calm.addEventListener("change", wake);

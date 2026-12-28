@@ -1,11 +1,12 @@
 /**
  * `npm run build:site`: bundle the case study's scroll scene (three.js, only the parts used) into
- * site/js/scene.js and the pattern behind it into site/js/seal.js, write the saved answers into the page, make the recorded demo (site/demo/), then refresh the client/ copy of the page, its fonts and its script.
+ * site/js/scene.js and the pattern behind it into site/js/seal.js, write the saved answers and obligations into the page, make the recorded demo (site/demo/), then refresh the client/ copy of the page, its fonts and its script.
  */
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { insertAsk, renderAsk } from "./site/ask";
 import { buildDemo } from "./site/demo-page";
+import { insertDuties, renderDuties } from "./site/duties";
 
 await build({
   entryPoints: ["scripts/site/scene.js", "scripts/site/seal.js"],
@@ -17,7 +18,7 @@ await build({
   legalComments: "eof",
   logLevel: "info",
 });
-await writeFile("site/index.html", insertAsk(await readFile("site/index.html", "utf8"), await renderAsk()));
+await writeFile("site/index.html", insertDuties(insertAsk(await readFile("site/index.html", "utf8"), await renderAsk()), await renderDuties()));
 await buildDemo();
 await cp("site/fonts", "client/fonts", { recursive: true });
 await cp("site/js", "client/js", { recursive: true });

@@ -21,7 +21,7 @@ The user rejected the first design (stone and cream paper, lime highlighter, tes
 | `--fail` | `#c01616` | `#ff9184` | a failed check, nothing else |
 
 - The public page opens on a solid blue field (`#0046b8`, dark `#003a99`) that holds the headline, one real answer and the 3D scene. That is the one bold thing; the rest is white and quiet.
-- The blue is never flat: it carries a guilloche, the fine woven rosette engraved on banknotes and certificates to show they are genuine (`scripts/site/seal.js`). It opens once behind the example answer, then sits behind the documents and turns slowly with the scroll. Pale lines only, one rosette, never touching the headline, captions or menu. The user rejected a wall of document text here.
+- The blue is never flat: it carries a guilloche, the fine woven rosette engraved on banknotes and certificates to show they are genuine (`scripts/site/seal.js`). It opens once behind the example answer, then sits behind the documents and turns slowly with the scroll. Pale lines only, one rosette at the top and one, standing still, behind the offer at the end, never touching the headline, captions or menu. The user rejected a wall of document text here.
 - Light or dark follows the computer. No theme button.
 - No cream, beige, stone, lime, purple, gradients, glow, shadows, glass or cards.
 - "Not in the documents" and a question back are correct outcomes: plain words, no warning colour.
@@ -48,7 +48,9 @@ Atkinson Hyperlegible Next only (the user chose Atkinson; self-hosted, OFL). No 
 
 ## Public page
 
-Headline, one real answer, the scene, four recorded answers (answered, not in the documents, asks back, went wrong), pilot, contact. Nothing else without a reason.
+Headline, one real answer, the scene, four recorded answers (not in the documents first, then asks back, answered, went wrong), the obligations with a deadline and one changed sentence, then the pilot offer with the contact button on the engraved blue. Nothing else without a reason.
+
+- One main action per screen: the demo at the top, writing to us at the end.
 
 - One three.js scene (the user asked for it), driven by scroll, never taking the scroll over. Real sample text on the sheets, checked by a test. Without WebGL, with reduced motion or data saving, the five steps are a plain list.
 - No scroll effects besides the scene and the rosette, no fade-ins, nothing that can get stuck hidden.

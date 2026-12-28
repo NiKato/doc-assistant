@@ -1,18 +1,5 @@
 [
   {
-    "id": "qa-pdf-laptop",
-    "question": "How often are company laptops replaced?",
-    "pass": true,
-    "latencyMs": 40617,
-    "detail": {
-      "status": "answered",
-      "answer": "Company laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.",
-      "citations": [
-        "policies/equipment-policy.pdf#0: \"Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.\""
-      ]
-    }
-  },
-  {
     "id": "qa-unanswerable-401k",
     "question": "What is the company's pension or 401(k) matching percentage?",
     "pass": true,
@@ -21,8 +8,7 @@
       "status": "insufficient_context",
       "reason": "The provided context does not contain any information about the company's pension or 401(k) matching percentage.",
       "decidedBy": "model"
-    },
-    "note": "It says so instead of guessing."
+    }
   },
   {
     "id": "qa-ambiguous-office",
@@ -34,6 +20,19 @@
       "clarifyingQuestion": "Which office's site lead are you asking about?"
     },
     "note": "Three offices are on file, so it asks which one."
+  },
+  {
+    "id": "qa-pdf-laptop",
+    "question": "How often are company laptops replaced?",
+    "pass": true,
+    "latencyMs": 40617,
+    "detail": {
+      "status": "answered",
+      "answer": "Company laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.",
+      "citations": [
+        "policies/equipment-policy.pdf#0: \"Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.\""
+      ]
+    }
   },
   {
     "id": "qa-multi-travel",

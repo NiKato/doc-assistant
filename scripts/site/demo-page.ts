@@ -18,7 +18,7 @@ const swap = (html: string, from: string, to: string) => {
 export async function renderDemo(): Promise<string> {
   const recording = await loadRecording();
   const date = new Date(recording.before.answers[0].answeredAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  const guide = (await readFile("scripts/site/demo/guide.html", "utf8")).replace("{{model}}", recording.model).replace("{{date}}", date);
+  const guide = (await readFile("scripts/site/demo/guide.html", "utf8")).replace("{{date}}", date);
   let html = await readFile("server/ui/index.html", "utf8");
   html = swap(html, "<title>KatoDoc document assistant</title>", `<title>${TITLE}</title>
 <meta name="description" content="${ABOUT}">

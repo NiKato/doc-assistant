@@ -7,6 +7,7 @@ import { loadDocument } from "../src/ingest/loaders";
 import { canonicalForMatch } from "../src/ingest/normalize";
 import { sanitizeText } from "../src/ingest/sanitize";
 import { loadAnswers, renderAsk } from "../scripts/site/ask";
+import { renderDuties } from "../scripts/site/duties";
 
 const docs = scene.DOCS as { file: string; path: string; body: [string, string][] }[];
 
@@ -34,6 +35,14 @@ describe("scroll scene text", () => {
     expect(await readFile("client/katocode-case-study.html", "utf8")).toBe(html);
     expect(await readFile("client/js/scene.js", "utf8")).toBe(await readFile("site/js/scene.js", "utf8"));
     expect(await readFile("client/js/seal.js", "utf8")).toBe(await readFile("site/js/seal.js", "utf8"));
+  });
+});
+
+describe("obligations", () => {
+  it("are in the page exactly as built; building fails if a sentence is not in its document", async () => {
+    const duties = await renderDuties();
+    expect(await readFile("site/index.html", "utf8")).toContain(duties);
+    expect(duties.match(/scope="row"/g)).toHaveLength(4);
   });
 });
 
