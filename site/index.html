@@ -138,6 +138,7 @@
     .paper { padding: 24px 22px 20px; }
     .path { grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .live { grid-template-columns: minmax(0, 1fr); }
+    .wrap.live { padding-bottom: 56px; }
     .live .stage { order: 0; height: 68vh; height: 68svh; }
     .live .path li { min-height: 66vh; font-size: 28px; align-items: flex-end; opacity: 0; }
     /* the words sit under the picture, on the same blue */
@@ -147,6 +148,12 @@
     .end { margin-top: 88px; }
   }
   @media (max-width: 560px) {
+    /* the documents take the whole width of the phone and most of its height */
+    .live .stage { margin-inline: -20px; height: 78vh; height: 78svh; }
+    /* on the scene, not the list: the last picture leaves together with its caption */
+    .wrap.live { padding-bottom: 24vh; padding-bottom: 24svh; }
+    .live .path li { min-height: 66svh; }
+    .live .path span { text-wrap: balance; transform: translateY(10vh); transform: translateY(10svh); }
     tbody th, tbody td { display: block; width: auto; padding: 0; border: 0; }
     tbody tr { display: block; padding: 16px 0; border-bottom: 1px solid var(--rule); }
   }

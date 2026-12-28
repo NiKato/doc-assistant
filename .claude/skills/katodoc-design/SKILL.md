@@ -59,3 +59,7 @@ Headline, one real answer, the scene, four recorded answers (not in the document
 ## Check before shipping
 
 1280 and 375 px, light and dark, keyboard, reduced motion. No sideways scroll, touch targets at least 44px, text contrast at least 4.5:1. Also 1920 px and a short window (1280 by 600). Then ask what else can go.
+
+## The scene on phones
+
+The user found the documents too small on a phone (2026-12-28). The sheet in front takes 92% of the screen width, its text is about as large as the page's own text, and the caption sits below it. The last picture leaves together with its caption. Check all five steps at 375×553, 390×720 and 430×850.

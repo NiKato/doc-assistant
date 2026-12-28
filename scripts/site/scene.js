@@ -21,12 +21,11 @@ export async function createScene(host) {
   await Promise.all(['400 30px "Atkinson Hyperlegible Next"', '600 30px "Atkinson Hyperlegible Next"'].map((f) => document.fonts.load(f)));
 
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   host.append(renderer.domElement);
 
   const scene = new Scene(), camera = new PerspectiveCamera(32, 1, 0.1, 60);
   scene.fog = new Fog(0xffffff, 10, 20);
-  let c = {}, p = 0, hl = -1, strike = -1;
+  let c = {}, p = 0, hl = -1, strike = -1, narrow;
   const readColours = () => {
     const s = getComputedStyle(host);
     for (const k of ["ground", "sheet", "ink", "ink-2", "rule", "mark", "fail"]) c[k] = s.getPropertyValue("--" + k).trim();
@@ -76,47 +75,50 @@ export async function createScene(host) {
       const w = g.measureText(l).width;
       if (mark > 0) {
         const m = clamp(mark * total - done, 0, w);
-        if (m > 0) { g.fillStyle = c.mark; g.fillRect(x, y + lh * 0.17, m, 5); g.fillStyle = colour; }
+        if (m > 0) { g.fillStyle = c.mark; g.fillRect(x, y + lh * 0.17, m, lh / 8); g.fillStyle = colour; }
       }
       g.globalAlpha = 1 - smooth(0.7, 1, cut);
       g.fillText(l, x, y);
       const s = clamp((cut / 0.7) * total - done, 0, w);
-      if (s > 0) { g.fillStyle = c.fail; g.fillRect(x, y - lh * 0.24, s, 3); g.fillStyle = colour; }
+      if (s > 0) { g.fillStyle = c.fail; g.fillRect(x, y - lh * 0.24, s, lh / 13); g.fillStyle = colour; }
       g.globalAlpha = 1;
       done += w; y += lh;
     }
     return y;
   };
 
+  // On a phone a sheet is as wide as the screen and its text is set larger, so it reads like the rest of the page.
+  const type = () => (narrow ? { file: 31, text: 36, line: 51, card: 45, cardLine: 58 } : { file: 25, text: 27, line: 40, card: 36, cardLine: 48 });
+
   const drawDoc = (s, doc, { mark = 0, cut = 0 } = {}) => {
-    const g = s.g, x = 48, width = TW - 96;
+    const g = s.g, x = 48, width = TW - 96, t = type();
     g.fillStyle = c.sheet; g.fillRect(0, 0, TW, TH);
-    g.font = '400 25px "Atkinson Hyperlegible Next"'; g.fillStyle = c["ink-2"];
+    g.font = `400 ${t.file}px "Atkinson Hyperlegible Next"`; g.fillStyle = c["ink-2"];
     g.fillText(doc.file, x, 66);
     g.fillStyle = c.rule; g.fillRect(x, 92, width, 2);
-    let y = 146;
+    let y = 92 + t.text * 2;
     for (const [kind, text] of doc.body) {
-      g.font = `${kind === "h" ? 600 : 400} 27px "Atkinson Hyperlegible Next"`;
+      g.font = `${kind === "h" ? 600 : 400} ${t.text}px "Atkinson Hyperlegible Next"`;
       g.fillStyle = kind === "h" || text === QUOTE ? c.ink : c["ink-2"];
       if (text === PLANTED) g.fillStyle = c.fail;
-      y = write(g, text, x, y, width, 40, { mark: text === QUOTE ? mark : 0, cut: text === PLANTED ? cut : 0 }) + (kind === "h" ? 2 : 24);
+      y = write(g, text, x, y, width, t.line, { mark: text === QUOTE ? mark : 0, cut: text === PLANTED ? cut : 0 }) + (kind === "h" ? 2 : 24);
       if (y > TH - 40) break;
     }
     s.map.needsUpdate = true;
   };
 
   const drawCard = (s, verified) => {
-    const g = s.g;
+    const g = s.g, t = type(), font = (weight, size) => `${weight} ${size}px "Atkinson Hyperlegible Next"`;
     g.fillStyle = c.sheet; g.fillRect(0, 0, CTW, CTH);
-    g.fillStyle = c.ink; g.font = '600 36px "Atkinson Hyperlegible Next"';
-    let y = write(g, QUESTION, 44, 78, CTW - 88, 46) + 20;
-    g.fillStyle = c.rule; g.fillRect(0, y - 36, CTW, 2);
-    g.fillStyle = c.ink; g.font = '400 36px "Atkinson Hyperlegible Next"';
-    y = write(g, ANSWER, 44, y + 24, CTW - 88, 50);
+    g.fillStyle = c.ink; g.font = font(600, t.card);
+    let y = write(g, QUESTION, 44, 78, CTW - 88, t.cardLine - 2) + 20;
+    g.fillStyle = c.rule; g.fillRect(0, y - t.card, CTW, 2);
+    g.fillStyle = c.ink; g.font = font(400, t.card);
+    y = write(g, ANSWER, 44, y + 24, CTW - 88, t.cardLine + 2);
     g.fillStyle = c.rule; g.fillRect(0, CTH - 122, CTW, 2);
-    g.font = '600 29px "Atkinson Hyperlegible Next"';
+    g.font = font(600, narrow ? 38 : 29);
     g.fillStyle = verified ? c.mark : c["ink-2"];
-    g.fillText(verified ? "✓ Quote verified" : "Not checked yet", 44, CTH - 50);
+    g.fillText(verified ? "✓ Quote verified" : "Not checked yet", 44, CTH - (narrow ? 46 : 50));
     s.map.needsUpdate = true;
   };
 
@@ -133,20 +135,19 @@ export async function createScene(host) {
   };
 
   // ---- where every sheet is at each step: [x, y, z, rotX, rotY, rotZ]
-  let narrow = false;
-  const row = (i, back = 0) => { const n = i - 4; return narrow ? [n * 0.2, n * 0.11, -n * 0.6 - 3.2 - back, 0, 0.5, 0] : [n * 0.56 + 0.4, n * 0.1, -n * 0.7 - 2.9 - back, 0, 0.62, 0]; };
-  const grid = (i) => { const n = DOCS.length; const k = i === E ? 4 : i === 4 && E !== 4 ? E : i % n; return [((k % 3) - 1) * 2.45, (1 - Math.floor(k / 3)) * 3.2, -8.2, 0, 0, 0]; };
+  const row = (i, back = 0) => { const n = i - 4; return narrow ? [n * 0.2 + 0.68, n * 0.11 + 0.2, -n * 0.6 - 2.5 - back, 0, 0.5, 0] : [n * 0.56 + 0.4, n * 0.1, -n * 0.7 - 2.9 - back, 0, 0.62, 0]; };
+  const grid = (i) => { const n = DOCS.length; const k = i === E ? 4 : i === 4 && E !== 4 ? E : i % n; return [((k % 3) - 1) * 2.45, (1 - Math.floor(k / 3)) * 3.2, narrow ? -10.6 : -8.2, 0, 0, 0]; };
   const pose = (i, step) => {
     if (step === 0) return row(i);
     if (step === 1) return i === V ? [0, 0, 1.6, 0, 0, 0] : row(i, 3.5);
     const g = grid(i);
-    if (step === 2) return i === E ? [0, 0, -1.6, 0, 0, 0] : g;
+    if (step === 2) return i === E ? [0, 0, narrow ? 0.4 : -1.6, 0, 0, 0] : g;
     g[2] -= 5;
-    if (step === 3) return i === E ? (narrow ? [0, 0.35, 0, 0, 0, 0] : [-1.2, 0.1, 0, 0, 0.2, 0]) : g;
-    return i === E ? (narrow ? [0, -0.5, 1.9, 0, 0, 0] : [-0.1, -0.2, 1.7, 0, 0, 0]) : g;
+    if (step === 3) return i === E ? (narrow ? [0, 0.15, 0.8, 0, 0, 0] : [-1.2, 0.1, 0, 0, 0.2, 0]) : g;
+    return i === E ? (narrow ? [0, 0, 1.4, 0, 0, 0] : [-0.1, -0.2, 1.7, 0, 0, 0]) : g;
   };
   const cardPose = (step) => narrow
-    ? (step <= 2 ? [0, -2.4, 1, 0, 0, 0] : step === 3 ? [0, -1.2, 1.2, 0, 0, 0] : [0, -0.98, 2.7, 0, 0, 0])
+    ? (step <= 2 ? [0, -2.4, 1, 0, 0, 0] : step === 3 ? [0, -0.5, 1.7, 0, 0, 0] : [0, -0.42, 1.9, 0, 0, 0])
     : (step <= 2 ? [2.4, -0.5, -0.6, 0, -0.5, 0] : step === 3 ? [1.2, -0.45, 1, 0, -0.12, 0] : [0.4, -0.85, 2.4, 0, 0, 0]);
   const place = (o, a, b, t) => {
     const v = a.map((n, k) => mix(n, b[k], t));
@@ -179,18 +180,23 @@ export async function createScene(host) {
   const size = () => {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    const was = narrow, t = Math.tan((camera.fov * Math.PI) / 360);
     narrow = camera.aspect < 0.95;
-    const t = Math.tan((camera.fov * Math.PI) / 360);
-    camera.position.z = Math.max(4.1 / 2 / t, (narrow ? 2.9 : 5.3) / 2 / t / camera.aspect) + 1.6;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, narrow ? 2 : 1.5));
+    renderer.setSize(w, h, false);
+    // On a phone the sheet in front (at z 1.6) takes 92% of the width, or all the height there is.
+    camera.position.z = 1.6 + (narrow ? Math.max(H / 0.95, W / 0.92 / camera.aspect) : Math.max(4.1, 5.3 / camera.aspect)) / 2 / t;
+    if (narrow !== was) {
+      card.group.scale.setScalar(narrow ? 0.75 : 1);
+      paint();
+    }
     scene.fog.near = camera.position.z + 1.5;
     scene.fog.far = camera.position.z + 17;
     camera.updateProjectionMatrix();
     draw();
   };
 
-  paint();
   const ro = new ResizeObserver(size);
   ro.observe(host);
   size();
