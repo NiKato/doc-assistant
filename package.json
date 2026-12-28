@@ -17,6 +17,7 @@
     "audit": "tsx --env-file-if-exists=.env cli/audit.ts",
     "models": "tsx --env-file-if-exists=.env cli/models.ts",
     "demo": "tsx --env-file-if-exists=.env cli/demo.ts",
+    "encryption": "tsx --env-file-if-exists=.env cli/encryption.ts",
     "report": "tsx --env-file-if-exists=.env cli/report.ts",
     "build": "tsx scripts/build.ts",
     "record:demo": "tsx --env-file-if-exists=.env scripts/site/record-demo.ts",

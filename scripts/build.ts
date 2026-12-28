@@ -14,6 +14,7 @@ const entries = {
   audit: "cli/audit.ts",
   models: "cli/models.ts",
   report: "cli/report.ts",
+  encryption: "cli/encryption.ts",
   eval: "evals/run.ts",
   // Started by the server itself (src/ingest/isolated.ts), not from the command line.
   "parse-worker": "src/ingest/parseWorker.ts",

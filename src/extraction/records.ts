@@ -6,10 +6,9 @@
  * undoing one is leaving it out; `result` is the two together. It holds document text, like the index beside it.
  */
 import { randomUUID } from "node:crypto";
-import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { AppError } from "../errors";
-import { writePrivate } from "../privateFiles";
+import { asFolder, type Folder } from "../storage/folder";
 import type { ExtractionResult } from "./extract";
 import type { CustomRecord } from "./fields";
 import { applyReview, type FieldChange, type ReviewRequest } from "./review";
@@ -61,31 +60,32 @@ export function recordSummary(record: SavedRecord): RecordSummary {
 
 const valueOf = (r: SavedRecord, field: string) => (r.result.status === "error" ? null : ((r.result.data as CustomRecord)[field]?.value ?? null));
 
+export const RECORD_FILE = /^[0-9a-f-]{36}\.json$/;
+
 export class RecordStore {
   private loading: Promise<Map<string, SavedRecord>> | undefined;
   private working: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly dir: string) {}
+  private readonly folder: Folder;
 
-  private path(id: string) {
-    return join(this.dir, `${id}.json`);
+  constructor(at: string | Folder) {
+    this.folder = asFolder(at);
   }
 
   private load(): Promise<Map<string, SavedRecord>> {
     return (this.loading ??= (async () => {
-      const names = await readdir(this.dir).catch((err: NodeJS.ErrnoException) => {
-        if (err.code === "ENOENT") return [] as string[];
-        throw new AppError("CONFIG", `The saved records can't be read (${this.dir}).`, { cause: err });
+      const names = await this.folder.list().catch((err) => {
+        throw new AppError("CONFIG", `The saved records can't be read (${this.folder.dir}).`, { cause: err });
       });
       const records = new Map<string, SavedRecord>();
-      for (const name of names.filter((n) => /^[0-9a-f-]{36}\.json$/.test(n))) {
+      for (const name of names.filter((n) => RECORD_FILE.test(n))) {
         try {
-          const r = JSON.parse(await readFile(join(this.dir, name), "utf8")) as SavedRecord;
+          const r = JSON.parse((await this.folder.read(name)).toString("utf8")) as SavedRecord;
           if (`${r.id}.json` !== name || !r.owner || !r.result || !r.original) throw new Error("not a saved record");
           records.set(r.id, r);
         } catch (err) {
           // One damaged file must not take the others with it. It stays where it is, for whoever runs the server.
-          console.error(JSON.stringify({ level: "error", msg: "saved record skipped: its file can't be read", file: join(this.dir, name), error: String(err) }));
+          console.error(JSON.stringify({ level: "error", msg: "saved record skipped: its file can't be read", file: join(this.folder.dir, name), error: String(err) }));
         }
       }
       return records;
@@ -104,12 +104,12 @@ export class RecordStore {
 
   /** The file first: what is in memory is never more than what is on disk. */
   private async write(records: Map<string, SavedRecord>, record: SavedRecord): Promise<void> {
-    await writePrivate(this.path(record.id), JSON.stringify(record));
+    await this.folder.write(`${record.id}.json`, JSON.stringify(record));
     records.set(record.id, record);
   }
 
   private async drop(records: Map<string, SavedRecord>, record: SavedRecord): Promise<void> {
-    await rm(this.path(record.id), { force: true });
+    if (await this.folder.has(`${record.id}.json`)) await this.folder.remove(`${record.id}.json`);
     records.delete(record.id);
   }
 

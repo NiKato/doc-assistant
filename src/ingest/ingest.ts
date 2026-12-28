@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
-import { basename, extname, join, relative, sep } from "node:path";
+import { access } from "node:fs/promises";
+import { basename, extname } from "node:path";
 import type { Embedder } from "../embeddings/embedder";
 import { AppError } from "../errors";
+import { asFolder, type Folder } from "../storage/folder";
 import { type FileRecord, type IndexEntry, type IngestSettings, JsonVectorStore } from "../store/vectorStore";
 import type { Chunk } from "../types";
 import { type ChunkOptions, chunkDocument, embeddingText } from "./chunker";
-import { loadDocument, sourceTypeFor } from "./loaders";
+import { parseDocumentBytes, sourceTypeFor } from "./loaders";
 import { sanitizeDocument } from "./sanitize";
 
 type Quarantined = FileRecord["quarantined"][number];
@@ -50,13 +51,14 @@ export interface IngestOptions {
  * One bad file is reported, not fatal.
  */
 export async function ingestDirectory(
-  dir: string,
+  dir: string | Folder,
   embedder: Embedder,
   chunking: ChunkOptions,
   opts: IngestOptions = { sanitize: true },
 ): Promise<IngestReport> {
-  const files = await listFiles(dir);
-  if (files.length === 0 && !opts.allowEmpty) throw new AppError("INGEST", `No supported documents (.md, .txt, .json, .csv, .pdf, .docx) in ${dir}`);
+  const folder = asFolder(dir);
+  const files = await listFiles(folder);
+  if (files.length === 0 && !opts.allowEmpty) throw new AppError("INGEST", `No supported documents (.md, .txt, .json, .csv, .pdf, .docx) in ${folder.dir}`);
 
   const settings: IngestSettings = { chunking: { maxChars: chunking.maxChars, overlapChars: chunking.overlapChars }, sanitize: opts.sanitize };
   const fullReason = reuseBlocker(opts.previous, embedder, settings);
@@ -77,10 +79,9 @@ export async function ingestDirectory(
     quarantined: [] as IngestReport["quarantined"],
   };
 
-  for (const abs of files) {
-    const source = relative(dir, abs).split(sep).join("/");
+  for (const source of files) {
     try {
-      const bytes = await readFile(abs);
+      const bytes = await folder.read(source);
       const sha256 = createHash("sha256").update(bytes).digest("hex");
       const prev = prevFiles.get(source);
       if (prev && prev.sha256 === sha256) {
@@ -94,7 +95,7 @@ export async function ingestDirectory(
         // Manifest and entries disagree (hand-edited index?): fall through and rebuild this file.
       }
 
-      const loaded = await loadDocument(abs, source);
+      const loaded = await parseDocumentBytes(bytes, source);
       const { doc, removed: quarantined } = opts.sanitize ? sanitizeDocument(loaded) : { doc: loaded, removed: [] as Quarantined[] };
       const docChunks = chunkDocument(doc, chunking);
       if (docChunks.length === 0) throw new Error("document produced no text");
@@ -108,7 +109,7 @@ export async function ingestDirectory(
     }
   }
 
-  const present = new Set(files.map((abs) => relative(dir, abs).split(sep).join("/")));
+  const present = new Set(files);
   const removed = [...everIndexed].filter((s) => !present.has(s)).sort();
 
   const { vectors, tokens } = fresh.length
@@ -191,15 +192,11 @@ export function findDuplicates(records: Pick<FileRecord, "source" | "sha256" | "
   return out;
 }
 
-function isUnderHiddenDir(rel: string): boolean {
-  return rel.split(sep).some((part) => part.startsWith(".") && part !== "." && part !== "..");
-}
-
-async function listFiles(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { withFileTypes: true, recursive: true });
-  return entries
-    // Hidden files and anything under a hidden folder (.archive/ for archived documents, .git/…) are not indexed.
-    .filter((e) => e.isFile() && !e.name.startsWith(".") && !isUnderHiddenDir(relative(dir, e.parentPath)) && sourceTypeFor(e.name) !== undefined)
-    .map((e) => join(e.parentPath, e.name))
-    .sort();
+async function listFiles(folder: Folder): Promise<string[]> {
+  // A folder that isn't there (a drive not mounted) is not an empty one: that would empty the index.
+  await access(folder.dir);
+  // `strict`: a document that can't be opened stops the sync, instead of silently leaving the index.
+  const names = await folder.list({ deep: true, strict: true });
+  // Hidden files and anything under a hidden folder (.archive/ for archived documents, .git/…) are not indexed.
+  return names.filter((n) => !n.split("/").some((part) => part.startsWith(".")) && sourceTypeFor(n) !== undefined).sort();
 }

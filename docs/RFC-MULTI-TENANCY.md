@@ -41,7 +41,7 @@ Routes that exist and must keep working: `/`, `/ui/*`, `/health`, `/documents`, 
 
 ## 3. What would go wrong with several clients on today's code
 
-None of these leaks between clients today, because each client has their own installation. Each must be closed before two clients share one. Step 1 closed F10, F11 and F12, and the file permissions in F9; encryption is still open.
+None of these leaks between clients today, because each client has their own installation. Each must be closed before two clients share one. Step 1 closed F10, F11 and F12, and the file permissions in F9. Step 3 closes the rest of F9 where encryption is turned on.
 
 | # | Finding | Where |
 |---|---|---|
@@ -128,9 +128,10 @@ master key (KMS, or a key file for self-hosting)
 ```
 
 - Encrypted: original documents, search index, register and its copies, saved records, content audit, indexing reports, connector secrets, exports.
-- Organisation, workspace, object type, id and version are bound into each file as authenticated data. A file copied into another client's folder doesn't open.
-- Files are stored under random ids, so names on disk reveal nothing. Names live in the database.
-- Two key providers behind one interface: `file` and one KMS. Changing the master key re-wraps data keys without rewriting files.
+- Organisation, workspace, object type and name are bound into each file as authenticated data, as is the version of the data key. A file copied into another client's folder doesn't open.
+- Not detected: an older copy of the same file put back, or lines removed from a log. That needs a record kept outside the files, which the database can hold after step 4.
+- Names on disk reveal nothing: each is a keyed hash, and the real name is sealed inside the file. (The plan was random ids with the names in the database; this way needs no database and works for a single install.)
+- Two key providers behind one interface: `file` (built) and one KMS (step 9). Changing the master key re-wraps data keys without rewriting files.
 - **Losing the master key loses the data.** Its backup is a written step of the install, and the app refuses to start without it.
 
 ### 4.6 What encryption does not do
@@ -241,13 +242,13 @@ Not defended: a compromised server while running, a malicious operator holding t
 
 ## 7. Phase 2: foundations
 
-Each step is one reviewable commit, with all 271 existing tests passing unchanged in single mode.
+Each step is one reviewable commit, with all existing tests passing unchanged in single mode.
 
 | Step | Work | Main files |
 |---|---|---|
 | 1, done | **Fix what helps today's installs too:** owner-only permissions (F9), type check and parsing limits (F11), filter for `/extract` (F12), excerpts gone after deletion (F10) | `src/store/vectorStore.ts`, `src/library/library.ts`, `src/observability/trace.ts`, `src/ingest/*`, `src/service.ts` |
 | 2, done | **Route table, `TenantContext`, `WorkspaceRegistry`**, with one built-in workspace. No visible change | `server/app.ts` → `server/routes/*.ts`, new `src/tenancy/{context,permissions,registry}.ts`, `server/registerRun.ts` |
-| 3 | **Storage interface** with plain and encrypted versions, key providers | New `src/storage/{objectStore,files,encrypted}.ts`, `src/crypto/{envelope,keyProvider}.ts`; the modules in step 1 plus `register.ts`, `records.ts`, `audit.ts` |
+| 3, done | **Storage interface** with plain and encrypted versions, a key file, and a command to turn encryption on and off. Off unless `MASTER_KEY_FILE` is set | New `src/storage/{folder,encryptedFolder,storage,convert}.ts`, `src/crypto/{envelope,keyProvider,dataKeys}.ts`, `cli/encryption.ts`; the modules in step 1 plus `register.ts`, `records.ts`, `audit.ts` |
 | 4 | **PostgreSQL**, migrations, roles, row security, `withTenant` | New `db/migrations/`, `src/db/`, `cli/migrate.ts`; `src/config.ts` |
 | 5 | **Accounts, sessions, invites, API keys**, role checks, security headers, HSTS | New `server/auth/`, `server/security.ts`; `server/config.ts`, `server/main.ts` |
 | 6 | **Tenant addresses and the isolation tests** | `server/routes/`, new `test/isolation.test.ts`, `test/rls.test.ts` |
@@ -281,7 +282,7 @@ A workspace is meant for one client or matter, showing only the parts it needs.
 |---|---|---|---|
 | D1 | Sign-in | Better Auth in our server, email and password with a second factor; Google and Microsoft later | Step 5 |
 | D2 | Email service for invites and resets | Any SMTP service in the EU | Step 5 |
-| D3 | Master key | Key file for self-hosting, the host's KMS for the hosted service | Step 3 (file), step 9 (KMS) |
+| D3 | Master key | **Decided for self-hosting: a key file.** The host's KMS for the hosted service is still open | Step 9 (KMS) |
 | D4 | Models for the hosted service | Cloud models, after the paid test. The local model takes about 35 seconds per answer on this laptop, one at a time, which can't serve several clients | Step 9 |
 | D5 | Hosting | One EU server with the existing container and managed PostgreSQL. Not Vercel: the app keeps indexes in memory and files on disk | Step 9 |
 | D6 | Who may upload | Owners and admins, as now | Step 5 |
@@ -294,7 +295,7 @@ Steps 1 and 2 need none of these.
 - **It weakens the strongest isolation KatoDoc has.** One server per client can't leak between clients. Keep offering that for sensitive clients; `TENANCY=single` exists for this.
 - **It adds duties, not only features:** backups, updates, incident response, a data processing agreement, and a person on call.
 - **Cloud models are unmeasured here.** No accuracy or speed result in this repo used them. D4 depends on that test.
-- **Limits of this document:** it was written from the code and from public pages. Only steps 1 and 2 have been built and run.
+- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 3 have been built and run.
 
 ## Sources
 

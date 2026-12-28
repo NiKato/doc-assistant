@@ -13,7 +13,7 @@ async function list(c: Call) {
   };
   const type = q.get("type");
   if (type !== null && !["qa", "extract", "record", "document", "register"].includes(type)) throw new HttpError(400, "INPUT", "type must be qa, extract, record, document or register");
-  const records = await readAuditRecords(c.workspace.app.audit.dir, {
+  const records = await readAuditRecords(c.workspace.service.storage.folder("audit"), {
     since: day("since"),
     until: day("until"),
     type: (type ?? undefined) as AuditRecord["type"] | undefined,

@@ -28,6 +28,8 @@ services:
       - ${DOCS_PATH:-./docs}:/data/docs:ro   # the app only reads documents
       - ./data/index:/data/index
       - ./data/logs:/data/logs
+      # For encryption: remove ":ro" above (documents are then managed on the page) and mount the folder with the key.
+      # - ${KEY_PATH:?folder with master.key, outside this one}:/run/keys:ro
       - ./evals:/data/evals                  # the client's test set; results are written here
     ports:
       # Only this machine can reach it. Put HTTPS (Caddy, nginx, the cloud's load balancer) in front for others.

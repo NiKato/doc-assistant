@@ -5,10 +5,12 @@ import { createServer } from "node:http";
 import { basename, dirname, join } from "node:path";
 import { loadConfig } from "../src/config";
 import { AppError } from "../src/errors";
-import { listReports } from "../src/ingest/reports";
+import { REPORT_FILE } from "../src/ingest/reports";
 import { pruneAuditLogs } from "../src/observability/audit";
 import { makePrivate } from "../src/privateFiles";
 import { createService } from "../src/service";
+import { storedFiles } from "../src/storage/convert";
+import { openStorage } from "../src/storage/storage";
 import { createApiHandler } from "./app";
 import { loadServerConfig } from "./config";
 import { askToReplace, codeChangedSince, findRunningCopy, stopCopy } from "./runningCopy";
@@ -25,15 +27,35 @@ function settings() {
   }
 }
 const { app, serverConfig } = settings();
-const service = createService(app);
+/** Without the key to its files the app must not start: it would look empty, and people would begin again. */
+async function openService() {
+  try {
+    const service = createService(app);
+    await service.storage.ready();
+    return service;
+  } catch (err) {
+    if (!(err instanceof AppError)) throw err;
+    console.error(err.message);
+    process.exit(1);
+  }
+}
+const service = await openService();
+const { storage } = service;
 const log = (line: Record<string, unknown>) => console.log(JSON.stringify(line));
 
-// Earlier versions wrote these so that every account on the computer could read them.
-const tightened = await makePrivate([app.indexPath, app.registerPath, app.traceLogPath, ...(await listReports(app.ingestReportDir))]).catch((err) => {
-  log({ level: "warn", msg: "file permissions can't be changed", error: String(err) });
-  return [];
-});
-if (tightened.length) log({ level: "info", msg: "files can now be read by this account only", count: tightened.length });
+if (storage.encrypted) {
+  const left = await storedFiles(openStorage(app, false));
+  log({ level: "info", msg: "stored files are encrypted" });
+  if (left.length) log({ level: "warn", msg: "unencrypted files found; the app doesn't use them. To encrypt them, stop the app and run: npm run encryption -- on", count: left.length });
+} else {
+  // Earlier versions wrote these so that every account on the computer could read them.
+  const reports = (await storage.folder("indexing-reports").list()).filter((n) => REPORT_FILE.test(n)).map((n) => join(app.ingestReportDir, n));
+  const tightened = await makePrivate([app.indexPath, app.registerPath, app.traceLogPath, ...reports]).catch((err) => {
+    log({ level: "warn", msg: "file permissions can't be changed", error: String(err) });
+    return [];
+  });
+  if (tightened.length) log({ level: "info", msg: "files can now be read by this account only", count: tightened.length });
+}
 
 try {
   const { chunks } = await service.reloadIndex();
@@ -47,9 +69,10 @@ if (serverConfig.watchIndex) {
   // `npm run sync` in another process replaces the index file atomically (write tmp, rename).
   // Reload when that happens, debounced so one save triggers one reload.
   await mkdir(dirname(app.indexPath), { recursive: true });
+  const indexFile = basename(await storage.index.folder.pathOf(storage.index.name));
   let timer: NodeJS.Timeout | undefined;
   watch(dirname(app.indexPath), (_event, file) => {
-    if (file !== basename(app.indexPath)) return;
+    if (file !== indexFile) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       service
@@ -62,7 +85,7 @@ if (serverConfig.watchIndex) {
 
 // Audit retention: delete daily files past AUDIT_RETENTION_DAYS at start-up and once a day.
 const prune = () =>
-  pruneAuditLogs(app.audit.dir, app.audit.retentionDays)
+  pruneAuditLogs(storage.folder("audit"), app.audit.retentionDays)
     .then((removed) => removed.length && log({ level: "info", msg: "audit files past retention deleted", removed }))
     .catch((err) => log({ level: "error", msg: "audit prune failed", error: String(err) }));
 if (app.audit.retentionDays > 0) {

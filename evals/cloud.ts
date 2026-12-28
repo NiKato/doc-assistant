@@ -27,6 +27,7 @@ import { extractionSpecs } from "../src/extraction/schemas";
 import type { StructuredLlm } from "../src/llm/structuredLlm";
 import { MemoryTraceSink } from "../src/observability/trace";
 import { createService } from "../src/service";
+import { unencrypted } from "../src/storage/storage";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -46,7 +47,7 @@ const isDefault = resolve(dataset) === resolve("evals/dataset.jsonl");
 const only = opt("--only");
 const limit = Number(opt("--limit") ?? 3);
 if (!(limit > 0)) fail("--limit must be a number of dollars above 0.");
-const base = loadConfig();
+const base = unencrypted(loadConfig());
 const effort = opt("--effort") ?? base.llm.effort;
 
 // ---------------------------------------------------------------- what would be sent

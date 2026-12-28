@@ -32,6 +32,7 @@ import { extractionSpecs } from "../src/extraction/schemas";
 import { JsonlTraceSink, type TraceRecord, type TraceSink } from "../src/observability/trace";
 import type { QaResult } from "../src/qa/schema";
 import { createService } from "../src/service";
+import { unencrypted } from "../src/storage/storage";
 import { compareRuns, formatComparison, type RunFile } from "./compare";
 import { evidenceRanks, fieldMatches, firstRelevantRank, includesFact, percentile, ratio, sectionMatches } from "./metrics";
 
@@ -101,7 +102,7 @@ class TeeSink implements TraceSink {
   }
 }
 
-const baseConfig = loadConfig();
+const baseConfig = unencrypted(loadConfig());
 const siblingDocs = join(datasetDir, "docs");
 // The built-in questions are about the sample documents, whatever DOCS_DIR the app is using.
 const docsDir = opt("--docs") ?? (isDefaultDataset ? "data/docs" : existsSync(siblingDocs) ? siblingDocs : baseConfig.docsDir);

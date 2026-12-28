@@ -6,14 +6,12 @@
  * One JSON line per question, extraction, change to a saved record, document change or register decision, in a file per UTC day: logs/audit/2026-12-11.jsonl.
  */
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { readdir, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
 import type { AppConfig } from "../config";
 import type { ExtractionResult } from "../extraction/extract";
-import { appendPrivate, writePrivate } from "../privateFiles";
+import { asFolder, type Folder } from "../storage/folder";
 import type { QaResult } from "../qa/schema";
 
-const DAILY_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/;
+export const AUDIT_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/;
 
 export type AuditMode = AppConfig["audit"]["mode"];
 
@@ -129,21 +127,16 @@ export interface AuditQuery {
 }
 
 /** Read records from the daily files, filtered. Shared by `npm run audit` and the admin API. */
-export async function readAuditRecords(dir: string, q: AuditQuery = {}): Promise<AuditRecord[]> {
+export async function readAuditRecords(at: string | Folder, q: AuditQuery = {}): Promise<AuditRecord[]> {
   const today = new Date().toISOString().slice(0, 10);
   const since = q.since ?? today;
   const until = q.until ?? today;
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch {
-    return [];
-  }
-  const files = names.filter((n) => DAILY_FILE.test(n) && n.slice(0, 10) >= since && n.slice(0, 10) <= until).sort();
+  const folder = asFolder(at);
+  const names = await folder.list();
+  const files = names.filter((n) => AUDIT_FILE.test(n) && n.slice(0, 10) >= since && n.slice(0, 10) <= until).sort();
   const out: AuditRecord[] = [];
   for (const f of files) {
-    for (const line of (await readFile(join(dir, f), "utf8")).split("\n")) {
-      if (!line.trim()) continue;
+    for (const line of await folder.readLines(f)) {
       let r: AuditRecord;
       try {
         r = JSON.parse(line) as AuditRecord;
@@ -209,7 +202,11 @@ export function withoutDocumentText(r: AuditRecord, sources: ReadonlySet<string>
 export class DailyJsonlAuditSink implements AuditSink {
   private working: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly dir: string) {}
+  private readonly folder: Folder;
+
+  constructor(at: string | Folder) {
+    this.folder = asFolder(at);
+  }
 
   /** One file operation at a time, so a record written during a rewrite isn't lost. */
   private queue(work: () => Promise<void>): Promise<void> {
@@ -219,15 +216,14 @@ export class DailyJsonlAuditSink implements AuditSink {
   }
 
   write(record: AuditRecord): Promise<void> {
-    return this.queue(() => appendPrivate(join(this.dir, `${record.at.slice(0, 10)}.jsonl`), `${JSON.stringify(record)}\n`));
+    return this.queue(() => this.folder.append(`${record.at.slice(0, 10)}.jsonl`, JSON.stringify(record)));
   }
 
   rewrite(change: (record: AuditRecord) => AuditRecord): Promise<void> {
     return this.queue(async () => {
-      const names = await readdir(this.dir).catch(() => [] as string[]);
-      for (const name of names.filter((n) => DAILY_FILE.test(n)).sort()) {
-        const path = join(this.dir, name);
-        const before = (await readFile(path, "utf8")).split("\n").filter((l) => l.trim());
+      const names = await this.folder.list();
+      for (const name of names.filter((n) => AUDIT_FILE.test(n)).sort()) {
+        const before = await this.folder.readLines(name);
         const after = before.flatMap((line) => {
           let record: AuditRecord;
           try {
@@ -238,7 +234,7 @@ export class DailyJsonlAuditSink implements AuditSink {
           const changed = change(record);
           return changed === record ? line : JSON.stringify(changed);
         });
-        if (after.join("\n") !== before.join("\n")) await writePrivate(path, after.map((l) => `${l}\n`).join(""));
+        if (after.join("\n") !== before.join("\n")) await this.folder.writeLines(name, after);
       }
     });
   }
@@ -255,17 +251,12 @@ export class MemoryAuditSink implements AuditSink {
 }
 
 /** Delete daily files older than `days` (by file name). Returns the files removed. */
-export async function pruneAuditLogs(dir: string, days: number, now = new Date()): Promise<string[]> {
+export async function pruneAuditLogs(at: string | Folder, days: number, now = new Date()): Promise<string[]> {
   if (days <= 0) return [];
   const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch {
-    return [];
-  }
-  const old = names.filter((n) => DAILY_FILE.test(n) && n.slice(0, 10) < cutoff);
-  await Promise.all(old.map((n) => rm(join(dir, n))));
+  const folder = asFolder(at);
+  const old = (await folder.list()).filter((n) => AUDIT_FILE.test(n) && n.slice(0, 10) < cutoff);
+  await Promise.all(old.map((n) => folder.remove(n)));
   return old;
 }
 

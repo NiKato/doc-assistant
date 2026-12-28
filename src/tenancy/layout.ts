@@ -21,6 +21,8 @@ export function workspaceConfig(base: AppConfig, root: string, ref: WorkspaceRef
     indexPath: join(dir, "index.json"),
     registerPath: join(dir, "obligations.json"),
     records: { ...base.records, dir: join(dir, "records") },
+    // One set of data keys per organisation; the workspace is sealed into each file.
+    encryption: { ...base.encryption, keysPath: join(root, ref.orgId, "data-keys.json"), orgId: ref.orgId, workspaceId: ref.workspaceId },
     traceLogPath: join(dir, "logs", "traces.jsonl"),
     ingestReportDir: join(dir, "logs", "ingest"),
     // The same question must not give the same hash for two organisations.

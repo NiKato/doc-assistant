@@ -9,8 +9,7 @@
  * The model misses duties. `uncovered` lists the sentences that sound like one but that no line quotes, and
  * `sectionsWithout` the other parts nothing came from, so a person knows where to look. Neither is complete.
  */
-import { readdir, readFile, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { ExtractionResult } from "../extraction/extract";
 import { csvTable } from "../extraction/export";
 import type { PolicyRecord } from "../extraction/schemas";
@@ -20,7 +19,7 @@ import { deadlineIn, whoAtStart } from "./details";
 import { compareSentences, type SentenceChange } from "./changes";
 import { kindOf, sentencesIn, uncoveredDuties, type DocumentSentence, type LineKind } from "./duties";
 import { AppError } from "../errors";
-import { writePrivate } from "../privateFiles";
+import { asFile, type FileRef, type Folder, PlainFolder } from "../storage/folder";
 import type { NormalizedDocument } from "../types";
 import { applyDecisions, overlap, type Decision, type OpenSentence, type RemovedLine, type ReviewedLine } from "./review";
 
@@ -190,7 +189,9 @@ interface Saved {
 
 const BACKUPS_KEPT = 30;
 
-const replaceFile = (path: string, content: object) => writePrivate(path, JSON.stringify(content, null, 1));
+const replaceFile = ({ folder, name }: FileRef, content: object) => folder.write(name, JSON.stringify(content, null, 1));
+
+export const BACKUP_FILE = /^\d{4}-\d{2}-\d{2}\.json$/;
 
 /** The register on disk: one JSON file, replaced in one step. It holds document text, like the index beside it. */
 export class ObligationRegister {
@@ -198,20 +199,31 @@ export class ObligationRegister {
   private decisions: Decision[] = [];
   private writing: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly path: string) {}
+  private readonly file: FileRef;
+  private readonly backupFolder: Folder;
+
+  /** Copies go to `backups`, or to register-backups/ beside the file. */
+  constructor(at: string | FileRef, backups?: Folder) {
+    this.file = asFile(at);
+    this.backupFolder = backups ?? new PlainFolder(join(this.file.folder.dir, "register-backups"));
+  }
+
+  private async readSaved(folder = this.file.folder, name = this.file.name): Promise<Saved> {
+    return JSON.parse((await folder.read(name)).toString("utf8")) as Saved;
+  }
 
   private async load(): Promise<Map<string, RegisterEntry>> {
     if (!this.entries) {
       let list: RegisterEntry[] = [];
       let decisions: Decision[] = [];
       try {
-        const saved = JSON.parse(await readFile(this.path, "utf8")) as Saved;
+        const saved = await this.readSaved();
         list = saved.entries;
         decisions = saved.decisions ?? [];
       } catch (err) {
         // No file yet is normal. A damaged one must not be silently replaced by an empty register.
         if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-          throw new AppError("CONFIG", `The obligations register can't be read (${this.path}). Nothing was changed. Put back the latest copy from ${this.backupDir}.`, { cause: err });
+          throw new AppError("CONFIG", `The obligations register can't be read (${await this.file.folder.pathOf(this.file.name)}). Nothing was changed. Put back the latest copy from ${this.backupFolder.dir}.`, { cause: err });
         }
       }
       if (!this.entries) {
@@ -257,9 +269,9 @@ export class ObligationRegister {
     this.decisions = kept;
     await this.save();
     await this.queue(async () => {
-      for (const file of await this.backups()) {
-        const saved = JSON.parse(await readFile(file, "utf8")) as Saved;
-        await replaceFile(file, { ...saved, entries: saved.entries.filter((e) => e.source !== source), decisions: saved.decisions?.filter((d) => d.source !== source) ?? [] });
+      for (const name of await this.backups()) {
+        const saved = await this.readSaved(this.backupFolder, name);
+        await replaceFile({ folder: this.backupFolder, name }, { ...saved, entries: saved.entries.filter((e) => e.source !== source), decisions: saved.decisions?.filter((d) => d.source !== source) ?? [] });
       }
     });
   }
@@ -316,7 +328,7 @@ export class ObligationRegister {
   private save(): Promise<void> {
     return this.queue(async () => {
       await this.backUp();
-      await replaceFile(this.path, { version: 1, entries: [...this.entries!.values()], decisions: this.decisions });
+      await replaceFile(this.file, { version: 1, entries: [...this.entries!.values()], decisions: this.decisions });
     });
   }
 
@@ -327,30 +339,25 @@ export class ObligationRegister {
     return run;
   }
 
-  private get backupDir() {
-    return join(dirname(this.path), "register-backups");
-  }
-
   /** Oldest first: names sort by date. */
   private async backups(): Promise<string[]> {
-    const names = await readdir(this.backupDir).catch(() => [] as string[]);
-    return names.filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().map((n) => join(this.backupDir, n));
+    return (await this.backupFolder.list()).filter((n) => BACKUP_FILE.test(n)).sort();
   }
 
   /** Before the first change of a day, keep the register as it was: people's decisions can't be made again by the AI. */
   private async backUp(): Promise<void> {
-    const file = join(this.backupDir, `${new Date().toISOString().slice(0, 10)}.json`);
+    const name = `${new Date().toISOString().slice(0, 10)}.json`;
     const kept = await this.backups();
-    if (kept.includes(file)) return;
-    let current: string;
+    if (kept.includes(name)) return;
+    let current: Saved;
     try {
-      current = await readFile(this.path, "utf8");
+      current = await this.readSaved();
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return; // the very first save
       throw err;
     }
-    await replaceFile(file, JSON.parse(current));
-    for (const old of [...kept, file].slice(0, -BACKUPS_KEPT)) await rm(old);
+    await replaceFile({ folder: this.backupFolder, name }, current);
+    for (const old of [...kept, name].slice(0, -BACKUPS_KEPT)) await this.backupFolder.remove(old);
   }
 
   /** Every searchable document with its lines, if read. Archived documents are left out but not forgotten. */

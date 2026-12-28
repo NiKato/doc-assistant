@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pricing } from "../config";
-import { appendPrivate } from "../privateFiles";
+import { asFile, type FileRef } from "../storage/folder";
 import { addUsage, emptyUsage, type TokenUsage } from "../types";
 import { estimateCostUsd } from "./cost";
 
@@ -26,9 +26,12 @@ export interface TraceSink {
 
 /** Appends one JSON object per line. Greppable, `jq`-able, trivially shipped to a log pipeline. */
 export class JsonlTraceSink implements TraceSink {
-  constructor(private readonly path: string) {}
+  private readonly file: FileRef;
+  constructor(at: string | FileRef) {
+    this.file = asFile(at);
+  }
   async write(record: TraceRecord): Promise<void> {
-    await appendPrivate(this.path, `${JSON.stringify(record)}\n`);
+    await this.file.folder.append(this.file.name, JSON.stringify(record));
   }
 }
 

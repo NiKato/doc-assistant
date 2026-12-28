@@ -16,11 +16,12 @@ import { extractionSpecs } from "../src/extraction/schemas";
 import { parseDocumentBytes } from "../src/ingest/loaders";
 import { MemoryTraceSink } from "../src/observability/trace";
 import { createService, documentText } from "../src/service";
+import { unencrypted } from "../src/storage/storage";
 import { scoreFields, type FieldScore, type GoldRecord } from "./fieldsScore";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const base = loadConfig();
+const base = unencrypted(loadConfig());
 const only = opt("--only") ?? "";
 const gold = (await readFile(opt("--list") ?? "evals/fields.jsonl", "utf8"))
   .split("\n")

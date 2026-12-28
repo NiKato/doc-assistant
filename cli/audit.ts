@@ -8,6 +8,7 @@
  */
 import { loadConfig } from "../src/config";
 import { type AuditRecord, readAuditRecords } from "../src/observability/audit";
+import { storageOrExit } from "./storage";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
@@ -18,8 +19,8 @@ const today = new Date().toISOString().slice(0, 10);
 const since = opt("--since") ?? today;
 const until = opt("--until") ?? today;
 
-const { audit } = loadConfig();
-const records: AuditRecord[] = await readAuditRecords(audit.dir, {
+const storage = await storageOrExit(loadConfig());
+const records: AuditRecord[] = await readAuditRecords(storage.folder("audit"), {
   since,
   until,
   status: opt("--status"),

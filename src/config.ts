@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { AppError } from "./errors";
+import { LOCAL, type WorkspaceRef } from "./tenancy/context";
 
 const optionalNumber = z
   .string()
@@ -77,6 +78,9 @@ const EnvSchema = z.object({
   PRICE_CACHE_WRITE_PER_MTOK: optionalNumber,
   PRICE_EMBEDDING_PER_MTOK: optionalNumber,
 
+  /** Encrypt everything stored, with keys that only this master key opens. A path, never the key itself. Unset: ordinary files. */
+  MASTER_KEY_FILE: optionalString,
+
   TRACE_LOG_PATH: z.string().default("logs/traces.jsonl"),
   /** One JSON report per ingest/sync: what was added, updated, removed, failed, quarantined, duplicated. */
   INGEST_REPORT_DIR: z.string().default("logs/ingest"),
@@ -143,6 +147,8 @@ export interface AppConfig {
   preparedAnswersPath?: string | undefined;
   extraction: { maxAttempts: number };
   pricing: Pricing | undefined;
+  /** `keysPath`: the data keys, wrapped by the master key. The ids say whose files these are, and are sealed into each. */
+  encryption: { masterKeyFile: string | undefined; keysPath: string } & WorkspaceRef;
   traceLogPath: string;
   ingestReportDir: string;
   audit: { mode: "full" | "hashed" | "off"; dir: string; hashSecret: string | undefined; retentionDays: number };
@@ -240,6 +246,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     preparedAnswersPath: e.PREPARED_ANSWERS_PATH,
     extraction: { maxAttempts: e.EXTRACTION_MAX_ATTEMPTS },
     pricing,
+    encryption: { masterKeyFile: e.MASTER_KEY_FILE, keysPath: join(dirname(e.INDEX_PATH), "data-keys.json"), ...LOCAL },
     traceLogPath: e.TRACE_LOG_PATH,
     ingestReportDir: e.INGEST_REPORT_DIR,
     audit: { mode: e.AUDIT_LOG_CONTENT, dir: e.AUDIT_LOG_DIR, hashSecret: e.AUDIT_HASH_SECRET, retentionDays: e.AUDIT_RETENTION_DAYS },

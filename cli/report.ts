@@ -4,19 +4,19 @@
  *   npm run report -- --date 2026-12-10 # a given day
  *   npm run report -- --days 7          # the 7 days up to and including yesterday (or --date)
  *   npm run report -- --today           # today so far
+ *   npm run report -- --full            # print the whole report, with the declined questions
  *   npm run report -- --no-webhook      # don't post the summary even if REPORT_WEBHOOK_URL is set
  *
  * Writes logs/reports/<period>.md (full, with declined questions) and .json, prints the summary,
  * and posts the summary (counts and alerts, no question text) to REPORT_WEBHOOK_URL if set.
  * Exit code 1 when there is a critical or warning alert, so a scheduler can flag the run.
  */
-import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { loadConfig } from "../src/config";
-import type { AuditRecord } from "../src/observability/audit";
+import { readAuditRecords } from "../src/observability/audit";
 import { buildReport, formatReport, formatSummary } from "../src/observability/report";
 import type { TraceRecord } from "../src/observability/trace";
+import type { FileRef } from "../src/storage/folder";
+import { storageOrExit } from "./storage";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
@@ -41,11 +41,12 @@ else if (opt("--date")) {
 const from = args.includes("--today") ? startOfUtcDay(new Date()) : to - days * DAY;
 const period = { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
 
-async function readJsonl<T>(path: string): Promise<T[]> {
-  if (!existsSync(path)) return [];
+const storage = await storageOrExit(config);
+
+async function readJsonl<T>({ folder, name }: FileRef): Promise<T[]> {
+  if (!(await folder.has(name))) return [];
   const out: T[] = [];
-  for (const line of (await readFile(path, "utf8")).split("\n")) {
-    if (!line.trim()) continue;
+  for (const line of await folder.readLines(name)) {
     try {
       out.push(JSON.parse(line) as T);
     } catch {
@@ -55,28 +56,19 @@ async function readJsonl<T>(path: string): Promise<T[]> {
   return out;
 }
 
-const traces = await readJsonl<TraceRecord>(config.traceLogPath);
-const audit: AuditRecord[] = [];
-if (existsSync(config.audit.dir)) {
-  const first = period.from.slice(0, 10);
-  const last = new Date(to - 1).toISOString().slice(0, 10);
-  for (const f of (await readdir(config.audit.dir)).sort()) {
-    if (/^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f) && f.slice(0, 10) >= first && f.slice(0, 10) <= last) {
-      audit.push(...(await readJsonl<AuditRecord>(join(config.audit.dir, f))));
-    }
-  }
-}
+const traces = await readJsonl<TraceRecord>(storage.traces);
+const audit = await readAuditRecords(storage.folder("audit"), { since: period.from.slice(0, 10), until: new Date(to - 1).toISOString().slice(0, 10) });
 
 const report = buildReport(traces, audit, period, config.report.thresholds);
 const name = days > 1 ? `${period.from.slice(0, 10)}_${new Date(to - 1).toISOString().slice(0, 10)}` : period.from.slice(0, 10);
-await mkdir(config.report.dir, { recursive: true });
-const base = join(config.report.dir, name);
-await writeFile(`${base}.md`, formatReport(report), { mode: 0o600 });
-await writeFile(`${base}.json`, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+const reports = storage.folder("reports");
+const full = formatReport(report);
+await reports.write(`${name}.md`, full);
+await reports.write(`${name}.json`, `${JSON.stringify(report, null, 2)}\n`);
 
 const summary = formatSummary(report);
 console.log(summary);
-console.log(`\nFull report: ${base}.md`);
+console.log(args.includes("--full") ? `\n${full}` : storage.encrypted ? "\nThe full report is stored encrypted. To read it: npm run report -- --full" : `\nFull report: ${await reports.pathOf(`${name}.md`)}`);
 
 if (config.report.webhookUrl && !args.includes("--no-webhook")) {
   try {

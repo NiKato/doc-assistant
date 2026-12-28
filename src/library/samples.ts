@@ -3,10 +3,11 @@
  * They go into `samples/` in the documents folder, so they are easy to recognise and to take out again.
  */
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { PolicyRecord } from "../extraction/schemas";
 import { sourceTypeFor } from "../ingest/loaders";
+import type { Folder } from "../storage/folder";
 
 /** Listed by name: other files in the same folder may be somebody's own. */
 export const SAMPLE_FILES = [
@@ -38,13 +39,13 @@ export class SampleDocuments {
   /** @param dir where the samples are shipped; an install without them (the Docker image) offers none */
   constructor(
     private readonly dir: string,
-    private readonly docsDir: string,
+    private readonly documents: Folder,
   ) {}
 
   /** Null if this install has no samples, or if there are other documents they would be mixed with. */
   async state(): Promise<SamplesState | null> {
     if (!existsSync(join(this.dir, SAMPLE_FILES[0]!))) return null;
-    if (resolve(this.dir) === resolve(this.docsDir)) return { state: "builtin", count: SAMPLE_FILES.length };
+    if (resolve(this.dir) === resolve(this.documents.dir)) return { state: "builtin", count: SAMPLE_FILES.length };
     const loaded = await this.loaded();
     if (loaded.length) return { state: "loaded", count: loaded.length };
     return (await this.hasDocuments()) ? null : { state: "available", count: SAMPLE_FILES.length };
@@ -55,7 +56,7 @@ export class SampleDocuments {
     const same = await Promise.all(
       SAMPLE_FILES.map(async (f) => {
         try {
-          const [shipped, copy] = await Promise.all([readFile(join(this.dir, f)), readFile(join(this.docsDir, FOLDER, f))]);
+          const [shipped, copy] = await Promise.all([readFile(join(this.dir, f)), this.documents.read(`${FOLDER}/${f}`)]);
           return shipped.equals(copy);
         } catch {
           return false;
@@ -76,7 +77,7 @@ export class SampleDocuments {
   }
 
   private async hasDocuments(): Promise<boolean> {
-    const all = await readdir(this.docsDir, { recursive: true }).catch(() => [] as string[]);
-    return all.some((f) => sourceTypeFor(f) !== undefined && !f.split(/[\\/]/).some((part) => part.startsWith(".")));
+    const all = await this.documents.list({ deep: true });
+    return all.some((f) => sourceTypeFor(f) !== undefined && !f.split("/").some((part) => part.startsWith(".")));
   }
 }

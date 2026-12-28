@@ -7,12 +7,13 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { withAdminKey } from "../server/adminKey";
 import { loadConfig } from "../src/config";
 import { createService } from "../src/service";
+import { storageOrExit } from "./storage";
 import { localModels, needsModels, OWN, SAMPLES, setEnv } from "./envFile";
 import { printIndexingResult } from "./printIndexing";
 
@@ -63,8 +64,9 @@ if (resolve(config.docsDir) === resolve(OWN.DOCS_DIR)) await chmod(dirname(OWN.D
 const samples = resolve(config.docsDir) === resolve(SAMPLES.DOCS_DIR);
 console.log(`Documents: ${config.docsDir}${samples ? " (fictional samples; for your own: npm run setup:own)" : ""}`);
 // An empty folder has nothing to index: the page says how to add the first document.
-const empty = !(await readdir(config.docsDir)).some((f) => !f.startsWith("."));
-if (!existsSync(config.indexPath) && !empty) {
+const storage = await storageOrExit(config);
+const empty = !(await storage.folder("documents").list({ deep: true })).some((f) => !f.startsWith("."));
+if (!(await storage.index.folder.has(storage.index.name)) && !empty) {
   console.log("Reading them for the first time…\n");
   const service = createService(config);
   const result = await service.sync();

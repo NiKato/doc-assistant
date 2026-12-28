@@ -6,14 +6,14 @@
  * which ingestion skips, so its passages stop being searchable on the next sync but the file is kept.
  * Permanent deletion removes the file from the folder or the archive.
  */
-import { access, constants, mkdir, readFile, rename, rm, stat } from "node:fs/promises";
-import { dirname, join, normalize, posix } from "node:path";
+import { access, constants, mkdir } from "node:fs/promises";
+import { posix } from "node:path";
 import { AppError } from "../errors";
 import { sourceTypeFor } from "../ingest/loaders";
-import { writePrivate } from "../privateFiles";
+import { asFolder, type Folder } from "../storage/folder";
 
 export const ARCHIVE_DIR = ".archive";
-const ARCHIVE_MANIFEST = "archive.json";
+export const ARCHIVE_MANIFEST = "archive.json";
 
 export interface ArchivedDocument {
   source: string;
@@ -45,20 +45,21 @@ export function safeSource(input: string): string {
 }
 
 export class DocumentLibrary {
-  constructor(readonly docsDir: string) {}
+  private readonly folder: Folder;
 
-  private abs(source: string) {
-    return join(this.docsDir, normalize(source));
+  constructor(at: string | Folder) {
+    this.folder = asFolder(at);
   }
+
   private archived(source: string) {
-    return join(this.docsDir, ARCHIVE_DIR, normalize(source));
+    return `${ARCHIVE_DIR}/${source}`;
   }
 
   /** Fails clearly when the folder can't be written (e.g. mounted read-only in the container). */
   async assertWritable(): Promise<void> {
     try {
-      await mkdir(this.docsDir, { recursive: true });
-      await access(this.docsDir, constants.W_OK);
+      await mkdir(this.folder.dir, { recursive: true });
+      await access(this.folder.dir, constants.W_OK);
     } catch {
       throw new AppError(
         "READ_ONLY",
@@ -72,11 +73,10 @@ export class DocumentLibrary {
     const s = safeSource(source);
     if (bytes.length === 0) throw new AppError("INPUT", "The file is empty.");
     await this.assertWritable();
-    const target = this.abs(s);
-    const replaced = await exists(target);
+    const replaced = await this.folder.has(s);
     // A new file is for this app only. One that others were given access to (a shared folder) keeps its permissions.
     // A sync running at the same moment sees the old or the new file, never half of one.
-    await writePrivate(target, bytes, replaced ? (await stat(target)).mode & 0o777 : undefined);
+    await this.folder.write(s, bytes, { keepMode: true });
     // Uploading a document that was archived brings it back as the current one.
     await this.forget(s);
     return { source: s, replaced };
@@ -86,9 +86,8 @@ export class DocumentLibrary {
   async archive(source: string, info: ArchiveInfo): Promise<ArchivedDocument> {
     const s = safeSource(source);
     await this.assertWritable();
-    if (!(await exists(this.abs(s)))) throw new AppError("NOT_FOUND", `No document ${s} in the documents folder.`);
-    await mkdir(dirname(this.archived(s)), { recursive: true });
-    await rename(this.abs(s), this.archived(s));
+    if (!(await this.folder.has(s))) throw new AppError("NOT_FOUND", `No document ${s} in the documents folder.`);
+    await this.folder.move(s, this.archived(s));
     const entry: ArchivedDocument = { source: s, ...info, archivedAt: new Date().toISOString() };
     const list = (await this.listArchived()).filter((a) => a.source !== s);
     await this.saveManifest([entry, ...list]);
@@ -99,10 +98,9 @@ export class DocumentLibrary {
   async restore(source: string): Promise<{ source: string }> {
     const s = safeSource(source);
     await this.assertWritable();
-    if (!(await exists(this.archived(s)))) throw new AppError("NOT_FOUND", `No archived document ${s}.`);
-    if (await exists(this.abs(s))) throw new AppError("CONFLICT", `${s} already exists in the documents folder; archive or delete it first.`);
-    await mkdir(dirname(this.abs(s)), { recursive: true });
-    await rename(this.archived(s), this.abs(s));
+    if (!(await this.folder.has(this.archived(s)))) throw new AppError("NOT_FOUND", `No archived document ${s}.`);
+    if (await this.folder.has(s)) throw new AppError("CONFLICT", `${s} already exists in the documents folder; archive or delete it first.`);
+    await this.folder.move(this.archived(s), s);
     await this.forget(s);
     return { source: s };
   }
@@ -111,12 +109,12 @@ export class DocumentLibrary {
   async remove(source: string): Promise<{ source: string; from: "active" | "archive" }> {
     const s = safeSource(source);
     await this.assertWritable();
-    if (await exists(this.abs(s))) {
-      await rm(this.abs(s));
+    if (await this.folder.has(s)) {
+      await this.folder.remove(s);
       return { source: s, from: "active" };
     }
-    if (await exists(this.archived(s))) {
-      await rm(this.archived(s));
+    if (await this.folder.has(this.archived(s))) {
+      await this.folder.remove(this.archived(s));
       await this.forget(s);
       return { source: s, from: "archive" };
     }
@@ -127,12 +125,12 @@ export class DocumentLibrary {
   async listArchived(): Promise<ArchivedDocument[]> {
     let list: ArchivedDocument[] = [];
     try {
-      list = JSON.parse(await readFile(join(this.docsDir, ARCHIVE_DIR, ARCHIVE_MANIFEST), "utf8")) as ArchivedDocument[];
+      list = JSON.parse((await this.folder.read(`${ARCHIVE_DIR}/${ARCHIVE_MANIFEST}`)).toString("utf8")) as ArchivedDocument[];
     } catch {
       return [];
     }
     const present: ArchivedDocument[] = [];
-    for (const a of list) if (await exists(this.archived(a.source))) present.push(a);
+    for (const a of list) if (await this.folder.has(this.archived(a.source))) present.push(a);
     return present;
   }
 
@@ -142,14 +140,6 @@ export class DocumentLibrary {
   }
 
   private async saveManifest(list: ArchivedDocument[]) {
-    await writePrivate(join(this.docsDir, ARCHIVE_DIR, ARCHIVE_MANIFEST), JSON.stringify(list, null, 2));
-  }
-}
-
-async function exists(p: string): Promise<boolean> {
-  try {
-    return (await stat(p)).isFile();
-  } catch {
-    return false;
+    await this.folder.write(`${ARCHIVE_DIR}/${ARCHIVE_MANIFEST}`, JSON.stringify(list, null, 2));
   }
 }

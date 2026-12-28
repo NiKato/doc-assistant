@@ -148,7 +148,7 @@ No build step and no third-party code: plain HTML, CSS and JavaScript, read into
 - The index file now carries a manifest: per file its path, sha256, title, chunk ids, quarantined paragraphs and when it was indexed, plus the chunking/sanitize settings used.
 - `npm run sync` (or `service.sync()`): unchanged bytes → chunks and vectors reused; new/changed → parsed, sanitized, chunked, embedded; gone → dropped. A changed file that now fails to parse is dropped too and reported with `wasIndexed: true`, so an unreadable new version never leaves the old one searchable. Falls back to a full rebuild, and says why, when there is no previous index, the embedder changed, or chunking/sanitize settings changed.
 - Before a file is read, its content is checked against its extension, and a Word file that unpacks to more than 200 MB is refused (`src/ingest/fileCheck.ts`). PDF and Word files are opened in a separate thread, up to 2 minutes and 1 GB of memory each (`src/ingest/isolated.ts`). This limits time and memory; it is not a sandbox or a virus scan.
-- Files the app writes are readable by its own account only. At start it also closes an index, register, trace file and reports left open by an earlier version.
+- Files the app writes are readable by its own account only (to encrypt them, see "Encryption" below). At start it also closes an index, register, trace file and reports left open by an earlier version.
 - Deleting a document for good also removes its text from the register, saved records, indexing reports and the audit log. The questions, file names and times stay. Backups are not touched.
 - Every ingest and sync writes a report to `INGEST_REPORT_DIR` (default `logs/ingest/`): added / updated / removed / unchanged, failures, quarantined paragraphs, possible duplicates. Exit code 1 if any file failed.
 - Duplicate warnings: same content, same extracted title, or same file name once version endings are stripped (`-v2`, `_2025-01`, `(1)`, `final`, …). [measured] With a `travel-expense-v2.md` added next to the original, the meal-limit question retrieved both versions at 0.620 and 0.615, so the model could have cited either; the sync warned about exactly that pair.
@@ -157,6 +157,39 @@ No build step and no third-party code: plain HTML, CSS and JavaScript, read into
 - A separate API server picks up a CLI sync by watching the index file (`API_WATCH_INDEX`), or runs the sync itself via `POST /admin/reindex`.
 
 Change the chunk id from `${source}#${i}` to include a content hash prefix so a cited chunk id in an old log can be traced to the exact text that was indexed at the time.
+
+### Encryption
+
+Off by default. When it is on, these are stored encrypted: documents (archived ones too), index, obligations register and its copies, saved records, question log, indexing reports, audit log and operations reports. File names are encrypted as well; on disk a file is called something like `documents-5e2f….kdoc`.
+
+**Turn it on**
+
+1. `npm run encryption -- new-key` makes a master key in `~/.katodoc/master.key`. It must not be in a folder with the data.
+2. **Copy that file to a safe place apart from the data and its backups,** such as a password manager. Without it nobody can open the data again.
+3. Add the `MASTER_KEY_FILE=` line it prints to `.env`, and stop the app.
+4. `npm run encryption -- on` lists what would be encrypted. `npm run encryption -- on --delete-originals` does it: every file is encrypted, read back and compared, and only then are the originals deleted. If it stops halfway, run it again.
+5. Start the app. `npm run encryption -- check` opens every file, which is also the way to test a restored backup.
+
+**From then on**
+
+- Add and remove documents on the page. A file put into the folder by hand is not used until `on --delete-originals` is run again; the app warns about it at start.
+- Back up the data folders **with `data-keys.json`** (beside the index), and the master key separately. Neither opens anything without the other.
+- The app doesn't start with a missing or wrong key, or without the setting once files are encrypted, so it never looks empty by mistake.
+- `npm run encryption -- change-key <file>` switches to another master key without rewriting the files. Do this when somebody who had the key leaves. If somebody may have copied the data keys too, replace those: `off --delete-encrypted`, then `on --delete-originals`.
+- `npm run report -- --full` prints the daily report, which is stored encrypted.
+
+**In Docker:** see the two volumes in `deploy/compose.yaml`. Run the commands with the app stopped, which they can't check from another container: `docker compose stop app`, then `docker compose run --rm app encryption on`. Not tried yet.
+
+**What it protects, and what it doesn't**
+
+- It protects a stolen disk, a copied folder and a leaked backup. A changed file, or one copied from another place, doesn't open.
+- It does not protect a running server: KatoDoc must read a document to search and quote it, so whoever runs the server and holds the key can read everything. This is encryption at rest, not end-to-end.
+- The sizes, number and dates of files stay visible, and so does the kind (document, record, log).
+- Somebody who can write to the disk can put back an older copy of a file, or remove a file or lines from a log, without the app noticing.
+- Deleting the originals doesn't wipe them from the disk: they can remain in its free space, in snapshots and in earlier backups. Use full-disk encryption as well (FileVault, LUKS).
+- Test sets and their results under `evals/` and settings in `.env` are not encrypted.
+
+How it works: the master key encrypts the data keys in `data-keys.json`; each file gets its own key derived from a data key. The organisation, workspace, kind of file and name are bound into each file (`src/crypto/`, `src/storage/`).
 
 ### Access control (production, not pilot)
 

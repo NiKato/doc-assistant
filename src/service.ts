@@ -27,6 +27,7 @@ import { QaModelOutput, type FoundPassage, type QaResult } from "./qa/schema";
 import { buildEntry, changesSince, ObligationRegister, type RegisterDocument, type RegisterEntry, type ReviewInput } from "./register/register";
 import { sentencesIn, type DocumentSentence } from "./register/duties";
 import { Retriever } from "./retrieval/retriever";
+import { openStorage } from "./storage/storage";
 import { JsonVectorStore } from "./store/vectorStore";
 import { OllamaEmbedder } from "./embeddings/ollama";
 import type { PolicyRecord } from "./extraction/schemas";
@@ -78,21 +79,24 @@ const CLI: AuditContext = { userId: "cli" };
  */
 export function createService(config: AppConfig, overrides: ServiceOverrides = {}) {
   const embedder = overrides.embedder ?? createEmbedder(config.embeddings);
-  const sink = overrides.sink ?? new JsonlTraceSink(config.traceLogPath);
+  const storage = openStorage(config);
+  const documents = storage.folder("documents");
+  const reports = storage.folder("indexing-reports");
+  const sink = overrides.sink ?? new JsonlTraceSink(storage.traces);
   let llm = overrides.llm;
   let retriever: Retriever | undefined;
   /** createdAt of the index behind `retriever`: recorded with each answer so it can be tied to a document set. */
   let indexVersion: string | null = null;
   /** The index behind `retriever`, for listing what the assistant knows. */
   let currentStore: JsonVectorStore | undefined;
-  const audit = new AuditLog(config.audit, overrides.audit ?? new DailyJsonlAuditSink(config.audit.dir));
+  const audit = new AuditLog(config.audit, overrides.audit ?? new DailyJsonlAuditSink(storage.folder("audit")));
   const modelId = `${config.llm.provider}:${config.llm.model ?? "unknown"}`;
 
   const getLlm = () =>
     (llm ??= config.llm.provider === "ollama" ? new OllamaStructuredLlm(config.llm) : new AnthropicStructuredLlm(config.llm, config.pricing));
   const getRetriever = async () => {
     if (!retriever) {
-      const store = await JsonVectorStore.load(config.indexPath, embedder.id);
+      const store = await JsonVectorStore.load(storage.index, embedder.id);
       retriever = new Retriever(embedder, store, config.retrieval);
       indexVersion = store.createdAt;
       currentStore = store;
@@ -111,14 +115,14 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
    * with; new ones see the new index. If loading fails, the current index stays in use.
    */
   const reloadIndex = async () => {
-    const store = await JsonVectorStore.load(config.indexPath, embedder.id);
+    const store = await JsonVectorStore.load(storage.index, embedder.id);
     retriever = new Retriever(embedder, store, config.retrieval);
     indexVersion = store.createdAt;
     currentStore = store;
     return { chunks: store.size, createdAt: store.createdAt };
   };
 
-  const records = new RecordStore(config.records.dir);
+  const records = new RecordStore(storage.folder("records"));
   /**
    * Documents deleted for good take the text read from them along: register lines, records people saved, and what the
    * logs quote. That a document was there, who asked and when stays in the logs.
@@ -129,14 +133,14 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
       await register.remove(source);
       gone.push(...(await records.removeSource(source)));
     }
-    await forgetExcerpts(config.ingestReportDir, sources);
+    await forgetExcerpts(reports, sources);
     await audit.forgetDocuments(sources, gone.map((r) => r.id));
     for (const r of gone) await audit.record(ctx, "delete", r, undefined, "document deleted");
   };
-  const register = new ObligationRegister(config.registerPath);
+  const register = new ObligationRegister(storage.register, storage.folder("register-backups"));
   /** A document's text as the register sees it: planted instructions removed, as in the search index. */
   const readForRegister = async (source: string) => {
-    const bytes = await readFile(join(config.docsDir, source));
+    const bytes = await documents.read(source);
     const doc = await parseDocumentBytes(bytes, source);
     return { bytes, doc: config.sanitizeOnIngest ? sanitizeDocument(doc).doc : doc };
   };
@@ -152,8 +156,8 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     if (parsed.get(source)?.sha256 !== sha256) parsed.set(source, { sha256, sentences: sentencesIn((await readForRegister(source)).doc) });
     return parsed.get(source)!.sentences;
   };
-  const library = new DocumentLibrary(config.docsDir);
-  const samples = new SampleDocuments(overrides.samplesDir ?? join(import.meta.dirname, "../data/docs"), config.docsDir);
+  const library = new DocumentLibrary(documents);
+  const samples = new SampleDocuments(overrides.samplesDir ?? join(import.meta.dirname, "../data/docs"), documents);
 
   /**
    * One change to the documents folder, then a sync so answers follow it at once, then an audit record.
@@ -237,17 +241,17 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
         let previous: JsonVectorStore | undefined;
         if (operation === "sync") {
           // Any problem with the old index (missing, other embedder) just means a full rebuild.
-          previous = await JsonVectorStore.loadUnchecked(config.indexPath);
+          previous = await JsonVectorStore.loadUnchecked(storage.index);
         }
         const report = await trace.stage("index", () =>
-          ingestDirectory(dir, embedder, config.chunking, { sanitize: config.sanitizeOnIngest, previous, allowEmpty }),
+          ingestDirectory(dir === config.docsDir ? documents : dir, embedder, config.chunking, { sanitize: config.sanitizeOnIngest, previous, allowEmpty }),
         );
         trace.recordEmbedding(report.embeddingTokens);
-        await trace.stage("save", () => report.store.save(config.indexPath));
+        await trace.stage("save", () => report.store.save(storage.index));
         await trace.stage("reload", reloadIndex);
         const { store, ...rest } = report;
         const result: IndexingResult = { ...rest, indexPath: config.indexPath, indexCreatedAt: store.createdAt, reportPath: "" };
-        result.reportPath = await saveReport(config.ingestReportDir, operation, store.createdAt, { operation, docsDir: dir, embedderId: embedder.id, ...rest, indexPath: config.indexPath, indexCreatedAt: store.createdAt });
+        result.reportPath = await saveReport(reports, operation, store.createdAt, { operation, docsDir: dir, embedderId: embedder.id, ...rest, indexPath: config.indexPath, indexCreatedAt: store.createdAt });
         for (const [k, v] of Object.entries({
           mode: result.mode,
           documents: result.documents,
@@ -275,6 +279,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
 
   return {
     embedder,
+    storage,
     newTrace,
     getRetriever,
     reloadIndex,
@@ -600,7 +605,7 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     async documentFile(source: string): Promise<{ filename: string; bytes: Buffer }> {
       const filename = safeSource(source);
       try {
-        return { filename, bytes: await readFile(join(config.docsDir, filename)) };
+        return { filename, bytes: await documents.read(filename) };
       } catch {
         throw new AppError("NOT_FOUND", `No document ${filename}.`);
       }

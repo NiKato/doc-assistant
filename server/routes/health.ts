@@ -40,6 +40,7 @@ async function health({ res, ctx, workspace: { app, service }, shared }: Call<Te
         index,
         llm: { ok: llmOk, provider: app.llm.provider, model: app.llm.model },
         queue: shared.limiter.stats,
+        encrypted: service.storage.encrypted,
         audit: { mode: service.audit.mode, writeErrors: service.audit.writeErrors },
         role: admin ? "admin" : "user",
         extractionKinds: describeKinds().map((k) => k.kind),

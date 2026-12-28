@@ -14,11 +14,12 @@ import { loadConfig } from "../src/config";
 import { MemoryTraceSink } from "../src/observability/trace";
 import type { RegisterEntry } from "../src/register/register";
 import { createService } from "../src/service";
+import { unencrypted } from "../src/storage/storage";
 import { scoreRegister, type GoldDocument, type RegisterScore } from "./registerScore";
 
 const args = process.argv.slice(2);
 const opt = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const base = loadConfig();
+const base = unencrypted(loadConfig());
 const gold = (await readFile(opt("--list") ?? "evals/register.jsonl", "utf8"))
   .split("\n")
   .filter((l) => l.trim())

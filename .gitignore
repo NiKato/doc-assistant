@@ -20,6 +20,8 @@ evals/clients/*/
 evals/clients/_example-studio/results/
 evals/clients/_example/results/
 dist/
+# Master keys never belong in the repo, wherever someone puts one
+*.key
 # Install folders: client documents, index, logs and keys
 deploy/.env
 deploy/client.env

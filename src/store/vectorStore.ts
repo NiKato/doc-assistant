@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { dot } from "../embeddings/embedder";
 import { AppError } from "../errors";
-import { writePrivate } from "../privateFiles";
+import { asFile, type FileRef } from "../storage/folder";
 import type { Chunk, RetrievalHit } from "../types";
 
 export interface VectorStore {
@@ -74,12 +73,14 @@ export class JsonVectorStore implements VectorStore {
     return new JsonVectorStore({ version: 1, embedderId, createdAt: new Date().toISOString(), entries, ...manifest });
   }
 
-  static async load(path: string, expectedEmbedderId: string): Promise<JsonVectorStore> {
+  static async load(at: string | FileRef, expectedEmbedderId: string): Promise<JsonVectorStore> {
+    const { folder, name } = asFile(at);
     let raw: string;
     try {
-      raw = await readFile(path, "utf8");
-    } catch {
-      throw new AppError("INDEX_MISSING", `No index at ${path}. Run \`npm run ingest\` first.`);
+      raw = (await folder.read(name)).toString("utf8");
+    } catch (err) {
+      if (err instanceof AppError) throw err; // it is there, but can't be decrypted
+      throw new AppError("INDEX_MISSING", `No index at ${await folder.pathOf(name)}. Run \`npm run ingest\` first.`);
     }
     const data = JSON.parse(raw) as IndexFile;
     if (data.version !== 1) throw new AppError("INDEX_INCOMPATIBLE", `Unsupported index version ${String(data.version)}`);
@@ -96,17 +97,19 @@ export class JsonVectorStore implements VectorStore {
    * Load whatever index is at `path` without the embedder check, or undefined if there is none or it
    * can't be read. For sync, which decides itself whether the old index is reusable.
    */
-  static async loadUnchecked(path: string): Promise<JsonVectorStore | undefined> {
+  static async loadUnchecked(at: string | FileRef): Promise<JsonVectorStore | undefined> {
+    const { folder, name } = asFile(at);
     try {
-      const data = JSON.parse(await readFile(path, "utf8")) as IndexFile;
+      const data = JSON.parse((await folder.read(name)).toString("utf8")) as IndexFile;
       return data.version === 1 && Array.isArray(data.entries) ? new JsonVectorStore(data) : undefined;
     } catch {
       return undefined;
     }
   }
 
-  async save(path: string): Promise<void> {
-    await writePrivate(path, JSON.stringify(this.data)); // readers never see a half-written index
+  async save(at: string | FileRef): Promise<void> {
+    const { folder, name } = asFile(at);
+    await folder.write(name, JSON.stringify(this.data)); // readers never see a half-written index
   }
 
   get createdAt(): string {

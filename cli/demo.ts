@@ -51,6 +51,7 @@ const workspace = (name: "session" | "prepare") => {
       TRACE_LOG_PATH: join(dir, "traces.jsonl"),
       INGEST_REPORT_DIR: join(dir, "ingest"),
       AUDIT_LOG_DIR: join(dir, "audit"),
+      MASTER_KEY_FILE: "", // fictional documents, made new at every start
       AUDIT_LOG_CONTENT: "full",
       AUDIT_RETENTION_DAYS: "0",
       ANSWER_REUSE: "true",
