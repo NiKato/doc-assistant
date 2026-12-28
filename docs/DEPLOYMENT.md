@@ -191,6 +191,26 @@ Off by default. When it is on, these are stored encrypted: documents (archived o
 
 How it works: the master key encrypts the data keys in `data-keys.json`; each file gets its own key derived from a data key. The organisation, workspace, kind of file and name are bound into each file (`src/crypto/`, `src/storage/`).
 
+### Database
+
+**A single install doesn't need one.** This is the groundwork for several organisations in one install: the app doesn't use it yet, and there are no accounts or sign-in (steps 5 and 6 of [the plan](RFC-MULTI-TENANCY.md)).
+
+1. Create an empty database with your PostgreSQL's administrator, for example `createdb katodoc`.
+2. Put `DATABASE_ADMIN_URL=postgresql://admin:password@localhost:5432/katodoc` in `.env`. This login must be allowed to create roles. Special characters in the password are written as in web addresses (`@` is `%40`). For a database on another computer add `?sslmode=verify-full`; without it the address is refused.
+3. `npm run migrate` shows what would be applied, `npm run migrate -- --apply` applies it.
+4. Make the server's login, in `psql`: `CREATE ROLE katodoc_server LOGIN IN ROLE katodoc_app;` and then `\password katodoc_server`. Put it in `DATABASE_URL`.
+5. `npm run migrate` again: it now also checks that this login can't get past the separation between organisations. Then take `DATABASE_ADMIN_URL` out of `.env`.
+
+How organisations are kept apart:
+
+- Every table has row security. Each transaction names one organisation, and the database shows and accepts only that one's rows. A query that forgets its filter finds nothing of another organisation; a transaction that names none finds nothing at all.
+- The server's login can't switch this off, own a table, or delete an organisation. A login with more rights is refused.
+- The security log can only be added to and read. Entries are numbered and linked by hashes, so a changed or missing one in the middle shows. Entries cut off at the end don't show yet.
+- This protects against mistakes in KatoDoc's code, not against somebody who has taken over the server or administers the database.
+- File names, workspace names and email addresses of invited people are readable in the database. Document text is not in it.
+
+Tested on PostgreSQL 14 and 15. Not yet on 17 or 18, which are the versions to install.
+
 ### Access control (production, not pilot)
 
 Today every indexed chunk is searchable by every user. For a pilot that's acceptable if the document set is agreed to be readable by all pilot users. For production:

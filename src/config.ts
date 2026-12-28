@@ -261,3 +261,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     },
   };
 }
+
+/** Only for several organisations in one install; kept out of AppConfig, so the admin address never travels with it. */
+export function databaseUrls(env: Record<string, string | undefined> = process.env): { url: string | undefined; adminUrl: string | undefined } {
+  return { url: env["DATABASE_URL"]?.trim() || undefined, adminUrl: env["DATABASE_ADMIN_URL"]?.trim() || undefined };
+}

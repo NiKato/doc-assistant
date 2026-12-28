@@ -41,6 +41,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /src/dist ./dist
 COPY package.json ./
+COPY db/migrations ./db/migrations
 COPY deploy/kb /usr/local/bin/kb
 RUN chmod 0755 /usr/local/bin/kb && mkdir -p /data/docs /data/index /data/logs /data/evals && chown -R node:node /data
 USER node

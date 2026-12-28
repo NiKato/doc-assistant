@@ -5,8 +5,8 @@ set -e
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
 case "$cmd" in
-  serve|sync|ingest|ask|extract|audit|models|report|encryption|eval) exec node /app/dist/"$cmd".mjs "$@" ;;
+  serve|sync|ingest|ask|extract|audit|models|report|encryption|migrate|eval) exec node /app/dist/"$cmd".mjs "$@" ;;
   *)
-    echo "usage: kb serve|sync|ingest|ask|extract|audit|models|report|encryption|eval [args]" >&2
+    echo "usage: kb serve|sync|ingest|ask|extract|audit|models|report|encryption|migrate|eval [args]" >&2
     exit 2 ;;
 esac

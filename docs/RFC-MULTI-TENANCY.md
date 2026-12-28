@@ -1,6 +1,6 @@
 # RFC: KatoDoc for many client organisations
 
-Status: **steps 1 and 2 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
+Status: **steps 1 to 4 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
 Everything under "What exists" was read in the code. Everything else is a proposal.
 
 ## 1. Summary
@@ -179,17 +179,18 @@ The app's database role may only insert and read `audit_logs`. Each entry contai
 
 ## 5. Database
 
-PostgreSQL 17 or 18. Version 14, the one installed on this Mac, reached end of life on 12 November 2026. Plain SQL files in `db/migrations/`, a small runner, and `pg`. No ORM.
+PostgreSQL 17 or 18. Built and tested on 14 and 15, the versions at hand; 14 reached end of life on 12 November 2026. Still to be run on 17 or 18. Plain SQL files in `db/migrations/`, a small runner, and `pg`. No ORM.
 
 | Migration | Tables |
 |---|---|
-| `0001_roles` | Roles: `katodoc_owner` (migrations only), `katodoc_app` (no ownership, no `BYPASSRLS`), `katodoc_purge` (retention and deletion) |
-| `0002_identity` | Better Auth's tables for users, accounts, sessions and verification, in schema `auth` |
-| `0003_tenancy` | `organizations`, `memberships`, `workspaces`, `workspace_members`, `invites`, `api_keys` |
-| `0004_keys` | `org_keys` (wrapped data keys, version, provider, key id), `connector_secrets` (ciphertext) |
-| `0005_documents` | `documents`, `document_versions`, `document_grants` |
-| `0006_audit` | `audit_logs` |
-| `0007_usage` | `org_limits`, `usage_counters`, `jobs` (scan, index, export, delete), `deletion_receipts` |
+| `0001_roles`, built | Roles: `katodoc_owner` (migrations only), `katodoc_app` (no ownership, no `BYPASSRLS`), `katodoc_purge` (retention and deletion), `katodoc_lookup` (owns the few lookup functions, can read only what they need) |
+| `0002_tenancy`, built | `organizations`, `memberships`, `workspaces`, `workspace_members`, `invites`, `api_keys` |
+| `0003_keys`, built | `org_keys` (wrapped data keys, version, provider, key id). Until step 6 the keys are still read from `data-keys.json` |
+| `0004_documents`, built | `documents`, `document_versions`, `document_grants` |
+| `0005_audit`, built | `audit_logs` |
+| Step 5 | Better Auth's tables for users, accounts, sessions and verification, in schema `auth`, and the foreign keys to them. They depend on D1 |
+| Step 8 | `org_limits`, `usage_counters`, `jobs` (scan, index, export, delete), `deletion_receipts` |
+| With the first connector | `connector_secrets` (ciphertext). KatoDoc has no connector today |
 
 The pattern every tenant table follows:
 
@@ -205,16 +206,15 @@ CREATE TABLE documents (
   UNIQUE (org_id, id),
   FOREIGN KEY (org_id, workspace_id) REFERENCES workspaces (org_id, id)
 );
-ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
-ALTER TABLE documents FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant ON documents
-  USING      (org_id = nullif(current_setting('app.org_id', true), '')::uuid)
-  WITH CHECK (org_id = nullif(current_setting('app.org_id', true), '')::uuid);
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON documents TO katodoc_app, katodoc_purge
+  USING      (org_id = current_org())        -- nullif(current_setting('app.org_id', true), '')::uuid
+  WITH CHECK (org_id = current_org());
 ```
 
 - Queries are only possible through `withTenant(ctx, tx => …)`, which opens a transaction and calls `set_config('app.org_id', …, true)`. The value ends with the transaction, so a pooled connection can't carry it to the next client. With no value set, no rows are visible.
 - PostgreSQL doesn't apply row security to foreign key checks. That is why foreign keys include `org_id`.
-- Lookups before the organisation is known (session, invite token, API key, address) go through a few narrow functions, each returning one row for one exact match.
+- Lookups before the organisation is known (session, invite token, API key, address) go through a few narrow functions, each answering one exact question. (`find_organizations` returns the list of one person's organisations.)
 - `audit_logs`: `GRANT INSERT, SELECT` only for the app, plus a trigger that refuses `UPDATE`, `DELETE` and `TRUNCATE`. Retention runs as `katodoc_purge`.
 
 Register, records and index stay in their present formats, encrypted, one set per workspace. Moving them into tables can come later if a feature needs it.
@@ -249,9 +249,9 @@ Each step is one reviewable commit, with all existing tests passing unchanged in
 | 1, done | **Fix what helps today's installs too:** owner-only permissions (F9), type check and parsing limits (F11), filter for `/extract` (F12), excerpts gone after deletion (F10) | `src/store/vectorStore.ts`, `src/library/library.ts`, `src/observability/trace.ts`, `src/ingest/*`, `src/service.ts` |
 | 2, done | **Route table, `TenantContext`, `WorkspaceRegistry`**, with one built-in workspace. No visible change | `server/app.ts` → `server/routes/*.ts`, new `src/tenancy/{context,permissions,registry}.ts`, `server/registerRun.ts` |
 | 3, done | **Storage interface** with plain and encrypted versions, a key file, and a command to turn encryption on and off. Off unless `MASTER_KEY_FILE` is set | New `src/storage/{folder,encryptedFolder,storage,convert}.ts`, `src/crypto/{envelope,keyProvider,dataKeys}.ts`, `cli/encryption.ts`; the modules in step 1 plus `register.ts`, `records.ts`, `audit.ts` |
-| 4 | **PostgreSQL**, migrations, roles, row security, `withTenant` | New `db/migrations/`, `src/db/`, `cli/migrate.ts`; `src/config.ts` |
+| 4, done | **PostgreSQL**, migrations, roles, row security, `withTenant`, creating an organisation, the security log's table. The app doesn't use it yet | New `db/migrations/`, `src/db/`, `src/tenancy/organizations.ts`, `cli/migrate.ts`, `test/db.test.ts`; `src/config.ts` |
 | 5 | **Accounts, sessions, invites, API keys**, role checks, security headers, HSTS | New `server/auth/`, `server/security.ts`; `server/config.ts`, `server/main.ts` |
-| 6 | **Tenant addresses and the isolation tests** | `server/routes/`, new `test/isolation.test.ts`, `test/rls.test.ts` |
+| 6 | **Tenant addresses and the isolation tests** | `server/routes/`, new `test/isolation.test.ts` |
 | 7 | **Documents:** restricted access, signed download, scan, redaction | `src/retrieval/retriever.ts`, `src/store/vectorStore.ts:158`, `src/qa/reuse.ts`, new `src/ingest/{scan,redact}.ts` |
 | 8 | **Security log, quotas, rate limits, fair queue, retention, export, deletion** | New `src/tenancy/{audit,limits,lifecycle}.ts`; `server/app.ts` `Limiter` |
 | 9 | **Import** of an existing install as an organisation (copies, never moves) and the hosted deployment | New `cli/tenant.ts`, `deploy/hosted/`; `Dockerfile` |
@@ -295,7 +295,7 @@ Steps 1 and 2 need none of these.
 - **It weakens the strongest isolation KatoDoc has.** One server per client can't leak between clients. Keep offering that for sensitive clients; `TENANCY=single` exists for this.
 - **It adds duties, not only features:** backups, updates, incident response, a data processing agreement, and a person on call.
 - **Cloud models are unmeasured here.** No accuracy or speed result in this repo used them. D4 depends on that test.
-- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 3 have been built and run.
+- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 4 have been built and run.
 
 ## Sources
 

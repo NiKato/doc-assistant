@@ -6,6 +6,7 @@
 !src/**
 !server/**
 !cli/**
+!db/migrations/*.sql
 !evals/*.ts
 !scripts/build.ts
 !deploy/kb
