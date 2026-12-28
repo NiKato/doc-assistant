@@ -32,6 +32,8 @@ export const STATUS_BY_CODE: Record<string, number> = {
   FORBIDDEN: 403,
   CONFLICT: 409,
   READ_ONLY: 409,
+  MALWARE: 422,
+  SCAN_UNAVAILABLE: 503,
   CONFIG: 500,
 };
 
@@ -57,6 +59,22 @@ export function sendCsv(res: ServerResponse, filename: string, csv: string) {
     "content-disposition": `attachment; filename="${filename}"`,
   });
   res.end(csv);
+}
+
+/** Always saved, never opened in the browser: a document could hold a script that would run as our own page. */
+export function sendFile(res: ServerResponse, filename: string, bytes: Buffer) {
+  const plain = filename.replace(/[^A-Za-z0-9._ -]/g, "_");
+  const exact = encodeURIComponent(filename).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  res.writeHead(200, {
+    "content-type": "application/octet-stream",
+    "content-length": bytes.length,
+    "content-disposition": `attachment; filename="${plain}"; filename*=UTF-8''${exact}`,
+    "content-security-policy": "default-src 'none'; sandbox",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+  });
+  res.end(bytes);
 }
 
 export async function readBody(req: IncomingMessage, max: number): Promise<Buffer> {

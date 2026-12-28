@@ -6,11 +6,14 @@ import type { KeyProvider } from "../src/crypto/keyProvider";
 import type { Database } from "../src/db/database";
 import type { Embedder } from "../src/embeddings/embedder";
 import { AppError, toAppError } from "../src/errors";
+import { createScanner, type FileScanner } from "../src/ingest/scan";
+import type { DocumentBook } from "../src/library/book";
 import type { StructuredLlm } from "../src/llm/structuredLlm";
 import { pruneAuditLogs } from "../src/observability/audit";
 import type { QaResult } from "../src/qa/schema";
 import { createService } from "../src/service";
 import { assertKeyIsOutside } from "../src/storage/storage";
+import { documentBook } from "../src/tenancy/documentBook";
 import { orgDir, workspaceConfig } from "../src/tenancy/layout";
 import { orgDataKeys } from "../src/tenancy/orgKeys";
 import { WorkspaceRegistry } from "../src/tenancy/registry";
@@ -43,26 +46,35 @@ export function workspacesConfig(env: NodeJS.ProcessEnv = process.env): Workspac
 }
 
 /** Codes whose message is about the server: its settings, folders and accounts. For the log, not for a client. */
-const OURS = new Set(["CONFIG", "INDEX_MISSING", "INDEX_INCOMPATIBLE", "LLM_AUTH", "LLM_BAD_REQUEST", "LLM_BUDGET", "LLM_UNAVAILABLE", "LLM_API", "EMBEDDING_API"]);
+const OURS = new Set(["CONFIG", "INDEX_MISSING", "INDEX_INCOMPATIBLE", "LLM_AUTH", "LLM_BAD_REQUEST", "LLM_BUDGET", "LLM_UNAVAILABLE", "LLM_API", "EMBEDDING_API", "SCAN_UNAVAILABLE"]);
 export function forClient({ code, message }: { code: string; message: string }): string {
   if (!OURS.has(code)) return message;
   if (code.startsWith("INDEX_")) return "The documents of this workspace have to be read again. An admin can start that.";
   // LLM_API is also what an error nobody expected is called (toAppError), a full disk for example.
+  if (code === "SCAN_UNAVAILABLE") return "Files can't be checked for malware right now, so none are accepted. Try again later.";
   if (code !== "LLM_API" && code !== "CONFIG") return "The model can't be used right now. If this goes on, tell whoever runs KatoDoc.";
   return "Something is wrong on the server. Tell whoever runs KatoDoc.";
 }
 
-/** Errors of a model client go to the log as they are, and on to the client's answers and logs without what is ours. */
-function guarded<A extends unknown[], R>(call: (...args: A) => Promise<R>, log: Log): (...args: A) => Promise<R> {
+/** Errors of a model, the scanner or the database go to the log as they are, and on to the client's answers and logs without what is ours. */
+function guarded<A extends unknown[], R>(call: (...args: A) => Promise<R>, log: Log, what = "model"): (...args: A) => Promise<R> {
   return async (...args) => {
     try {
       return await call(...args);
     } catch (err) {
-      const e = toAppError(err);
+      const e = what === "model" || err instanceof AppError ? toAppError(err) : new AppError("CONFIG", String(err), { cause: err });
       if (!OURS.has(e.code)) throw e;
-      log({ level: "error", msg: "model", code: e.code, error: e.message });
+      log({ level: "error", msg: what, code: e.code, error: e.message });
       throw new AppError(e.code, forClient(e));
     }
+  };
+}
+
+function guardedBook(book: DocumentBook, log: Log): DocumentBook {
+  const g = <A extends unknown[], R>(call: (...args: A) => Promise<R>) => guarded(call, log, "documents in the database");
+  return {
+    readable: g(book.readable), prepare: g(book.prepare), uploaded: g(book.uploaded), indexed: g(book.indexed), removed: g(book.removed), details: g(book.details),
+    access: g(book.access), setAccess: g(book.setAccess), downloaded: g(book.downloaded), redactsPersonal: g(book.redactsPersonal), setRedactsPersonal: g(book.setRedactsPersonal),
   };
 }
 
@@ -73,13 +85,15 @@ export interface WorkspacesDeps {
   /** One of each for all workspaces, so that a spending limit stays one limit. They keep nothing of what they are sent. */
   embedder: Embedder;
   llm: StructuredLlm;
+  /** Default: as in the settings. */
+  scanner?: FileScanner;
   limiter: Limiter;
   log: Log;
 }
 
 const DAY = 86_400_000;
 
-export function openWorkspaces({ config, db, master, embedder, llm, limiter, log }: WorkspacesDeps): WorkspaceRegistry<Workspace> {
+export function openWorkspaces({ config, db, master, embedder, llm, scanner = createScanner(config.app.scan), limiter, log }: WorkspacesDeps): WorkspaceRegistry<Workspace> {
   const shared = {
     embedder: { id: embedder.id, defaultMinScore: embedder.defaultMinScore, embed: guarded(embedder.embed.bind(embedder), log) } satisfies Embedder,
     llm: {
@@ -87,12 +101,13 @@ export function openWorkspaces({ config, db, master, embedder, llm, limiter, log
       generate: guarded(llm.generate.bind(llm), log) as StructuredLlm["generate"],
       ...(llm.prepare && { prepare: guarded(llm.prepare.bind(llm), log) }),
     } satisfies StructuredLlm,
+    scanner: { name: scanner.name, scan: guarded(scanner.scan.bind(scanner), log, "malware scan"), check: guarded(scanner.check.bind(scanner), log, "malware scan") } satisfies FileScanner,
   };
 
   return new WorkspaceRegistry<Workspace>(
     async (ref) => {
       const app = workspaceConfig(config.app, config.root, ref);
-      const service = createService(app, { ...shared, dataKeys: () => orgDataKeys(db, ref.orgId, orgDir(config.root, ref.orgId), master) });
+      const service = createService(app, { ...shared, dataKeys: () => orgDataKeys(db, ref.orgId, orgDir(config.root, ref.orgId), master), book: guardedBook(documentBook(db, ref), log) });
       await service.storage.ready();
       await service.startEmpty();
       const ask: typeof service.ask = async (...args) => {

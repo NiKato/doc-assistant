@@ -42,6 +42,7 @@ async function openService() {
 const service = await openService();
 const { storage } = service;
 const log = (line: Record<string, unknown>) => console.log(JSON.stringify(line));
+void service.checkScanner().catch((err: Error) => log({ level: "error", msg: "no new documents can be added", error: err.message }));
 
 if (storage.encrypted) {
   const left = await storedFiles(openStorage(app, false));

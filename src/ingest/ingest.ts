@@ -8,6 +8,8 @@ import { type FileRecord, type IndexEntry, type IngestSettings, JsonVectorStore 
 import type { Chunk } from "../types";
 import { type ChunkOptions, chunkDocument, embeddingText } from "./chunker";
 import { parseDocumentBytes, sourceTypeFor } from "./loaders";
+import { type Redacted, redactDocument, type RedactOptions, redactText } from "./redact";
+import { type FileScanner, noScanner, type ScanMark } from "./scan";
 import { sanitizeDocument } from "./sanitize";
 
 type Quarantined = FileRecord["quarantined"][number];
@@ -35,6 +37,10 @@ export interface IngestReport {
 
 export interface IngestOptions {
   sanitize: boolean;
+  /** Default: nothing is taken out. */
+  redact?: RedactOptions;
+  /** Default: files are not scanned. */
+  scanner?: FileScanner;
   /** The current index. Files whose bytes are unchanged reuse its chunks and vectors instead of being re-embedded. */
   previous?: JsonVectorStore;
   /**
@@ -60,7 +66,8 @@ export async function ingestDirectory(
   const files = await listFiles(folder);
   if (files.length === 0 && !opts.allowEmpty) throw new AppError("INGEST", `No supported documents (.md, .txt, .json, .csv, .pdf, .docx) in ${folder.dir}`);
 
-  const settings: IngestSettings = { chunking: { maxChars: chunking.maxChars, overlapChars: chunking.overlapChars }, sanitize: opts.sanitize };
+  const settings: IngestSettings = { chunking: { maxChars: chunking.maxChars, overlapChars: chunking.overlapChars }, sanitize: opts.sanitize, ...(opts.redact && { redact: opts.redact }) };
+  const scanner = opts.scanner ?? noScanner;
   const fullReason = reuseBlocker(opts.previous, embedder, settings);
   const prevFiles = new Map((fullReason ? [] : (opts.previous?.files ?? [])).map((f) => [f.source, f]));
   const everIndexed = new Set((opts.previous?.files ?? []).map((f) => f.source));
@@ -84,23 +91,27 @@ export async function ingestDirectory(
       const bytes = await folder.read(source);
       const sha256 = createHash("sha256").update(bytes).digest("hex");
       const prev = prevFiles.get(source);
+      const before = lineage.get(source);
+      const mark = await scanned(scanner, bytes, source, before?.sha256 === sha256 ? before : undefined);
       if (prev && prev.sha256 === sha256) {
         const entries = opts.previous!.entries(prev.chunkIds);
-        if (entries.length === prev.chunkIds.length) {
+        if (entries.length === prev.chunkIds.length && !leftover(opts, entries)) {
           reused.push(...entries);
-          records.push({ ...prev, docId: prev.docId ?? docIdFor(source), version: prev.version ?? 1 });
+          records.push({ ...prev, docId: prev.docId ?? docIdFor(source), version: prev.version ?? 1, ...(mark && { scan: mark }) });
           report.unchanged += 1;
           continue;
         }
-        // Manifest and entries disagree (hand-edited index?): fall through and rebuild this file.
+        // Manifest and entries disagree (hand-edited index?), or it holds what is now taken out: rebuild this file.
       }
 
       const loaded = await parseDocumentBytes(bytes, source);
-      const { doc, removed: quarantined } = opts.sanitize ? sanitizeDocument(loaded) : { doc: loaded, removed: [] as Quarantined[] };
+      // Before the filter below: its report quotes what it removes.
+      const { doc: open, redacted } = opts.redact ? redactDocument(loaded, opts.redact) : { doc: loaded, redacted: [] as Redacted[] };
+      const { doc, removed: quarantined } = opts.sanitize ? sanitizeDocument(open) : { doc: open, removed: [] as Quarantined[] };
       const docChunks = chunkDocument(doc, chunking);
       if (docChunks.length === 0) throw new Error("document produced no text");
       fresh.push(...docChunks);
-      records.push({ source, sha256, title: doc.title, chunkIds: docChunks.map((c) => c.id), quarantined, indexedAt: now, ...versionAfter(source, lineage.get(source), sha256) });
+      records.push({ source, sha256, title: doc.title, chunkIds: docChunks.map((c) => c.id), quarantined, indexedAt: now, ...(mark && { scan: mark }), ...(redacted.length && { redacted }), ...versionAfter(source, lineage.get(source), sha256) });
       report.quarantined.push(...quarantined.map((q) => ({ source, ...q })));
       // "updated" = an earlier version was indexed (including every file of a full rebuild over an old index).
       (everIndexed.has(source) ? report.updated : report.added).push(source);
@@ -135,6 +146,23 @@ export async function ingestDirectory(
   };
 }
 
+/** `known`: this very file was indexed before. It keeps its mark, and its place if it can't be scanned right now. */
+async function scanned(scanner: FileScanner, bytes: Buffer, source: string, known: FileRecord | undefined): Promise<ScanMark | null> {
+  if (known?.scan) return known.scan;
+  try {
+    return await scanner.scan(bytes, source);
+  } catch (err) {
+    if (known && (err as { code?: string }).code === "SCAN_UNAVAILABLE") return null;
+    throw err;
+  }
+}
+
+/** An index from before redaction: does this file hold anything that is taken out today? */
+function leftover({ redact, previous }: IngestOptions, entries: IndexEntry[]): boolean {
+  if (!redact || previous!.settings?.redact) return false;
+  return redactText(entries.map(({ chunk }) => [chunk.title, chunk.section ?? "", chunk.text].join("\n")).join("\n"), redact).redacted.length > 0;
+}
+
 /** Stable id for a path: the same document keeps it across versions and rebuilds. */
 export function docIdFor(source: string): string {
   return `doc_${createHash("sha256").update(source).digest("hex").slice(0, 12)}`;
@@ -156,7 +184,10 @@ function reuseBlocker(previous: JsonVectorStore | undefined, embedder: Embedder,
   if (!previous) return "no previous index";
   if (previous.embedderId !== embedder.id) return `embedder changed (${previous.embedderId} → ${embedder.id})`;
   if (!previous.files || !previous.settings) return "previous index has no file manifest";
-  if (JSON.stringify(previous.settings) !== JSON.stringify(settings)) return "chunking or sanitize settings changed";
+  const { redact, ...rest } = previous.settings;
+  const { redact: wanted, ...others } = settings;
+  if (JSON.stringify(rest) !== JSON.stringify(others)) return "chunking or sanitize settings changed";
+  if (redact && JSON.stringify(redact) !== JSON.stringify(wanted)) return "redaction settings changed";
   return undefined;
 }
 

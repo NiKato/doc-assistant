@@ -42,6 +42,8 @@ export interface RecordSummary extends Omit<RecordView, "result"> {
   person: number;
 }
 
+export const noRecord = () => new AppError("NOT_FOUND", "This record isn't saved any more. Reload the page and look again.");
+
 /** One value before and after a change, for the audit log. */
 export interface ValueChange {
   record: SavedRecord;
@@ -116,7 +118,7 @@ export class RecordStore {
   /** Someone else's record is reported like one that doesn't exist. */
   private own(records: Map<string, SavedRecord>, owner: string, id: string): SavedRecord {
     const record = records.get(id);
-    if (!record || record.owner !== owner) throw new AppError("NOT_FOUND", "This record isn't saved any more. Reload the page and look again.");
+    if (!record || record.owner !== owner) throw noRecord();
     return record;
   }
 

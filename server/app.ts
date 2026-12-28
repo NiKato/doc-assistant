@@ -5,6 +5,8 @@
  *   GET  /health                 200 when the index loads and the model server answers (details and role need a key)
  *   GET  /documents              what the assistant answers from: id, version, passages, removed hidden instructions,
  *                                plus archived documents
+ *   POST /documents/link         {"source"} → {"path", "expiresAt"}: where to get the original file, for 60 seconds
+ *   GET  /documents/file?link=   the file, always as a download; needs the same key or person as the link
  *   GET  /obligations?format=json|csv   the obligations register: lines read from each document, with their checks
  *   POST /ask                    {"question": "...", "fresh"?: true} → QaResult; with Accept: application/x-ndjson,
  *                                one JSON event per line while there is a wait: queued, passages, then result
@@ -25,6 +27,10 @@
  * Admin key only:
  *   POST   /admin/reindex                      sync the documents folder and swap in the new index
  *   POST   /admin/documents?filename=a/b.pdf   body = the file's bytes: add, or replace (new version); then sync
+ *                                              &access=restricted: only for people listed below (several organisations only)
+ *   GET    /admin/documents/access?source=     who may read it
+ *   POST   /admin/documents/access             {"source","access":"workspace"} or {"source","access":"restricted","readers":[ids]}: the whole list each time
+ *   POST   /admin/redaction                    {"personal": true}: take personal data out of all documents; reads them all again
  *   POST   /admin/samples                      copy the fictional sample documents into an empty documents folder; then sync
  *   DELETE /admin/samples                      take them out again; then sync
  *   POST   /admin/documents/archive            {"source"}: stop answering from it, keep the file; then sync

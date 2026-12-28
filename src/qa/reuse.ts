@@ -1,6 +1,7 @@
 /**
  * Reuse of earlier results: the same question against the same document text gets the result that was
- * already produced and checked, without another model call.
+ * already produced and checked, without another model call. "The same text" means what the asker may read: somebody
+ * who can't read every document never gets an answer that came from one of the others.
  *
  * Held in memory only, so question and answer text gets no new place on disk whatever the audit setting,
  * and a restart (the only way to change model or settings) starts empty.
@@ -37,14 +38,15 @@ export function isReusable(r: QaResult): boolean {
 
 export class AnswerMemory {
   private readonly entries = new Map<string, { result: QaResult; answeredAt: string }>();
-  /** Fingerprint of the document text the entries came from. Any change to it empties the memory. */
+  /** Fingerprint of all document text when the entries were made. Any change to it empties the memory. */
   private documents: string | undefined;
 
   constructor(private readonly max = MAX_ENTRIES) {}
 
-  get(question: string, documents: string): { result: QaResult; answeredAt: string } | undefined {
+  /** `readable`: fingerprint of the part the asker may read. */
+  get(question: string, documents: string, readable = documents): { result: QaResult; answeredAt: string } | undefined {
     if (documents !== this.documents) return undefined;
-    const key = questionKey(question);
+    const key = JSON.stringify([readable, questionKey(question)]);
     const hit = this.entries.get(key);
     if (hit) {
       // Re-insert: a Map keeps insertion order, so the first key is always the least recently used.
@@ -55,12 +57,12 @@ export class AnswerMemory {
   }
 
   /** Remember a result, or forget the earlier one if the new one isn't fit to repeat. */
-  put(question: string, documents: string, result: QaResult, answeredAt = new Date().toISOString()): void {
+  put(question: string, documents: string, result: QaResult, readable = documents, answeredAt = new Date().toISOString()): void {
     if (documents !== this.documents) {
       this.entries.clear();
       this.documents = documents;
     }
-    const key = questionKey(question);
+    const key = JSON.stringify([readable, questionKey(question)]);
     this.entries.delete(key);
     if (!isReusable(result)) return;
     this.entries.set(key, { result, answeredAt });

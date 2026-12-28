@@ -56,7 +56,7 @@ async function extractBatch(c: Call) {
     sent.map(async (f, i) => {
       const { filename, base64, source, text, example } = (f ?? {}) as Record<string, unknown>;
       if (typeof filename === "string" && typeof base64 === "string") return { filename, bytes: Buffer.from(base64, "base64") };
-      if (typeof source === "string") return { ...(await service.documentFile(source)), source };
+      if (typeof source === "string") return { ...(await service.documentFile(source, c.ctx)), source };
       if (typeof text === "string") return { filename: "pasted-text.txt", bytes: Buffer.from(text, "utf8") };
       if (typeof example === "string") return readExample(example);
       throw new HttpError(400, "INPUT", `files[${i}] must be {"filename": "...", "base64": "..."}, {"source": "..."}, {"text": "..."} or {"example": "..."}`);

@@ -103,7 +103,7 @@ src/
   qa/                   schema, prompt, citation verifier, answer pipeline
   extraction/           spec registry, field-based specs (fields.ts, templates.ts), repair loop, CSV export
   observability/        traces, audit log (questions, extractions, document changes), daily report
-  tenancy/              roles and permissions, who is asking, open workspaces, each organisation's keys
+  tenancy/              roles and permissions, who is asking, who may read which document, open workspaces, each organisation's keys
   storage/, crypto/     where files go, plain or encrypted; turning encryption on and off; keys
   db/                   PostgreSQL for several organisations: access to one at a time, migrations (used only with TENANCY=multi)
   service.ts            composition root: wires implementations together

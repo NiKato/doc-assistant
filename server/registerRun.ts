@@ -1,4 +1,5 @@
 /** Reads documents into the obligations register in the background, one at a time, one run at a time. */
+import type { Reader } from "../src/library/book";
 import type { KnowledgeService } from "../src/service";
 import { AppError, toAppError } from "../src/errors";
 import { needsReading } from "../src/register/register";
@@ -33,8 +34,8 @@ export class RegisterRun {
   }
 
   /** `sources`: these documents; without it, every one that is new, changed or failed last time. */
-  async start(sources: string[] | undefined, userId: string): Promise<RegisterRunState> {
-    const documents = await this.service.obligations();
+  async start(sources: string[] | undefined, who: Reader): Promise<RegisterRunState> {
+    const documents = await this.service.obligations(who);
     if (this.active) throw new AppError("CONFLICT", "Documents are already being read. Wait for that to finish, or stop it.");
     const unknown = sources?.find((s) => !documents.some((d) => d.source === s));
     if (unknown !== undefined) throw new AppError("NOT_FOUND", `No document ${unknown}.`);
@@ -42,7 +43,7 @@ export class RegisterRun {
     if (!list.length) throw new AppError("CONFLICT", "Every document has been read and none has changed since.");
     const run: RegisterRunState = { status: "running", startedAt: new Date().toISOString(), finishedAt: null, total: list.length, done: 0, current: list[0]!, failures: [] };
     this.run = run;
-    void this.work(run, list, userId);
+    void this.work(run, list, who);
     return run;
   }
 
@@ -52,12 +53,12 @@ export class RegisterRun {
     return this.run;
   }
 
-  private async work(run: RegisterRunState, list: string[], userId: string) {
+  private async work(run: RegisterRunState, list: string[], who: Reader) {
     for (let i = 0; i < list.length && run.status === "running"; ) {
       const source = list[i]!;
       run.current = source;
       try {
-        const entry = await this.slot(async () => (run.status === "running" ? this.service.readObligations(source, { userId }) : null));
+        const entry = await this.slot(async () => (run.status === "running" ? this.service.readObligations(source, who) : null));
         if (!entry) break;
         if (entry.error) run.failures.push({ source, message: entry.error.message });
       } catch (err) {

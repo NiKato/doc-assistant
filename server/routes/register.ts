@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { registerToCsv } from "../../src/register/register";
+import { readsEveryDocument } from "../../src/tenancy/permissions";
 import { HttpError, send, sendCsv } from "../http";
 import { type Call, jsonBody, type Route } from "./route";
 
@@ -23,9 +24,12 @@ const Review = z.object({
 });
 
 async function list(c: Call) {
-  const documents = await c.workspace.service.obligations();
+  const documents = await c.workspace.service.obligations(c.ctx);
   if (c.query.get("format") === "csv") return sendCsv(c.res, "obligations.csv", registerToCsv(documents));
-  return send(c.res, 200, { documents, run: c.workspace.registerRun.state });
+  const run = c.workspace.registerRun.state;
+  // Names and counts would tell about documents this person can't see.
+  const all = readsEveryDocument(c.ctx.role) || !c.workspace.service.hasBook;
+  return send(c.res, 200, { documents, run: run && !all ? { status: run.status, startedAt: run.startedAt, finishedAt: run.finishedAt } : run });
 }
 
 async function read(c: Call) {
@@ -33,7 +37,7 @@ async function read(c: Call) {
   if (sources !== undefined && !(Array.isArray(sources) && sources.length && sources.every((x) => typeof x === "string"))) {
     throw new HttpError(400, "INPUT", '"sources" must be a list of paths as in GET /documents, or left out for all new and changed documents');
   }
-  return send(c.res, 202, { run: await c.workspace.registerRun.start(sources as string[] | undefined, c.ctx.userId) });
+  return send(c.res, 202, { run: await c.workspace.registerRun.start(sources as string[] | undefined, c.ctx) });
 }
 
 async function review(c: Call) {

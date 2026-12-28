@@ -46,5 +46,8 @@ export const canInOrg = (role: Role, permission: OrgPermission): boolean => (ORG
 /** Whether this role may give, change or take away that one. So nobody can grant more than they have. */
 export const canGrant = (role: Role, granted: Role): boolean => canInOrg(role, granted === "owner" ? "owners.manage" : "members.manage");
 
+/** Restricted documents too: whoever manages documents could open any of them to themselves anyway. */
+export const readsEveryDocument = (role: Role): boolean => can({ role, operator: false }, "documents.manage");
+
 /** Roles that can let others in, or see everything: a password alone isn't enough for them. */
 export const needsSecondFactor = (role: Role): boolean => ADMINS.includes(role);

@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { AppError, toAppError } from "../errors";
+import type { Redacted } from "../ingest/redact";
 import type { ChatTurn, StructuredLlm } from "../llm/structuredLlm";
 import type { Trace } from "../observability/trace";
 import type { FieldReport } from "./fields";
@@ -9,6 +10,8 @@ import type { ExtractionSpec } from "./schemas";
 export type ExtractionResult<T> = Outcome<T> & {
   /** Paragraphs left out before reading, because they give instructions to an AI (src/ingest/sanitize.ts). */
   removedPassages?: { section: string | null; pattern: string }[];
+  /** Secrets and personal data taken out before reading (src/ingest/redact.ts). */
+  redacted?: Redacted[];
 };
 
 type Outcome<T> =

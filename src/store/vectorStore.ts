@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { dot } from "../embeddings/embedder";
 import { AppError } from "../errors";
+import type { Redacted, RedactOptions } from "../ingest/redact";
+import type { ScanMark } from "../ingest/scan";
 import { asFile, type FileRef } from "../storage/folder";
 import type { Chunk, RetrievalHit } from "../types";
 
@@ -20,6 +22,8 @@ export interface IndexEntry {
 export interface IngestSettings {
   chunking: { maxChars: number; overlapChars: number };
   sanitize: boolean;
+  /** Absent in indexes from before 2026-12-28, whose files are checked one by one (ingest.ts). */
+  redact?: RedactOptions;
 }
 
 /** One indexed file: lets a sync skip files whose bytes haven't changed and drop files that are gone. */
@@ -30,6 +34,10 @@ export interface FileRecord {
   chunkIds: string[];
   quarantined: { section: string | null; pattern: string; excerpt: string }[];
   indexedAt: string;
+  /** Absent if the file was not scanned for malware. */
+  scan?: ScanMark;
+  /** Secrets and personal data that were taken out. Absent if there were none. */
+  redacted?: Redacted[];
   /**
    * Stable id for the document at this path: kept when its content changes. Optional so indexes written
    * before versioning still load; the next sync fills it in.
@@ -40,6 +48,9 @@ export interface FileRecord {
   /** Earlier versions' hashes and when each was indexed, newest first (the files themselves aren't kept). */
   history?: { version: number; sha256: string; indexedAt: string }[];
 }
+
+/** Different sets of readable documents kept ready. A new one costs one pass over the index. */
+const MAX_VIEWS = 50;
 
 interface IndexFile {
   version: 1;
@@ -60,6 +71,7 @@ export class JsonVectorStore implements VectorStore {
   private readonly byId: Map<string, Chunk>;
   private entryById: Map<string, IndexEntry> | undefined;
   private textHash: string | undefined;
+  private readonly views = new Map<string, JsonVectorStore>();
 
   private constructor(private readonly data: IndexFile) {
     this.byId = new Map(data.entries.map((e) => [e.chunk.id, e.chunk]));
@@ -135,6 +147,25 @@ export class JsonVectorStore implements VectorStore {
 
   get files(): FileRecord[] | undefined {
     return this.data.files;
+  }
+
+  /**
+   * The same index with only these documents in it. Search, fingerprint and list then know nothing of the others, so
+   * a restricted document is gone before anything is scored.
+   */
+  only(sources: ReadonlySet<string>): JsonVectorStore {
+    const { entries, files, ...rest } = this.data;
+    const all = new Set([...entries.map((e) => e.chunk.source), ...(files ?? []).map((f) => f.source)]);
+    const kept = [...all].filter((s) => sources.has(s)).sort();
+    if (kept.length === all.size) return this;
+    const key = JSON.stringify(kept);
+    let view = this.views.get(key);
+    if (!view) {
+      if (this.views.size >= MAX_VIEWS) this.views.clear();
+      view = new JsonVectorStore({ ...rest, entries: entries.filter((e) => sources.has(e.chunk.source)), ...(files && { files: files.filter((f) => sources.has(f.source)) }) });
+      this.views.set(key, view);
+    }
+    return view;
   }
 
   /** Stored entries (chunk + vector) for the given ids, in that order; missing ids are skipped. */

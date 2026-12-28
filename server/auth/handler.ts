@@ -112,7 +112,7 @@ export function createAccountsHandler(deps: HandlerDeps) {
     }
     const { person, key } = await identify(r, req, seen);
     if (!person && !key) throw new HttpError(401, "UNAUTHORIZED", "Sign in first.");
-    const ctx = at === "key" ? keyContext(key!) : await workspace(person, key, r.params["org"]!, r.params["workspace"]!);
+    const ctx: TenantContext = { ...(at === "key" ? keyContext(key!) : await workspace(person, key, r.params["org"]!, r.params["workspace"]!)), from: r.from };
     if (!can(ctx, route.permission)) throw forbidden();
     const { org: _, workspace: __, ...params } = r.params;
     return workspaces.use(ctx, (open) => {

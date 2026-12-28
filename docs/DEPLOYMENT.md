@@ -100,6 +100,7 @@ Built on `node:http` and `createService()`; no framework.
 | `POST /extract/batch?format=json\|csv` `{"kind": "policy", "fields"?: [...], "files": [...]}` | Each file is `{"filename", "base64"}`, `{"source"}` (a document already in the app), `{"text"}` or `{"example"}`. Up to `API_MAX_BATCH_FILES`. `"save": true` keeps each record for this key; its item then has an `id` (or `notSaved` if it could not be written). Without it nothing is kept. CSV: one row per obligation (policy) or a value and an evidence column per field; file, status and issues on every row so failed files stay visible; spreadsheet-formula injection neutralized. |
 | `GET /records` (`?format=csv&kind=`) · `GET /records/<id>` · `DELETE /records/<id>` · `POST /records/<id>/changes` `{"field", "value"}` or `{"field", "confirm": true}` · `DELETE /records/<id>/changes?field=` | The records saved with this key: list, export, open, delete, correct or confirm a value, take that back. See "Saved records" below. |
 | `POST /extract/review` `{"items": [...], "changes": [{"item": 0, "field": "total_amount", "value": 1600}, {"item": 0, "field": "currency", "confirm": true}]}` | A person's changes to the `items` of a batch; returns `{counts, items, csv}`. Values must fit their field's type. A changed field carries `person` (`confirmed` or `corrected`) and `was`; its quote stays only if it was a checked one that states the new value. Nothing is stored, and the changes are not in the audit log; for that, save the record and use `/records/<id>/changes`. Not for `policy` records, which have the obligations register. |
+| `POST /documents/link` `{"source"}` · `GET /documents/file?link=` | The original file, always as a download. The link works for 60 seconds and only for whoever asked for it. |
 | `POST /admin/reindex` | Runs `sync()` in the server and swaps the index in. Admin key only. |
 | `POST /admin/documents?filename=dir/x.pdf` (bytes) · `POST /admin/documents/archive` `{"source"}` · `POST /admin/documents/restore` `{"source"}` · `DELETE /admin/documents?source=` | Add or replace (new version), archive (file kept in `.archive/`, not searchable), restore, delete for good. Each runs a sync and writes an audit record. 409 `READ_ONLY` when the documents folder is mounted read-only. Admin key only. |
 | `GET /admin/audit?since=&until=&type=qa\|extract\|record\|document\|register&status=&user=&limit=` | Audit records, newest first. Admin key only. |
@@ -147,7 +148,7 @@ No build step and no third-party code: plain HTML, CSS and JavaScript, read into
 
 - The index file now carries a manifest: per file its path, sha256, title, chunk ids, quarantined paragraphs and when it was indexed, plus the chunking/sanitize settings used.
 - `npm run sync` (or `service.sync()`): unchanged bytes → chunks and vectors reused; new/changed → parsed, sanitized, chunked, embedded; gone → dropped. A changed file that now fails to parse is dropped too and reported with `wasIndexed: true`, so an unreadable new version never leaves the old one searchable. Falls back to a full rebuild, and says why, when there is no previous index, the embedder changed, or chunking/sanitize settings changed.
-- Before a file is read, its content is checked against its extension, and a Word file that unpacks to more than 200 MB is refused (`src/ingest/fileCheck.ts`). PDF and Word files are opened in a separate thread, up to 2 minutes and 1 GB of memory each (`src/ingest/isolated.ts`). This limits time and memory; it is not a sandbox or a virus scan.
+- Before a file is read, its content is checked against its extension, and a Word file that unpacks to more than 200 MB is refused (`src/ingest/fileCheck.ts`). PDF and Word files are opened in a separate thread, up to 2 minutes and 1 GB of memory each (`src/ingest/isolated.ts`). This limits time and memory; it is not a sandbox. For a malware scan see "Malware scan and redaction" below.
 - Files the app writes are readable by its own account only (to encrypt them, see "Encryption" below). At start it also closes an index, register, trace file and reports left open by an earlier version.
 - Deleting a document for good also removes its text from the register, saved records, indexing reports and the audit log. The questions, file names and times stay. Backups are not touched.
 - Every ingest and sync writes a report to `INGEST_REPORT_DIR` (default `logs/ingest/`): added / updated / removed / unchanged, failures, quarantined paragraphs, possible duplicates. Exit code 1 if any file failed.
@@ -249,11 +250,37 @@ Good to know:
 - **Back up three things:** the database, `WORKSPACES_DIR` and, elsewhere, the master key. The database holds each organisation's data key, so database and files only open together. If one of them is missing, the server says so instead of starting an empty organisation.
 - The master key can't be changed yet with several organisations.
 - One organisation can fill the queue and make the others wait, and a waiting person sees how many requests are ahead, whoever they are from (step 8).
-- Every member can ask about every document in a workspace. Restricting single documents is step 7. For a separate group, a workspace can be limited to its members in the database; there is no route for that yet.
+- A document is open to its workspace unless it is restricted (below). A whole workspace can be limited to certain members in the database; there is no route for that yet.
 - The database connection must be a direct one: a pooler that shares connections between transactions breaks the rule of one server.
 - Losing `AUTH_SECRET` signs everybody out and makes every second factor unusable. Keep a copy with the other secrets.
 
-### Access control (production, not pilot)
+**Restricted documents.** `POST /admin/documents?filename=…&access=restricted` uploads a document that only owners and admins can read. `POST /admin/documents/access` `{"source", "access": "restricted", "readers": [member ids]}` says who else may; `{"source", "access": "workspace"}` opens it again.
+
+- For everybody else the document doesn't exist: not in the list, the search, the prompt, repeated answers, the register, extraction, their own saved records or downloads. A new list of readers holds from the next request on.
+- Owners, admins and admin keys always read everything. Member and viewer keys never read a restricted document.
+- A new version, the archive and restoring keep a document restricted. A document the database doesn't know, for example after restoring an older backup, is closed until an admin opens it.
+- What somebody copied, exported or downloaded before stays with them.
+
+### Malware scan and redaction
+
+**Malware scan.** Off by default; the document list then shows `"scanner": "none"`. With `FILE_SCANNER=clamav` and `CLAMAV_ADDRESS` (`host:port` or a socket file) every file goes to a ClamAV daemon before it is stored, read or indexed.
+
+- If the daemon can't be reached, new files are refused. Documents already indexed stay.
+- Documents indexed before the scanner was set up are scanned at the next indexing. Scanned ones are not scanned again with newer signatures.
+- ClamAV's `StreamMaxLength` must be at least `API_MAX_BODY_MB`. The connection isn't encrypted: same machine or a private network only.
+- Tested against a stand-in that speaks ClamAV's protocol, not against a real ClamAV. Try the EICAR test file before relying on it.
+
+**Redaction** replaces what it finds with, for example, `[access key removed]`, before indexing and before the model sees it. The original file stays as it is and can be downloaded.
+
+- Secrets (private keys, access keys and tokens, passwords in addresses and after labels): on, `REDACT_SECRETS=false` turns it off.
+- Personal data (email addresses, phone numbers, bank accounts, payment cards): off. On for everybody with `REDACT_PERSONAL_DATA=true`, or for one workspace with `POST /admin/redaction` `{"personal": true}`, which reads all its documents again. Contact emails are then missing from records too.
+- **It finds patterns and misses things:** names, street addresses, a password in an ordinary sentence, text in pictures. It is not anonymisation.
+- Register lines, saved records and logs made before it was turned on keep what they had.
+
+### Access control in a single install
+
+This is the state without accounts; with several organisations see "Restricted documents" above.
+
 
 Today every indexed chunk is searchable by every user. For a pilot that's acceptable if the document set is agreed to be readable by all pilot users. For production:
 - Assign groups per folder (`DOCS_DIR/hr/` → `hr`, `DOCS_DIR/all/` → `everyone`) via a small `access.json`.

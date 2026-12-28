@@ -23,7 +23,11 @@ export type ErrorCode =
   /** A member of the organisation, but the role doesn't include this. */
   | "FORBIDDEN"
   | "CONFLICT"
-  | "READ_ONLY";
+  | "READ_ONLY"
+  /** The scan found something in a file. */
+  | "MALWARE"
+  /** Files can't be scanned right now, so new ones are refused. */
+  | "SCAN_UNAVAILABLE";
 
 export class AppError extends Error {
   readonly code: ErrorCode;

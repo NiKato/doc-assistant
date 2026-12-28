@@ -68,10 +68,10 @@ export interface ExtractionAuditRecord extends Common {
   error: { code: string; message: string } | null;
 }
 
-/** A change to what the assistant answers from. Paths and hashes only, never document content. */
+/** A change to what the assistant answers from, or a download of the original file. Paths and hashes only, never document content. */
 export interface DocumentAuditRecord extends Common {
   type: "document";
-  action: "add" | "replace" | "archive" | "restore" | "delete";
+  action: "add" | "replace" | "archive" | "restore" | "delete" | "download";
   source: string;
   file: { sha256: string; bytes: number } | null;
   /** Index after the change took effect, or null if the sync failed (see error). */

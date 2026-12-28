@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { AppError } from "./errors";
+import type { RedactOptions } from "./ingest/redact";
 import { LOCAL, type WorkspaceRef } from "./tenancy/context";
 
 const optionalNumber = z
@@ -45,6 +46,14 @@ const EnvSchema = z.object({
 
   DOCS_DIR: z.string().default("data/docs"),
   INGEST_SANITIZE: z.enum(["true", "false"]).default("true"),
+  /** Take private keys, access keys and passwords out of a text before it is indexed or read by a model. */
+  REDACT_SECRETS: z.enum(["true", "false"]).default("true"),
+  /** The same for email addresses, phone numbers, bank accounts and payment cards. */
+  REDACT_PERSONAL_DATA: z.enum(["true", "false"]).default("false"),
+  /** Malware scan of every file before it is opened. */
+  FILE_SCANNER: z.enum(["none", "clamav"]).default("none"),
+  /** host:port or socket path of clamd. Files are sent to it as they are: the same machine or a private network only. */
+  CLAMAV_ADDRESS: optionalString,
   INDEX_PATH: z.string().default("data/index/index.json"),
   /** The saved obligations register. Default: obligations.json beside the index. */
   REGISTER_PATH: optionalString,
@@ -142,6 +151,8 @@ export interface AppConfig {
   records: { dir: string; retentionDays: number };
   chunking: { maxChars: number; overlapChars: number };
   sanitizeOnIngest: boolean;
+  redact: RedactOptions;
+  scan: { scanner: "none" } | { scanner: "clamav"; address: string; timeoutMs: number };
   retrieval: { topK: number; minScore: number | undefined };
   answerReuse: boolean;
   preparedAnswersPath?: string | undefined;
@@ -222,6 +233,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         }
       : undefined;
 
+  if (e.FILE_SCANNER === "clamav" && !e.CLAMAV_ADDRESS) {
+    throw new AppError("CONFIG", "FILE_SCANNER=clamav requires CLAMAV_ADDRESS (host:port, or the path of clamd's socket).");
+  }
+
   return {
     llm: {
       provider: e.LLM_PROVIDER,
@@ -241,6 +256,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     records: { dir: e.RECORDS_DIR ?? join(dirname(e.INDEX_PATH), "records"), retentionDays: e.RECORDS_RETENTION_DAYS },
     chunking: { maxChars: e.CHUNK_MAX_CHARS, overlapChars: e.CHUNK_OVERLAP_CHARS },
     sanitizeOnIngest: e.INGEST_SANITIZE === "true",
+    redact: { secrets: e.REDACT_SECRETS === "true", personal: e.REDACT_PERSONAL_DATA === "true" },
+    scan: e.FILE_SCANNER === "clamav" ? { scanner: "clamav", address: e.CLAMAV_ADDRESS!, timeoutMs: 60_000 } : { scanner: "none" },
     retrieval: { topK: e.RETRIEVAL_TOP_K, minScore: e.RETRIEVAL_MIN_SCORE },
     answerReuse: e.ANSWER_REUSE === "true",
     preparedAnswersPath: e.PREPARED_ANSWERS_PATH,

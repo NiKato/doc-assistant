@@ -1,6 +1,6 @@
 # RFC: KatoDoc for many client organisations
 
-Status: **steps 1 to 6 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
+Status: **steps 1 to 7 built, the rest is a proposal**. Written 2026-12-28 against commit `b190246`; line numbers refer to that commit.
 Everything under "What exists" was read in the code. Everything else is a proposal.
 
 ## 1. Summary
@@ -189,7 +189,8 @@ PostgreSQL 17 or 18. Built and tested on 14 and 15, the versions at hand; 14 rea
 | `0001_roles`, built | Roles: `katodoc_owner` (migrations only), `katodoc_app` (no ownership, no `BYPASSRLS`), `katodoc_purge` (retention and deletion), `katodoc_lookup` (owns the few lookup functions, can read only what they need) |
 | `0002_tenancy`, built | `organizations`, `memberships`, `workspaces`, `workspace_members`, `invites`, `api_keys` |
 | `0003_keys`, built | `org_keys` (wrapped data keys, version, provider, key id). The first one is made when an organisation's workspace is first opened. A single install keeps its `data-keys.json` |
-| `0004_documents`, built | `documents`, `document_versions`, `document_grants`. Not filled yet: step 7 uses them for restricted documents |
+| `0004_documents`, built | `documents`, `document_versions`, `document_grants`. Filled since step 7 |
+| `0007_redaction`, built | A workspace's setting for removing personal data |
 | `0005_audit`, built | `audit_logs` |
 | `0006_identity`, built | Better Auth's tables for users, accounts, sessions, second factors and verification, in schema `katodoc_auth` (some hosts already use `auth`), and the foreign key from `memberships`. People belong to no organisation, so no row security there |
 | Step 8 | `org_limits`, `usage_counters`, `jobs` (scan, index, export, delete), `deletion_receipts` |
@@ -255,7 +256,7 @@ Each step is one reviewable commit, with all existing tests passing unchanged in
 | 4, done | **PostgreSQL**, migrations, roles, row security, `withTenant`, creating an organisation, the security log's table. The app doesn't use it yet | New `db/migrations/`, `src/db/`, `src/tenancy/organizations.ts`, `cli/migrate.ts`, `test/db.test.ts`; `src/config.ts` |
 | 5, done | **Accounts, sessions, invites, API keys**, role checks, security headers, HSTS. An API only: no pages, no documents | New `server/auth/`, `server/security.ts`, `server/multi.ts`, `src/tenancy/{members,invites,apiKeys,securityLog}.ts`, `cli/organization.ts`, `test/accounts.test.ts`; `server/main.ts` (the single server moved to `server/single.ts`) |
 | 6, done | **Tenant addresses and the isolation tests.** The routes of the app under `/o/<org>/w/<workspace>`, keys from the database, one server per database | New `server/workspaces.ts`, `src/tenancy/orgKeys.ts`, `cli/single.ts`, `test/isolation.test.ts`; `server/auth/handler.ts`, `server/multi.ts` |
-| 7 | **Documents:** restricted access, signed download, scan, redaction | `src/retrieval/retriever.ts`, `src/store/vectorStore.ts:158`, `src/qa/reuse.ts`, new `src/ingest/{scan,redact}.ts` |
+| 7, done | **Documents:** restricted access, download by link, malware scan, redaction. An API only | New `src/library/book.ts`, `src/tenancy/documentBook.ts`, `src/ingest/{scan,redact}.ts`, `server/downloads.ts`, `db/migrations/0007_redaction.sql`; `src/service.ts`, `src/store/vectorStore.ts`, `src/qa/reuse.ts`, `src/ingest/ingest.ts`, `server/routes/documents.ts` |
 | 8 | **Security log, quotas, rate limits, fair queue, retention, export, deletion** | New `src/tenancy/{audit,limits,lifecycle}.ts`; `server/app.ts` `Limiter` |
 | 9 | **Import** of an existing install as an organisation (copies, never moves) and the hosted deployment | New `cli/tenant.ts`, `deploy/hosted/`; `Dockerfile` |
 
@@ -298,7 +299,7 @@ Steps 1 and 2 need none of these.
 - **It weakens the strongest isolation KatoDoc has.** One server per client can't leak between clients. Keep offering that for sensitive clients; `TENANCY=single` exists for this.
 - **It adds duties, not only features:** backups, updates, incident response, a data processing agreement, and a person on call.
 - **Cloud models are unmeasured here.** No accuracy or speed result in this repo used them. D4 depends on that test.
-- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 6 have been built and run.
+- **Limits of this document:** it was written from the code and from public pages. Only steps 1 to 7 have been built and run, and the malware scan only against a stand-in for ClamAV.
 
 ## Sources
 

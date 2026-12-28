@@ -127,7 +127,7 @@ export function openDatabase(url: string, opts: { max?: number; log?: (line: Rec
       // Only now: without rights on the schema, this question itself is an error.
       const [tables] = await run<{ there: boolean }>(pool, "SELECT to_regclass('katodoc.organizations') IS NOT NULL AS there");
       if (!tables!.there) throw empty();
-      const [newest] = await run<{ there: boolean }>(pool, "SELECT to_regnamespace('katodoc_auth') IS NOT NULL AS there");
+      const [newest] = await run<{ there: boolean }>(pool, "SELECT EXISTS (SELECT FROM pg_attribute WHERE attrelid = to_regclass('katodoc.workspaces') AND attname = 'redact_personal') AS there");
       if (!newest!.there) throw new AppError("CONFIG", "The database is from an earlier version of KatoDoc. Run: npm run migrate");
     },
 

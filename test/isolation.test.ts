@@ -7,7 +7,7 @@ import { copyFile, mkdtemp, readdir, readFile, rename, rm, writeFile } from "nod
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { type Accounts, openAccounts } from "../server/auth/accounts";
 import { Attempts } from "../server/auth/attempts";
@@ -23,12 +23,13 @@ import { type Database, openDatabase } from "../src/db/database";
 import { migrate } from "../src/db/migrate";
 import { LocalHashEmbedder } from "../src/embeddings/local";
 import { AppError } from "../src/errors";
+import type { FileScanner } from "../src/ingest/scan";
 import type { StructuredLlm, StructuredRequest, StructuredResponse } from "../src/llm/structuredLlm";
 import { createKey } from "../src/tenancy/apiKeys";
 import type { WorkspaceRef } from "../src/tenancy/context";
 import { createOrganization } from "../src/tenancy/organizations";
 import { orgDataKeys } from "../src/tenancy/orgKeys";
-import { can, type Role, ROLES } from "../src/tenancy/permissions";
+import { can, readsEveryDocument, type Role, ROLES } from "../src/tenancy/permissions";
 import { emptyUsage } from "../src/types";
 import { type Answer, appCode, Browser as AnyBrowser, PASSWORD, SITE } from "./browser";
 import { postgresBin, startPostgres, type TestServer } from "./postgres";
@@ -44,11 +45,14 @@ class ReadingLlm implements StructuredLlm {
   readonly model = "reading";
   seen: string[] = [];
   broken: Error | undefined;
+  /** Answers wait for this. */
+  hold: Promise<void> | undefined;
   async generate<S extends z.ZodType>(req: StructuredRequest<S>): Promise<StructuredResponse<z.infer<S>>> {
     const text = req.messages.map((m) => m.content).join("\n");
     this.seen.push(text);
     if (this.broken) throw this.broken;
     await new Promise((r) => setTimeout(r, 5));
+    await this.hold;
     const quote = /Employees of \w+ get \d+ days of leave\./.exec(text)?.[0];
     const chunk = [...text.matchAll(/<chunk id="([^"]+)"[^>]*>\n([^<]*)/g)].find((m) => m[2]!.includes(quote ?? "\0"))?.[1];
     const data = req.purpose === "qa.answer"
@@ -72,9 +76,11 @@ interface Org extends WorkspaceRef {
   key: string;
   record: string;
   line: string;
+  /** Where its owner can get the original file, for a minute. */
+  link: string;
 }
 /** What a request needs that belongs to one organisation. */
-type Own = Pick<Org, "word" | "days" | "record" | "line">;
+type Own = Pick<Org, "word" | "days" | "record" | "line" | "link">;
 interface Case {
   query?: (o: Own) => Record<string, string>;
   body?: (o: Own) => unknown;
@@ -92,6 +98,11 @@ const CASES: Record<string, Case> = {
   "POST /admin/samples": { own: 409 }, // only into a workspace without documents
   "DELETE /admin/samples": {},
   "GET /documents": {},
+  "POST /documents/link": { body: (o) => ({ source: source(o) }), names: true },
+  "GET /documents/file": { query: (o) => ({ link: o.link }), names: true },
+  "GET /admin/documents/access": { query: (o) => ({ source: source(o) }), names: true },
+  "POST /admin/documents/access": { body: (o) => ({ source: source(o), access: "restricted", readers: [] }), names: true },
+  "POST /admin/redaction": { body: () => ({ personal: false }) },
   "POST /ask": { body: () => ({ question: QUESTION }) },
   "POST /warm": { own: 202 },
   "GET /obligations": {},
@@ -151,11 +162,11 @@ describe.skipIf(!bin)("organisations in one server", () => {
   }
 
   /** A server that knows nothing yet: what it says comes from the files and the database. */
-  async function start(opts: { env?: Record<string, string>; open?: number } = {}) {
+  async function start(opts: { env?: Record<string, string>; open?: number; atOnce?: number; scanner?: FileScanner } = {}) {
     await stop();
     const app = loadConfig({ LLM_PROVIDER: "ollama", OLLAMA_MODEL: "m", EMBEDDING_PROVIDER: "local", MASTER_KEY_FILE: join(dir, "master.key"), ...opts.env });
-    const limiter = new Limiter(4, 200);
-    const workspaces = openWorkspaces({ config: { app, root, open: opts.open ?? 10 }, db, master, embedder: new LocalHashEmbedder(), llm, limiter, log });
+    const limiter = new Limiter(opts.atOnce ?? 4, 200);
+    const workspaces = openWorkspaces({ config: { app, root, open: opts.open ?? 10 }, db, master, embedder: new LocalHashEmbedder(), llm, ...(opts.scanner && { scanner: opts.scanner }), limiter, log });
     server = createServer(createAccountsHandler({
       db, accounts, mailer: { send: async () => {} }, attempts: new Attempts(), publicUrl: SITE, site: config, log, workspaces,
       shared: { server: { maxBodyBytes: 200_000, maxBatchFiles: 5, llmConcurrency: 4, maxQueue: 200 }, limiter, log }, onUse: retention(log),
@@ -190,7 +201,7 @@ describe.skipIf(!bin)("organisations in one server", () => {
     const owner = boss ?? (await person("owner", true));
     const slug = `org-${++count}`;
     const ref = await createOrganization(db, { slug, name: `Org ${count}`, ownerId: owner.id }, operator);
-    const o = { ...ref, slug, word, days, at: `/o/${slug}/w/main`, owner: owner.browser, ownerId: owner.id, key: await keyFor(ref, owner.id, "admin"), record: "", line: "" };
+    const o = { ...ref, slug, word, days, at: `/o/${slug}/w/main`, owner: owner.browser, ownerId: owner.id, key: await keyFor(ref, owner.id, "admin"), record: "", line: "", link: "" };
     await fill(o);
     return o;
   }
@@ -205,7 +216,13 @@ describe.skipIf(!bin)("organisations in one server", () => {
     o.line = (await ok(o.owner.get(`${o.at}/obligations`))).documents.find((d: any) => d.source === source(o)).lines[0].id;
     o.record = (await ok(o.owner.post(`${o.at}/extract/batch`, { ...RECORD, files: [{ source: source(o) }] }))).items[0].id;
     expect(o.record).toBeTruthy();
+    o.link = await linkTo(o.owner, o.at, source(o));
   }
+  const linkTo = async (b: AnyBrowser, at: string, file: string): Promise<string> => {
+    const { status, body } = await b.post(`${at}/documents/link`, { source: file });
+    expect(status, JSON.stringify(body)).toBe(200);
+    return new URLSearchParams(body.path.split("?")[1]).get("link")!;
+  };
   const filesOf = async (org?: { orgId: string }) => {
     const top = org ? join(root, org.orgId) : root;
     const all = (await readdir(top, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name)).sort();
@@ -252,8 +269,8 @@ describe.skipIf(!bin)("organisations in one server", () => {
     for (const { name, method, c: k, path } of cases) {
       const mine = await c.owner.send(method, c.at + path(c), k.body?.(c));
       expect(`${name} ${mine.status}`, JSON.stringify(mine.body)).toBe(`${name} ${k.own ?? 200}`);
-      // The saved record is its owner's, and so not the key's.
-      const personal = path(d).startsWith("/records/");
+      // The saved record and the link are their owner's, and so not the key's.
+      const personal = /^\/(records\/|documents\/file)/.test(path(d));
       const short = await withKey(d.key, method, path(d), k.body?.(d));
       expect(`${name} ${short.status}`, JSON.stringify(short.body)).toBe(`${name} ${personal ? 404 : (k.own ?? 200)}`);
       if (name.endsWith("/admin/obligations")) await Promise.all([finished(c), finished(d)]);
@@ -408,6 +425,293 @@ describe.skipIf(!bin)("organisations in one server", () => {
     expect((await a.owner.get(`${at}/records/${a.record}`)).status).toBe(404);
     await db.withTenant(a, (tx) => tx.query("INSERT INTO katodoc.workspace_members (org_id, workspace_id, user_id) VALUES ($1, $2, $3)", [a.orgId, board!.id, team.member.id]));
     expect((await team.member.browser.get(`${at}/documents`)).status).toBe(200);
+  });
+
+  describe("restricted documents", () => {
+    const SECRET = "board/pay.md";
+    const secretText = (days = 99) => Buffer.from(`# Pay\n\nEmployees of Secretfolk get ${days} days of leave. Ask pay@example.org.`);
+    const OPEN = "Employees of Openfolk get 20 days of leave.";
+    let o: { slug: string; at: string; orgId: string; workspaceId: string; owner: AnyBrowser; ownerId: string };
+    const staff = {} as Record<"admin" | "member" | "colleague" | "viewer", { id: string; browser: AnyBrowser }>;
+    let keys: Record<"admin" | "member" | "viewer", string>;
+    const upload = (file: string, bytes: Buffer, more = "") => o.owner.send("POST", `${o.at}/admin/documents?filename=${encodeURIComponent(file)}${more}`, bytes);
+    const allow = async (...readers: string[]) => {
+      const a = await o.owner.post(`${o.at}/admin/documents/access`, { source: SECRET, access: "restricted", readers });
+      expect(a.status, JSON.stringify(a.body)).toBe(200);
+      return a.body;
+    };
+    const events = async (action: string) => admin<{ actor: string; type: string; ip: string | null }>("SELECT actor_id AS actor, actor_type AS type, host(ip) AS ip FROM katodoc.audit_logs WHERE org_id = $1 AND action = $2 ORDER BY seq", [o.orgId, action]);
+
+    let owner: { id: string; browser: AnyBrowser };
+    beforeAll(async () => {
+      [owner, staff.admin, staff.member, staff.colleague, staff.viewer] = await Promise.all([person("owner", true), person("admin", true), person("member"), person("colleague"), person("viewer")]);
+    });
+    beforeEach(async () => {
+      await start();
+      const slug = `org-${++count}`;
+      const ref = await createOrganization(db, { slug, name: "Restricted", ownerId: owner.id }, operator);
+      o = { ...ref, slug, at: `/o/${slug}/w/main`, owner: owner.browser, ownerId: owner.id };
+      for (const [role, who] of [["admin", staff.admin], ["member", staff.member], ["member", staff.colleague], ["viewer", staff.viewer]] as const) await join_(o, who.id, role);
+      keys = { admin: await keyFor(o, o.ownerId, "admin"), member: await keyFor(o, o.ownerId, "member"), viewer: await keyFor(o, o.ownerId, "viewer") };
+      expect((await upload("policies/leave.md", Buffer.from(`# Leave\n\n${OPEN}`))).status).toBe(200);
+      const made = await upload(SECRET, secretText(), "&access=restricted");
+      expect([made.status, made.body.indexed]).toEqual([200, true]);
+      llm.seen = [];
+    });
+
+    /** Every way there is to see something of a document, for one caller. */
+    async function traces(send: (method: string, path: string, body?: unknown) => Promise<Answer>, extracts: boolean) {
+      const gone = (await send("POST", "/documents/link", { source: "board/none.md" })).body;
+      const byName = [await send("POST", "/documents/link", { source: SECRET }), ...(extracts ? [await send("POST", "/extract/batch", { ...RECORD, files: [{ source: SECRET }] })] : [])];
+      for (const { status, body } of byName) expect([status, body]).toEqual([404, { ...gone, message: gone.message.replace("none", "pay") }]);
+      const lists = [await send("GET", "/documents"), await send("GET", "/obligations"), await send("GET", "/obligations?format=csv"), ...(extracts ? [await send("GET", "/records"), await send("GET", "/records?format=csv")] : [])];
+      const answers = [await send("POST", "/ask", { question: QUESTION }), await send("POST", "/ask", { question: QUESTION, fresh: true }), await send("POST", "/ask", { question: "Who is Secretfolk?" })];
+      for (const a of [...lists, ...answers]) expect(a.status, JSON.stringify(a.body)).toBe(200);
+      expect(answers[0]!.body.answer).toBe(OPEN);
+      return JSON.stringify([...lists, ...answers.map((a) => ({ ...a, body: { ...a.body, question: "" } }))].map((a) => a.body));
+    }
+    const HIDDEN = /Secretfolk|pay\.md|board|99 days|"total"/;
+
+    it("show nothing of themselves to anybody who isn't on the list, on no route, and never reach the model for them", async () => {
+      await o.owner.post(`${o.at}/admin/obligations`);
+      await finished(o);
+      expect((await ask(o.owner, o.at)).body.retrieved.map((r: any) => r.source)).toContain(SECRET); // answered before: must not be repeated to others
+      llm.seen = [];
+      const callers: [string, (m: string, p: string, b?: unknown) => Promise<Answer>, boolean][] = [
+        ["member", (m, p, b) => staff.member.browser.send(m, o.at + p, b), true],
+        ["viewer", (m, p, b) => staff.viewer.browser.send(m, o.at + p, b), false],
+        ["member key", (m, p, b) => withKey(keys.member, m, p, b), true],
+        ["viewer key", (m, p, b) => withKey(keys.viewer, m, o.at + p, b), false],
+      ];
+      for (const [who, send, extracts] of callers) expect(await traces(send, extracts), who).not.toMatch(HIDDEN);
+      expect(llm.seen.length).toBeGreaterThan(3);
+      expect(llm.seen.join("\n")).not.toMatch(/Secretfolk/);
+      for (const all of [await staff.admin.browser.get(`${o.at}/documents`), await withKey(keys.admin, "GET", "/documents")]) {
+        expect(all.body.files.map((f: any) => [f.source, f.access])).toEqual([[SECRET, "restricted"], ["policies/leave.md", "workspace"]]);
+      }
+    });
+
+    it("make a difference for answers used again: neither the longer nor the shorter one goes to the other person", async () => {
+      const [short, long] = [() => ask(staff.member.browser, o.at), () => ask(o.owner, o.at)];
+      expect((await short()).body.retrieved).toHaveLength(1);
+      const whole = (await long()).body;
+      expect([whole.retrieved.length, whole.reused]).toEqual([2, undefined]);
+      const again = [(await short()).body, (await long()).body, (await ask(staff.viewer.browser, o.at)).body];
+      expect(again.map((a) => [a.retrieved.length, a.reused !== undefined])).toEqual([[1, true], [2, true], [1, true]]);
+      expect(llm.seen).toHaveLength(2);
+    });
+
+    it("open to the people on the list, and close again at once, with what those people saved from them", async () => {
+      const { browser, id } = staff.member;
+      expect(await allow(id)).toMatchObject({ access: "restricted", readers: [{ id }] });
+      expect((await browser.get(`${o.at}/documents`)).body.files).toHaveLength(2);
+      const saved = (await browser.post(`${o.at}/extract/batch`, { ...RECORD, files: [{ source: SECRET }, { source: "policies/leave.md" }] })).body.items;
+      expect(saved.map((i: any) => i.result.status)).toEqual(["ok", "ok"]);
+      expect((await ask(browser, o.at)).body.retrieved).toHaveLength(2);
+      expect((await ask(o.owner, o.at)).body.reused).toBeDefined(); // both may read the same
+      expect((await ask(staff.colleague.browser, o.at)).body.retrieved).toHaveLength(1);
+      await o.owner.post(`${o.at}/admin/obligations`);
+      await finished(o);
+      expect((await browser.get(`${o.at}/obligations`)).body.documents).toHaveLength(2);
+
+      await allow();
+      const [own, at] = [saved[0].id, `${o.at}/records/${saved[0].id}`];
+      expect(await traces((m, p, b) => browser.send(m, o.at + p, b), true)).not.toMatch(HIDDEN);
+      expect((await browser.get(`${o.at}/records`)).body.records.map((r: any) => r.id)).toEqual([saved[1].id]);
+      for (const a of [await browser.get(at), await browser.del(at), await browser.post(`${at}/changes`, { field: "days", value: 1 }), await browser.del(`${at}/changes?field=days`)]) expect(a.status).toBe(404);
+      await allow(id);
+      expect((await browser.get(at)).body.id).toBe(own); // nothing was lost
+      await o.owner.post(`${o.at}/admin/documents/access`, { source: SECRET, access: "workspace" });
+      expect((await staff.viewer.browser.get(`${o.at}/documents`)).body.files).toHaveLength(2);
+      expect((await events("document.restrict")).map((e) => [e.actor, e.type, e.ip])).toEqual(Array(3).fill([o.ownerId, "user", "198.51.100.7"]));
+      expect(await events("document.open")).toHaveLength(1);
+    });
+
+    it("stay out of an answer that was waiting for the model when they were closed", async () => {
+      await start({ atOnce: 1 });
+      await allow(staff.member.id);
+      let release!: () => void;
+      llm.hold = new Promise((r) => (release = r));
+      try {
+        const first = ask(o.owner, o.at, { fresh: true });
+        await vi.waitFor(() => expect(llm.seen).toHaveLength(1));
+        const waiting = ask(staff.member.browser, o.at, { question: "How many days of leave, please?" });
+        await new Promise((r) => setTimeout(r, 200)); // it is in the queue by now
+        await allow();
+        release();
+        await first;
+        expect((await waiting).body.answer).toBe(OPEN);
+        expect(llm.seen).toHaveLength(2);
+        expect(llm.seen[1]).not.toContain("Secretfolk");
+      } finally {
+        release();
+        llm.hold = undefined;
+      }
+    });
+
+    it("aren't opened by a new version, the archive or a missing entry, only by somebody who opens them", async () => {
+      const seen = async () => {
+        const { files, archived, notIndexed } = (await staff.member.browser.get(`${o.at}/documents`)).body;
+        return [...files, ...archived, ...notIndexed].map((f: any) => f.source);
+      };
+      expect((await upload(SECRET, secretText(98))).status).toBe(200);
+      expect((await upload(SECRET, secretText(97), "&access=workspace")).status).toBe(400);
+      expect(await seen()).toEqual(["policies/leave.md"]);
+      expect((await o.owner.post(`${o.at}/admin/documents/archive`, { source: SECRET })).status).toBe(200);
+      expect(await seen()).toEqual(["policies/leave.md"]);
+      expect((await o.owner.get(`${o.at}/documents`)).body.archived).toMatchObject([{ source: SECRET, access: "restricted" }]);
+      expect((await o.owner.post(`${o.at}/admin/documents/restore`, { source: SECRET })).status).toBe(200);
+      expect(await seen()).toEqual(["policies/leave.md"]);
+      // An open document whose new version is restricted closes.
+      expect((await upload("policies/leave.md", Buffer.from(`# Leave\n\n${OPEN} New.`), "&access=restricted")).status).toBe(200);
+      expect(await seen()).toEqual([]);
+      // As after putting back an older copy of the database: unknown is closed, not open.
+      await admin("DELETE FROM katodoc.documents WHERE org_id = $1", [o.orgId]);
+      expect(await seen()).toEqual([]);
+      expect((await o.owner.get(`${o.at}/documents`)).body.files.map((f: any) => f.access)).toEqual(["restricted", "restricted"]);
+      await o.owner.post(`${o.at}/admin/documents/access`, { source: "policies/leave.md", access: "workspace" });
+      expect(await seen()).toEqual(["policies/leave.md"]);
+    });
+
+    it("leave no entry behind when they are deleted", async () => {
+      await allow(staff.member.id);
+      expect((await o.owner.del(`${o.at}/admin/documents?source=${SECRET}`)).status).toBe(200);
+      expect(await admin("SELECT source FROM katodoc.documents WHERE org_id = $1", [o.orgId])).toEqual([{ source: "policies/leave.md" }]);
+      expect(await admin("SELECT 1 FROM katodoc.document_grants WHERE org_id = $1", [o.orgId])).toEqual([]);
+      expect([(await events("document.upload")).length, (await events("document.delete")).length]).toEqual([2, 1]);
+    });
+
+    it("take only members of the organisation as readers, or change nothing", async () => {
+      await allow(staff.member.id);
+      for (const readers of [[b.ownerId], [staff.colleague.id, "nobody"], [keys.member]]) {
+        expect((await o.owner.post(`${o.at}/admin/documents/access`, { source: SECRET, access: "restricted", readers })).body).toMatchObject({ code: "INPUT" });
+      }
+      for (const body of [{ source: SECRET, access: "restricted" }, { source: SECRET, access: "workspace", readers: [] }, { source: SECRET, access: "public" }, { source: SECRET }]) {
+        expect((await o.owner.post(`${o.at}/admin/documents/access`, body)).status).toBe(400);
+      }
+      expect((await o.owner.get(`${o.at}/admin/documents/access?source=${SECRET}`)).body.readers.map((r: any) => r.id)).toEqual([staff.member.id]);
+      // Whoever leaves is off the list, also when they come back.
+      await db.withTenant(o, (tx) => tx.query("DELETE FROM katodoc.memberships WHERE org_id = $1 AND user_id = $2", [o.orgId, staff.member.id]));
+      await join_(o, staff.member.id, "member");
+      expect((await staff.member.browser.get(`${o.at}/documents`)).body.files).toHaveLength(1);
+    });
+
+    it("can be seen by every role that sees the log or the whole register", () => {
+      for (const role of ROLES) for (const p of ["audit.read", "register.manage", "documents.manage"] as const) if (can({ role, operator: false }, p)) expect(readsEveryDocument(role), `${role} ${p}`).toBe(true);
+      expect(ROLES.filter(readsEveryDocument)).toEqual(["owner", "admin"]);
+    });
+
+    it("say who uploaded each version and when", async () => {
+      await withKey(keys.admin, "POST", `/admin/documents?filename=${SECRET}`, secretText(50));
+      await withKey(keys.admin, "POST", `/admin/documents?filename=${SECRET}`, secretText(50)); // the same again: no new version
+      const file = (await o.owner.get(`${o.at}/documents`)).body.files[0];
+      expect(file).toMatchObject({ source: SECRET, version: 2, uploadedBy: "admin key", bytes: secretText(50).length, scan: null, previousVersions: [{ version: 1, uploadedBy: "owner" }] });
+      expect(file.sha256).toBe(createHash("sha256").update(secretText(50)).digest("hex"));
+      expect(Date.now() - Date.parse(file.uploadedAt)).toBeLessThan(60_000);
+    });
+
+    describe("the original file", () => {
+      const get = (b: AnyBrowser, link: string, at = o.at) => b.get(`${at}/documents/file?link=${link}`);
+
+      it("comes as it was uploaded, as a download, and is noted in the log", async () => {
+        await allow(staff.member.id);
+        const file = await get(staff.member.browser, await linkTo(staff.member.browser, o.at, SECRET));
+        expect([file.status, file.body]).toEqual([200, secretText().toString()]);
+        expect(file.headers).toMatchObject({ "content-type": "application/octet-stream", "content-disposition": `attachment; filename="pay.md"; filename*=UTF-8''pay.md`, "x-content-type-options": "nosniff", "cache-control": "no-store" });
+        expect(await events("document.download")).toEqual([{ actor: staff.member.id, type: "user", ip: "198.51.100.7" }]);
+        expect((await o.owner.get(`${o.at}/admin/audit?type=document`)).body.records[0]).toMatchObject({ action: "download", source: SECRET, userId: staff.member.id });
+      });
+
+      it("isn't given to anybody else, later, elsewhere, or for a changed link", async () => {
+        await allow(staff.member.id, staff.colleague.id);
+        const link = await linkTo(staff.member.browser, o.at, SECRET);
+        expect(link).not.toMatch(/pay/);
+        expect(Buffer.from(link, "base64url").toString("latin1")).not.toMatch(/pay|board/);
+        expect((await get(new Browser(), link)).status).toBe(401);
+        const flipped = Buffer.from(link, "base64url");
+        flipped[flipped.length - 1]! ^= 1;
+        const no = { status: "error", code: "NOT_FOUND", message: "This link has ended or isn't yours. Ask for a new one." };
+        for (const a of [
+          await get(staff.colleague.browser, link), await get(o.owner, link), await get(staff.member.browser, flipped.toString("base64url")), await get(staff.member.browser, ""), await get(staff.member.browser, "x".repeat(60)),
+          await withKey(keys.admin, "GET", `/documents/file?link=${link}`),
+        ]) expect([a.status, a.body]).toEqual([404, no]);
+        vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ["Date"] });
+        try {
+          expect((await get(staff.member.browser, link)).body).toEqual(no);
+        } finally {
+          vi.useRealTimers();
+        }
+        expect((await get(staff.member.browser, link)).status).toBe(200);
+        expect(await events("document.download")).toHaveLength(1);
+      });
+
+      it("needs the right to read at the moment of the download, and the version the link is for", async () => {
+        await allow(staff.member.id);
+        const [old, now] = [await linkTo(staff.member.browser, o.at, SECRET), await linkTo(o.owner, o.at, SECRET)];
+        await allow();
+        expect((await get(staff.member.browser, old)).status).toBe(404);
+        await upload(SECRET, secretText(1));
+        expect((await get(o.owner, now)).status).toBe(409);
+        await o.owner.post(`${o.at}/admin/documents/archive`, { source: SECRET });
+        expect((await get(o.owner, now)).status).toBe(404);
+        expect(await events("document.download")).toEqual([]);
+      });
+
+      it("keeps a name with quotes, line ends or other letters inside the header", async () => {
+        const name = `čaj "a"; x='1'.md`;
+        expect((await upload(name, Buffer.from("# Tea\n\nTea is free."))).status).toBe(200);
+        const { headers, status } = await get(o.owner, await linkTo(o.owner, o.at, name));
+        expect([status, headers["content-disposition"]]).toEqual([200, `attachment; filename="_aj _a__ x__1_.md"; filename*=UTF-8''%C4%8Daj%20%22a%22%3B%20x%3D%271%27.md`]);
+      });
+    });
+
+    it("keep personal data out of index, prompt and answers once a workspace asks for it", async () => {
+      const shown = async () => { llm.seen = []; await ask(o.owner, o.at, { fresh: true }); return llm.seen.join(); };
+      expect(await shown()).toContain("pay@example.org");
+      expect((await staff.member.browser.post(`${o.at}/admin/redaction`, { personal: true })).status).toBe(403);
+      expect((await o.owner.post(`${o.at}/admin/redaction`, { personal: true })).body).toMatchObject({ redaction: { secrets: true, personal: true }, failures: 0 });
+      expect(await shown()).toMatch(/Ask \[email address removed\]/);
+      const list = (await o.owner.get(`${o.at}/documents`)).body;
+      expect([list.redaction.personal, list.files[0].redacted, list.files[0].access, list.files[0].version]).toEqual([true, [{ kind: "email address", count: 1 }], "restricted", 1]);
+      llm.seen = [];
+      expect((await o.owner.post(`${o.at}/extract`, { kind: "policy", text: "Write to eva@example.org about doors." })).body.redacted).toEqual([{ kind: "email address", count: 1 }]);
+      expect(llm.seen.join()).not.toContain("eva@");
+      expect((await o.owner.get(`${o.at}/admin/documents/access?source=${SECRET}`)).body.access).toBe("restricted");
+      expect((await get2(SECRET)).body).toContain("pay@example.org"); // the original file stays as it is
+      await o.owner.post(`${o.at}/admin/redaction`, { personal: false });
+      expect(await shown()).toContain("pay@example.org");
+      expect([(await events("workspace.redact_personal")).length, (await events("workspace.keep_personal")).length]).toEqual([1, 1]);
+    });
+    const get2 = async (file: string) => o.owner.get(`${o.at}/documents/file?link=${await linkTo(o.owner, o.at, file)}`);
+
+    it("refuse a file with malware before it is stored, and every new file while the scan isn't working", async () => {
+      const scan = vi.fn(async (bytes: Buffer, file: string) => {
+        if (bytes.includes("EICAR")) throw new AppError("MALWARE", `${file} was refused: the malware scan found Eicar.`);
+        if (bytes.includes("down")) throw new AppError("SCAN_UNAVAILABLE", "clamd at 10.9.8.7 doesn't answer");
+        return { by: "clamav", at: "2026-12-28T10:00:00.000Z" };
+      });
+      await start({ scanner: { name: "clamav", scan, check: async () => {} } });
+      const [before, rows] = [(await filesOf(o)).filter((f) => /\/docs\//.test(f.path)).length, await admin("SELECT source FROM katodoc.documents WHERE org_id = $1 ORDER BY 1", [o.orgId])];
+      expect(before).toBe(2);
+      const bad = await upload("bad.md", Buffer.from("# Bad\n\nEICAR"));
+      expect([bad.status, bad.body.code]).toEqual([422, "MALWARE"]);
+      const later = await upload("later.md", Buffer.from("# Later\n\ndown"));
+      expect([later.status, later.body.message]).toEqual([503, "Files can't be checked for malware right now, so none are accepted. Try again later."]);
+      for (const word of ["EICAR", "down"]) {
+        llm.seen = [];
+        const a = await o.owner.post(`${o.at}/extract`, { kind: "policy", filename: "x.txt", base64: Buffer.from(word).toString("base64") });
+        expect(a.status).toBe(word === "down" ? 503 : 422);
+        expect(JSON.stringify(a.body)).not.toContain("10.9.8.7");
+        expect(llm.seen).toEqual([]);
+      }
+      expect((await filesOf(o)).filter((f) => /\/docs\//.test(f.path))).toHaveLength(before);
+      expect(await admin("SELECT source FROM katodoc.documents WHERE org_id = $1 ORDER BY 1", [o.orgId])).toEqual(rows);
+      expect(logs.join()).toContain("10.9.8.7");
+      // What was there before the scanner is scanned at the next indexing, and says so.
+      expect((await o.owner.post(`${o.at}/admin/reindex`)).body).toMatchObject({ mode: "incremental", unchanged: 2 });
+      const list = (await o.owner.get(`${o.at}/documents`)).body;
+      expect([list.scanner, ...list.files.map((f: any) => f.scan?.by)]).toEqual(["clamav", "clamav", "clamav"]);
+    });
   });
 
   it("gives somebody who is in two organisations their role and their records in each", async () => {

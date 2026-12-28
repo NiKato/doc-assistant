@@ -469,8 +469,8 @@ describe("reading run", () => {
       },
       1,
     );
-    await run.start(undefined, "ops");
-    await expect(run.start(undefined, "ops")).rejects.toThrow(/already being read/);
+    await run.start(undefined, { userId: "ops" });
+    await expect(run.start(undefined, { userId: "ops" })).rejects.toThrow(/already being read/);
     await until(() => run.state!.status === "finished");
     expect(seen).toEqual(["a", "c"]);
     expect(run.state).toMatchObject({ done: 2, total: 2, failures: [{ source: "a", message: "corrupt PDF" }] });
@@ -483,7 +483,7 @@ describe("reading run", () => {
       { obligations: async () => [doc("a"), doc("b")], readObligations: async (s) => (seen.push(s), await new Promise<void>((r) => (release = r)), entry([])) },
       (fn) => fn(),
     );
-    await run.start(undefined, "ops");
+    await run.start(undefined, { userId: "ops" });
     await until(() => seen.length === 1);
     run.stop();
     release();

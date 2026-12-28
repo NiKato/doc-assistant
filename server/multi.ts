@@ -5,6 +5,7 @@
 import { createServer } from "node:http";
 import { fileKeyProvider } from "../src/crypto/keyProvider";
 import { openDatabase } from "../src/db/database";
+import { createScanner } from "../src/ingest/scan";
 import { createEmbedder, createLlm } from "../src/service";
 import { openAccounts } from "./auth/accounts";
 import { Attempts } from "./auth/attempts";
@@ -19,6 +20,7 @@ const config = multiConfig();
 const work = workspacesConfig();
 const master = await fileKeyProvider(work.masterKeyFile);
 const [embedder, llm] = [createEmbedder(work.app.embeddings), createLlm(work.app)];
+void createScanner(work.app.scan).check().catch((err: Error) => log({ level: "error", msg: "no new documents can be added", error: err.message }));
 const db = openDatabase(config.databaseUrl, { log });
 await db.ready();
 await db.claim(() => {

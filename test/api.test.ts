@@ -79,6 +79,22 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+describe("original files", () => {
+  it("come through a link that works for the same key only, and access lists need accounts", async () => {
+    await start();
+    const link = await json(await postJson("/documents/link", { source: "vacation.md" }));
+    const file = await call(link.path, { key: USER });
+    expect([file.status, await file.text()]).toEqual([200, "# Vacation\n\nEmployees get 22 days of paid vacation per year."]);
+    expect(file.headers.get("content-disposition")).toMatch(/^attachment;/);
+    expect((await call(link.path, { key: ADMIN })).status).toBe(404);
+    expect((await call(link.path)).status).toBe(401);
+    for (const source of ["none.md", "../docs/vacation.md", "/etc/hosts"]) expect([400, 404], source).toContain((await postJson("/documents/link", { source })).status);
+    expect((await postJson("/admin/documents/access", { source: "vacation.md", access: "restricted", readers: [] }, ADMIN)).status).toBe(409);
+    expect((await call("/admin/documents?filename=new.md&access=restricted", { method: "POST", key: ADMIN, body: "# New" })).status).toBe(409);
+    expect(await readdir(join(dir, "docs"))).not.toContain("new.md"); // not stored open instead
+  });
+});
+
 describe("auth and routing", () => {
   it("requires a key, and admin routes require an admin key", async () => {
     await start();

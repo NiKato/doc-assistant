@@ -376,7 +376,7 @@ describe.skipIf(!bin)("the database", () => {
       await pgServer.admin("postgres", `CREATE DATABASE ${name} OWNER host_admin`);
       return pgServer.url("host_admin", name);
     };
-    const all = ["0001_roles.sql", "0002_tenancy.sql", "0003_keys.sql", "0004_documents.sql", "0005_audit.sql", "0006_identity.sql"];
+    const all = ["0001_roles.sql", "0002_tenancy.sql", "0003_keys.sql", "0004_documents.sql", "0005_audit.sql", "0006_identity.sql", "0007_redaction.sql"];
 
     it("shows first, applies once, also when two start together", async () => {
       const url = await fresh("twice");
@@ -391,12 +391,12 @@ describe.skipIf(!bin)("the database", () => {
       const dir = await mkdtemp(join(tmpdir(), "migrations-"));
       try {
         await cp(MIGRATIONS, dir, { recursive: true });
-        const next = join(dir, "0007_more.sql");
+        const next = join(dir, "0008_more.sql");
         await writeFile(next, "CREATE TABLE katodoc.extra (id int); SELECT 1/0;");
-        await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0007_more.sql failed and was undone/);
+        await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0008_more.sql failed and was undone/);
         expect(await pgServer.admin("broken", "SELECT to_regclass('katodoc.extra') AS t")).toEqual([{ t: null }]);
         await writeFile(next, "CREATE TABLE katodoc.extra (id int);");
-        expect(await migrate(url, dir, { apply: true })).toEqual({ applied: all, pending: ["0007_more.sql"] });
+        expect(await migrate(url, dir, { apply: true })).toEqual({ applied: all, pending: ["0008_more.sql"] });
         await expect(migrate(url, MIGRATIONS, { apply: true })).rejects.toThrow(/this version of KatoDoc doesn't/);
         await writeFile(join(dir, "0003_keys.sql"), `${await readFile(join(dir, "0003_keys.sql"), "utf8")}\n-- later`);
         await expect(migrate(url, dir, { apply: true })).rejects.toThrow(/0003_keys.sql was changed/);
