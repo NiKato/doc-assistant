@@ -42,6 +42,11 @@ legend { padding: 0; font-size: 15px; color: var(--blue); }
 .settings summary { font-size: 17px; padding-block: 12px; }
 .settings .detail { padding: 4px 0 28px; }
 .settings .detail table { width: 100%; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 24px; align-items: start; }
+.workspace summary { overflow-wrap: anywhere; }
+.workspace summary span { display: block; margin-top: 2px; }
+.workspace > p, .workspace > .link { margin-top: 2px; }
+.workspace > p { padding-top: 12px; }
 .facts > div { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 4px 20px; padding: 12px 0; border-top: 1px solid var(--rule); }
 .facts dt { color: var(--blue); }
 .facts + .small { margin-top: 12px; }

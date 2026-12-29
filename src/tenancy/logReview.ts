@@ -17,20 +17,23 @@ export interface LogEntry {
   action: string;
   outcome: "ok" | "refused" | "failed";
   actor: { type: string; id: string; name: string | null };
-  resource: { type: string; id: string | null; name: string | null } | null;
+  /** `workspace`: the name of the one a person was let into, or taken off the list of. */
+  resource: { type: string; id: string | null; name: string | null; workspace?: string | null } | null;
   ip: string | null;
   userAgent: string | null;
 }
 
 const ENTRIES = `SELECT a.seq::int AS number, a.at, a.action, a.outcome,
     jsonb_build_object('type', a.actor_type, 'id', a.actor_id, 'name', coalesce(u.name, k.label)) AS actor,
-    CASE WHEN a.resource_type IS NOT NULL THEN jsonb_build_object('type', a.resource_type, 'id', a.resource_id, 'name', coalesce(ru.name, d.source)) END AS resource,
+    CASE WHEN a.resource_type IS NOT NULL THEN jsonb_build_object('type', a.resource_type, 'id', a.resource_id, 'name', coalesce(ru.name, d.source, w.name))
+      || CASE WHEN a.resource_type = 'workspace_person' THEN jsonb_build_object('name', ru.name, 'workspace', w.name) ELSE '{}' END END AS resource,
     host(a.ip) AS ip, a.user_agent AS "userAgent"
   FROM katodoc.audit_logs a
   LEFT JOIN katodoc_auth."user" u ON a.actor_type = 'user' AND u.id = a.actor_id
   LEFT JOIN katodoc.api_keys k ON a.actor_type = 'api_key' AND k.org_id = a.org_id AND k.id::text = a.actor_id
-  LEFT JOIN katodoc_auth."user" ru ON a.resource_type = 'user' AND ru.id = a.resource_id
+  LEFT JOIN katodoc_auth."user" ru ON ru.id = CASE a.resource_type WHEN 'user' THEN a.resource_id WHEN 'workspace_person' THEN substr(a.resource_id, 38) END
   LEFT JOIN katodoc.documents d ON a.resource_type = 'document' AND d.org_id = a.org_id AND d.id::text = a.resource_id
+  LEFT JOIN katodoc.workspaces w ON a.resource_type IN ('workspace', 'workspace_person') AND w.org_id = a.org_id AND w.id::text = left(a.resource_id, 36)
   WHERE a.org_id = $1 AND a.seq < $2`;
 
 /** Newest first. `before`: the number of the last entry seen, for the next page. */

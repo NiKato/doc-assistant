@@ -540,9 +540,10 @@ export function createService(config: AppConfig, overrides: ServiceOverrides = {
     },
 
     /** How many documents can be searched; 0 also when nothing was indexed yet. */
-    async documentCount(): Promise<number> {
-      await getRetriever();
-      return currentStore!.files?.length ?? currentStore!.size;
+    /** Those this person may read: the number alone would say that there is a restricted one. */
+    async documentCount(who: Reader = CLI): Promise<number> {
+      const { store } = await viewFor(who);
+      return store.files?.length ?? store.size;
     },
 
     /** Copy the fictional sample documents into an empty documents folder, to try the app with. */

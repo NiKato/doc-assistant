@@ -36,24 +36,26 @@ export const modelCheck = (app: AppConfig) => async (): Promise<boolean> => {
 
 /** What the page has to know about a workspace before it can offer anything. Nothing in it is about the server's own folders or settings. */
 async function about({ ctx, workspace: { app, service }, shared }: Pick<Call, "ctx" | "workspace" | "shared">) {
-  const [index, llmOk] = await Promise.all([indexOf(service), shared.checkLlm()]);
+  const [index, llmOk, samples] = await Promise.all([indexOf(service, ctx), shared.checkLlm(), service.samples()]);
+  const manages = can(ctx, "documents.manage");
   return {
     status: index.ok && llmOk ? "ok" : "degraded",
     index,
     llm: { ok: llmOk, provider: app.llm.provider, model: app.llm.model },
     encrypted: service.storage.encrypted,
-    role: can(ctx, "documents.manage") ? "admin" : "user",
+    role: manages ? "admin" : "user",
     extractionKinds: describeKinds().map((k) => k.kind),
     dataLocation: dataLocation(app),
-    samples: await service.samples(),
+    // "available" means that there is no document at all, and only those who manage them can load any.
+    samples: samples?.state === "available" && !manages ? null : samples,
     ...(await service.protection()),
   };
 }
 
-async function indexOf(service: KnowledgeService) {
+async function indexOf(service: KnowledgeService, who?: TenantContext) {
   try {
     await service.getRetriever();
-    return { ok: true as const, embedder: service.embedder.id, documents: await service.documentCount() };
+    return { ok: true as const, embedder: service.embedder.id, documents: await service.documentCount(who) };
   } catch (err) {
     // Nothing indexed yet, as opposed to an index that is damaged or was made with another model.
     return { ok: false as const, error: (err as Error).message, missing: (err as { code?: string }).code === "INDEX_MISSING" };

@@ -12,6 +12,7 @@ import { listMembers } from "../src/tenancy/members";
 import { createOrganization, openOrganization } from "../src/tenancy/organizations";
 import { ORG_PERMISSIONS, type Role, ROLES, canInOrg } from "../src/tenancy/permissions";
 import { recordForPerson } from "../src/tenancy/securityLog";
+import { addressFor, changeWorkspace, createWorkspace, listWorkspaces, MOST_WORKSPACES } from "../src/tenancy/workspaces";
 import { type Accounts, openAccounts } from "../server/auth/accounts";
 import { Attempts } from "../server/auth/attempts";
 import type { AccountsConfig } from "../server/auth/config";
@@ -427,8 +428,8 @@ describe.skipIf(!bin)("accounts", () => {
   describe("roles", () => {
     it("lets each role do what the table says, on every route of an organisation", async () => {
       expect(Object.fromEntries(ROLES.map((r) => [r, ORG_PERMISSIONS.filter((p) => canInOrg(r, p))]))).toEqual({
-        owner: ["organization.see", "members.manage", "keys.manage", "owners.manage", "log.read", "retention.manage", "organization.export", "organization.delete"],
-        admin: ["organization.see", "members.manage", "keys.manage", "log.read"], member: ["organization.see"], viewer: ["organization.see"],
+        owner: ["organization.see", "members.manage", "keys.manage", "workspaces.manage", "owners.manage", "log.read", "retention.manage", "organization.export", "organization.delete"],
+        admin: ["organization.see", "members.manage", "keys.manage", "workspaces.manage", "log.read"], member: ["organization.see"], viewer: ["organization.see"],
       });
       const [t, other] = await Promise.all([team(), team()]);
       const key = (await t.owner.browser.post(`/o/${t.slug}/keys`, { label: "k", role: "admin", workspace: "main" })).body.key as string;
@@ -515,8 +516,12 @@ describe.skipIf(!bin)("accounts", () => {
       for (const [who, code] of [[t.member.id, "FORBIDDEN"], [t.viewer.id, "FORBIDDEN"], [stranger.id, "NOT_FOUND"]] as const) {
         await expect(createKey(db, as(who), key)).rejects.toMatchObject({ code });
         await expect(listMembers(db, as(who))).rejects.toMatchObject({ code });
+        await expect(listWorkspaces(db, as(who))).rejects.toMatchObject({ code });
+        await expect(createWorkspace(db, as(who), { name: "Mine", access: "organization" })).rejects.toMatchObject({ code });
+        await expect(changeWorkspace(db, as(who), "main", { name: "Mine", access: "organization" })).rejects.toMatchObject({ code });
       }
       expect(await admin("SELECT 1 FROM katodoc.api_keys WHERE org_id = $1", [t.orgId])).toEqual([]);
+      expect(await admin("SELECT name FROM katodoc.workspaces WHERE org_id = $1", [t.orgId])).toEqual([{ name: "Main" }]);
     });
 
     it("decides by the role at that moment, when two admins demote each other", async () => {
@@ -528,6 +533,111 @@ describe.skipIf(!bin)("accounts", () => {
           t.admin.browser.post(`/o/${t.slug}/members/${t.owner.id}`, { role: "viewer" }),
         ]);
         expect(both.map((a) => a.status).sort()).toEqual([200, 403]);
+      }
+    });
+  });
+
+  describe("workspaces", () => {
+    const list = async (t: { slug: string; owner: { browser: Browser } }) => (await t.owner.browser.get(`/o/${t.slug}/workspaces`)).body.workspaces;
+    const open = async (who: { browser: Browser }) => (await who.browser.get("/me")).body.organizations[0].workspaces.map((w: any) => w.address).sort();
+
+    it("are made and changed by owners and admins, open to everybody or to the people they choose", async () => {
+      const t = await team();
+      const o = `/o/${t.slug}/workspaces`;
+      const [main, everybody] = [{ address: "main", name: "Main", access: "organization", people: [] }, { address: "tenders", name: "Tenders", access: "organization", people: [] }];
+      const mia = { id: t.member.id, name: "member" };
+      const vic = { id: t.viewer.id, name: "viewer" };
+      expect((await t.admin.browser.post(o, { name: " Tenders ", access: "organization" })).body).toEqual({ address: "tenders", name: "Tenders" });
+      expect((await t.owner.browser.post(o, { name: "Čačić & Sons", access: "restricted", people: [t.member.id, t.member.id] })).body).toEqual({ address: "cacic-sons", name: "Čačić & Sons" });
+      const sons = { address: "cacic-sons", name: "Čačić & Sons", access: "restricted", people: [mia] };
+      // In which order depends on the database's language.
+      const all = await list(t);
+      expect(all).toHaveLength(3);
+      expect(all).toEqual(expect.arrayContaining([main, everybody, sons]));
+      expect(await Promise.all(ROLES.map((r) => open(t[r])))).toEqual([["cacic-sons", "main", "tenders"], ["cacic-sons", "main", "tenders"], ["cacic-sons", "main", "tenders"], ["main", "tenders"]]);
+
+      // Somebody else instead, and a new name; its address stays.
+      expect((await t.admin.browser.post(`${o}/cacic-sons`, { name: "Sons", access: "restricted", people: [t.viewer.id] })).body).toEqual({ status: "ok" });
+      expect((await list(t)).find((w: any) => w.address === "cacic-sons")).toEqual({ ...sons, name: "Sons", people: [vic] });
+      expect([await open(t.member), await open(t.viewer)]).toEqual([["main", "tenders"], ["cacic-sons", "main", "tenders"]]);
+      // Open to all, and closed again: nobody is let back in from an earlier list.
+      await t.owner.browser.post(`${o}/cacic-sons`, { name: "Sons", access: "organization" });
+      expect(await open(t.member)).toContain("cacic-sons");
+      await t.owner.browser.post(`${o}/cacic-sons`, { name: "Sons", access: "restricted", people: [] });
+      expect([await open(t.member), await open(t.viewer), await open(t.admin)]).toEqual([["main", "tenders"], ["main", "tenders"], ["cacic-sons", "main", "tenders"]]);
+
+      const entries = (await t.owner.browser.get(`/o/${t.slug}/log`)).body.entries.reverse().slice(1).map((e: any) => [e.action, e.actor.name, e.resource.name, e.resource.workspace]);
+      expect(entries).toEqual([
+        ["workspace.create", "admin", "Tenders", undefined],
+        ["workspace.create", "owner", "Sons", undefined], ["workspace.restrict", "owner", "Sons", undefined], ["workspace.add_person", "owner", "member", "Sons"],
+        ["workspace.rename", "admin", "Sons", undefined], ["workspace.remove_person", "admin", "member", "Sons"], ["workspace.add_person", "admin", "viewer", "Sons"],
+        ["workspace.open", "owner", "Sons", undefined], ["workspace.restrict", "owner", "Sons", undefined],
+      ]);
+    });
+
+    it("write nothing down when nothing was changed", async () => {
+      const t = await team();
+      const o = `/o/${t.slug}/workspaces`;
+      const same = { name: "Board", access: "restricted", people: [t.member.id] };
+      await t.owner.browser.post(o, same);
+      const before = await actions(t.orgId);
+      expect((await t.owner.browser.post(`${o}/board`, same)).status).toBe(200);
+      expect((await t.owner.browser.post(`${o}/main`, { name: "Main", access: "organization" })).status).toBe(200);
+      expect(await actions(t.orgId)).toEqual(before);
+    });
+
+    it("take only members of the organisation, a name of their own and all that is asked for, or change nothing", async () => {
+      const [t, other] = await Promise.all([team(), team()]);
+      const o = `/o/${t.slug}/workspaces`;
+      const b = t.owner.browser;
+      await b.post(o, { name: "Board", access: "restricted", people: [t.member.id] });
+      const before = [await list(t), await actions(t.orgId)];
+      const refused: [string, unknown, number][] = [
+        [o, { name: "New", access: "restricted", people: [t.member.id, other.member.id] }, 400],
+        [`${o}/board`, { name: "Changed", access: "restricted", people: [other.member.id] }, 400],
+        [`${o}/board`, { name: "Board", access: "restricted" }, 400], // whom, is not said
+        [`${o}/board`, { name: "Board", access: "organization", people: [t.member.id] }, 400],
+        [`${o}/board`, { access: "organization" }, 400],
+        [o, { name: "New" }, 400],
+        [o, { name: "  ", access: "organization" }, 400],
+        [o, { name: "x".repeat(101), access: "organization" }, 400],
+        [o, { name: "New", access: "organization", address: "main" }, 400],
+        [o, { name: "bOARD", access: "organization" }, 409],
+        [`${o}/main`, { name: "Board", access: "organization" }, 409],
+        [`${o}/none`, { name: "None", access: "organization" }, 404],
+      ];
+      for (const [path, body, status] of refused) expect((await b.post(path, body)).status, `${path} ${JSON.stringify(body)}`).toBe(status);
+      // Another organisation's workspace has the same address, and isn't touched.
+      await other.owner.browser.post(`/o/${other.slug}/workspaces`, { name: "Board", access: "organization" });
+      expect([await list(t), await actions(t.orgId)]).toEqual(before);
+      await b.post(`${o}/board`, { name: "Ours", access: "restricted", people: [] });
+      expect((await list(other)).map((w: any) => [w.name, w.access])).toEqual([["Board", "organization"], ["Main", "organization"]]);
+    });
+
+    it("lose whoever leaves the organisation from their lists", async () => {
+      const t = await team();
+      await t.owner.browser.post(`/o/${t.slug}/workspaces`, { name: "Board", access: "restricted", people: [t.member.id, t.viewer.id] });
+      expect((await t.owner.browser.del(`/o/${t.slug}/members/${t.member.id}`)).status).toBe(200);
+      expect((await list(t))[0].people).toEqual([{ id: t.viewer.id, name: "viewer" }]);
+    });
+
+    it("get one name and address each when many are made at once, and there is an end to them", async () => {
+      const t = await team();
+      // By two people: requests of one person wait for each other anyway.
+      const by = [t.owner.id, t.admin.id].map((id) => ({ orgId: t.orgId, userId: id, actor: { type: "user" as const, id } }));
+      const make = (name: string, i: number) => createWorkspace(db, by[i % 2]!, { name, access: "organization" }).then((w) => w.address, (e: AppError) => e.code);
+      expect((await Promise.all(["Board", "Board", "Board!", "Board?"].map(make))).sort()).toEqual(["CONFLICT", "board", "board-2", "board-3"]);
+      await admin("INSERT INTO katodoc.workspaces (org_id, slug, name) SELECT $1, 'w' || n, 'W' || n FROM generate_series(1, $2) n", [t.orgId, MOST_WORKSPACES - 5]);
+      expect((await Promise.all(["One", "Two"].map(make))).filter((x) => x === "LIMIT_REACHED")).toHaveLength(1);
+      expect(await list(t)).toHaveLength(MOST_WORKSPACES);
+    });
+
+    it("have an address the database takes, whatever they are called", async () => {
+      const taken = new Set(["workspace", "board", "board-2"]);
+      const names = { "Board": "board-3", "Đuro Đaković d.d.": "duro-dakovic-d-d", "Straße 5": "strasse-5", "合同": "workspace-2", "!!!": "workspace-2", "-a-": "a", [`${"ab ".repeat(33)}`]: "ab-ab-ab-ab-ab-ab-ab-ab-ab-ab-ab-ab" };
+      for (const [name, address] of Object.entries(names)) {
+        expect(addressFor(name, taken), name).toBe(address);
+        expect(address).toMatch(/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/);
       }
     });
   });

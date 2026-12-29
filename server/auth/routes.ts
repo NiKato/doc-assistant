@@ -17,6 +17,7 @@ import { workspacesFor } from "../../src/tenancy/organizations";
 import { checkLog, readLog } from "../../src/tenancy/logReview";
 import type { WorkspaceRegistry } from "../../src/tenancy/registry";
 import { type Actor, recordForPerson } from "../../src/tenancy/securityLog";
+import { changeWorkspace, createWorkspace, listWorkspaces } from "../../src/tenancy/workspaces";
 import { HttpError, LargeFile } from "../http";
 import type { Method } from "../routes/route";
 import type { Workspace } from "../workspace";
@@ -80,6 +81,10 @@ const code = z.string().trim().min(6).max(20);
 const token = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(100).regex(/^\P{C}*$/u, "can't contain control characters");
 const role = z.enum(ROLES);
+const workspace = z.discriminatedUnion("access", [
+  z.strictObject({ name, access: z.literal("organization") }),
+  z.strictObject({ name, access: z.literal("restricted"), people: z.array(z.string().min(1).max(200)).max(1000) }),
+]);
 
 /** One attempt that counts against the address, and against somebody already signed in. */
 function guess(r: Request, d: Deps, person?: Person) {
@@ -309,6 +314,15 @@ const organization: AuthRoute[] = [
     handle({ org, params }, d) {
       if (params["user"] === org.userId) throw new AppError("INPUT", "To go yourself, leave the organisation instead.");
       return removeMember(d.db, org, params["user"]!);
+    },
+  },
+  { method: "GET", path: "/o/:org/workspaces", for: "member", permission: "workspaces.manage", handle: async ({ org }, d) => ({ workspaces: await listWorkspaces(d.db, org) }) },
+  { method: "POST", path: "/o/:org/workspaces", for: "member", permission: "workspaces.manage", handle: async (r, d) => createWorkspace(d.db, r.org, await r.body(workspace)) },
+  {
+    method: "POST", path: "/o/:org/workspaces/:workspace", for: "member", permission: "workspaces.manage",
+    async handle(r, d) {
+      await changeWorkspace(d.db, r.org, r.params["workspace"]!, await r.body(workspace));
+      return { status: "ok" };
     },
   },
   { method: "GET", path: "/o/:org/keys", for: "member", permission: "keys.manage", handle: async ({ org }, d) => ({ keys: await listKeys(d.db, org) }) },

@@ -433,6 +433,27 @@ describe.skipIf(!bin)("organisations in one server", () => {
     expect((await team.member.browser.get(`${at}/documents`)).status).toBe(200);
   });
 
+  it("opens a new workspace with files of its own, and closes it at once to whoever is taken off its list", async () => {
+    const people = (...ids: string[]) => ({ name: "Matter", access: "restricted", people: ids });
+    const made = await a.owner.post(`/o/${a.slug}/workspaces`, people(team.member.id));
+    expect(made.body).toEqual({ address: "matter", name: "Matter" });
+    const at = `/o/${a.slug}/w/matter`;
+    const mia = team.member.browser;
+    expect((await mia.get(`${at}/documents`)).body).toMatchObject({ files: [] });
+    expect((await a.owner.send("POST", `${at}/admin/documents?filename=policies/leave.md`, Buffer.from("# Leave\n\nEmployees of Matterfolk get 70 days of leave."))).status).toBe(200);
+    expect((await ask(mia, at)).body.answer).toBe("Employees of Matterfolk get 70 days of leave.");
+    expect((await ask(mia, a.at, { fresh: true })).body.answer).toBe(says(a));
+    const link = await linkTo(mia, at, "policies/leave.md");
+    const viewer = team.viewer.browser;
+    const nowhere = (await viewer.get(`/o/${a.slug}/w/nowhere/documents`)).body;
+    expect((await viewer.get(`${at}/documents`)).body).toEqual(nowhere);
+
+    expect((await a.owner.post(`/o/${a.slug}/workspaces/matter`, people(team.viewer.id))).status).toBe(200);
+    for (const answer of [await mia.get(`${at}/documents`), await ask(mia, at), await mia.get(`${at}/documents/file?link=${link}`)]) expect([answer.status, answer.body]).toEqual([404, nowhere]);
+    expect((await ask(viewer, at)).body.answer).toBe("Employees of Matterfolk get 70 days of leave.");
+    expect((await mia.get(`${a.at}/documents`)).status).toBe(200);
+  });
+
   describe("restricted documents", () => {
     const SECRET = "board/pay.md";
     const secretText = (days = 99) => Buffer.from(`# Pay\n\nEmployees of Secretfolk get ${days} days of leave. Ask pay@example.org.`);
@@ -470,6 +491,8 @@ describe.skipIf(!bin)("organisations in one server", () => {
       const gone = (await send("POST", "/documents/link", { source: "board/none.md" })).body;
       const byName = [await send("POST", "/documents/link", { source: SECRET }), ...(extracts ? [await send("POST", "/extract/batch", { ...RECORD, files: [{ source: SECRET }] })] : [])];
       for (const { status, body } of byName) expect([status, body]).toEqual([404, { ...gone, message: gone.message.replace("none", "pay") }]);
+      const now = (await send("GET", "/status")).body;
+      expect([now.index.documents, now.samples]).toEqual([1, null]);
       const lists = [await send("GET", "/documents"), await send("GET", "/obligations"), await send("GET", "/obligations?format=csv"), ...(extracts ? [await send("GET", "/records"), await send("GET", "/records?format=csv")] : [])];
       const answers = [await send("POST", "/ask", { question: QUESTION }), await send("POST", "/ask", { question: QUESTION, fresh: true }), await send("POST", "/ask", { question: "Who is Secretfolk?" })];
       for (const a of [...lists, ...answers]) expect(a.status, JSON.stringify(a.body)).toBe(200);
@@ -495,6 +518,13 @@ describe.skipIf(!bin)("organisations in one server", () => {
       for (const all of [await staff.admin.browser.get(`${o.at}/documents`), await withKey(keys.admin, "GET", "/documents")]) {
         expect(all.body.files.map((f: any) => [f.source, f.access])).toEqual([[SECRET, "restricted"], ["policies/leave.md", "workspace"]]);
       }
+      // And with nothing else there, it looks as if there were nothing.
+      const status = async (b: AnyBrowser) => { const { body } = await b.get(`${o.at}/status`); return [body.index.documents, body.samples]; };
+      expect(await status(o.owner)).toEqual([2, null]);
+      expect((await o.owner.del(`${o.at}/admin/documents?source=policies/leave.md`)).status).toBe(200);
+      expect(await status(staff.member.browser)).toEqual([0, null]);
+      expect((await o.owner.del(`${o.at}/admin/documents?source=${SECRET}`)).status).toBe(200);
+      expect([await status(o.owner), await status(staff.member.browser)]).toEqual([[0, { state: "available", count: 9 }], [0, null]]);
     });
 
     it("make a difference for answers used again: neither the longer nor the shorter one goes to the other person", async () => {

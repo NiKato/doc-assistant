@@ -34,6 +34,8 @@ const ORG_GRANTS = {
   /** Members, their roles up to admin, and invites. */
   "members.manage": ADMINS,
   "keys.manage": ADMINS,
+  /** Make workspaces, and choose who may open them. Owners and admins can open every one. */
+  "workspaces.manage": ADMINS,
   /** Make somebody an owner, or change or remove one. */
   "owners.manage": ["owner"],
   /** The security log, and how much of its limits the organisation has used. */

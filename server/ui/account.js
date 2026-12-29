@@ -254,9 +254,14 @@ const copyText = (text, where) =>
 
 // ------------------------------------------------------------ who, and where
 
+/** In the reader's own alphabet; the database may go by the letters' numbers. */
+const byName = (a, b) => a.name.localeCompare(b.name);
+
 async function whoAmI() {
   try {
-    return await call("GET", "/me");
+    const me = await call("GET", "/me");
+    for (const o of me.organizations) o.workspaces.sort(byName);
+    return me;
   } catch (err) {
     if (err.status === 401) return null;
     throw err;
@@ -264,7 +269,7 @@ async function whoAmI() {
 }
 
 /** The tab names people see in the address. */
-const TAB_IN_ADDRESS = { ask: "tab-ask", obligations: "tab-duties", documents: "tab-docs", records: "tab-extract", members: "tab-members", "audit-log": "tab-audit", settings: "tab-settings" };
+const TAB_IN_ADDRESS = { ask: "tab-ask", obligations: "tab-duties", documents: "tab-docs", records: "tab-extract", members: "tab-members", workspaces: "tab-workspaces", "audit-log": "tab-audit", settings: "tab-settings" };
 /** "#/acme/main/documents" */
 function readAddress() {
   const [mark, org, workspace, tab] = location.hash.split("/").map((part) => {
@@ -350,12 +355,12 @@ async function openWorkspace(place, want, note) {
     here = null;
     return page("KatoDoc can’t be reached", said("The app doesn’t answer. Try again in a moment."), wordButton("Try again", () => location.reload()));
   }
-  document.title = `${org.name}, KatoDoc`;
+  namePage();
   const elsewhere = want.org && (want.org !== org.address || (want.workspace && want.workspace !== workspace.address));
   fill(
     $("notes"),
     note ? el("p", { role: "status" }, note) : null,
-    elsewhere ? el("p", { role: "status" }, `The address led to a workspace that isn’t there or isn’t yours. This is ${org.name}.`) : null,
+    elsewhere ? el("p", { role: "status" }, `The address led to a workspace that isn’t there or isn’t yours. This is ${placeName()}.`) : null,
     ...(me.leaving || []).map(leavingNote),
   );
   setUpOrganization();
@@ -384,6 +389,10 @@ window.addEventListener("popstate", () => {
   history.replaceState(null, "", addressNow()); // a tab that is not theirs, or none, leaves the one they are on
 });
 
+/** "Contracts, Acme" where there are several, so that nobody mixes up two clients. */
+const placeName = () => (here.org.workspaces.length > 1 ? `${here.workspace.name}, ${here.org.name}` : here.org.name);
+const namePage = () => (document.title = `${placeName()}, KatoDoc`);
+
 /** Where one is, in the header. A list to choose from only if there is a choice. */
 function showSwitcher(me, org, workspace) {
   document.querySelector(".place")?.remove();
@@ -402,6 +411,17 @@ function showSwitcher(me, org, workspace) {
     node.value = all.find((x) => x.now)?.hash;
   }
   document.querySelector(".name").after(node);
+}
+
+/** After a workspace was made or renamed. */
+async function renewSwitcher() {
+  const me = await whoAmI();
+  const org = me?.organizations.find((o) => o.address === here.org.address);
+  const workspace = org?.workspaces.find((w) => w.address === here.workspace.address);
+  if (!workspace) return;
+  here = { me, org, workspace };
+  showSwitcher(me, org, workspace);
+  namePage();
 }
 
 /** For its owners: until the last day everything can stay as it was. */

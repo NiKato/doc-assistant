@@ -235,9 +235,10 @@ The pages:
 - **Documents:** who added one and when, whether it was checked for malware, who may read it, the original file, and files that couldn't be read, with a way to try again.
 - **Members** (owners and admins): invite, change a role, remove.
 - **Audit log:** the type "Security" shows the security log and checks it.
+- **Workspaces** (owners and admins): make one for each client or matter, rename it, and choose who may open it.
 - **Settings:** for everybody the own account and how this workspace treats documents, as the server reports it, including that whoever runs the server can technically read them. For owners and admins also personal data, access keys and limits; for owners how long things are kept, the export and the deletion.
 
-A single install doesn't serve or load any of this. Not in the pages yet: making a workspace, and limiting one to certain members.
+A single install doesn't serve or load any of this.
 
 How it works:
 
@@ -269,9 +270,18 @@ Good to know:
 - The master key can't be changed yet with several organisations.
 - There is no limit for pages. Storage, questions and spending cover it: how many pages a file has is only known after it was read.
 - An export reads everything of the organisation. They are made one after another, at most 5 a day for each organisation.
-- A document is open to its workspace unless it is restricted (below). A whole workspace can be limited to certain members in the database; there is no route for that yet.
+- A document is open to its workspace unless it is restricted (below). A workspace is open to the whole organisation or limited to chosen people (next paragraph).
 - The database connection must be a direct one: a pooler that shares connections between transactions breaks the rule of one server.
 - Losing `AUTH_SECRET` signs everybody out and makes every second factor unusable. Keep a copy with the other secrets.
+
+**Workspaces.** Owners and admins see all of them with `GET /o/acme/workspaces` and make one with `POST /o/acme/workspaces` `{"name": "Contracts", "access": "restricted", "people": [member ids]}`, or `{"name", "access": "organization"}` for everybody. The same body to `POST /o/acme/workspaces/contracts` changes the name and who may open it.
+
+- Owners and admins can open every workspace. For anybody else a restricted one they aren't listed for gives the same 404 as one that doesn't exist, from the next request after they are taken off the list. A request that is already running still finishes.
+- The address is made from the name and stays when the name changes, so links go on working.
+- Somebody invited has to join before they can be put on a list, and can open every unrestricted workspace as soon as they join.
+- An access key goes on working in its workspace, whoever is on the list.
+- The security log says who made, renamed, limited or opened a workspace, and each person put on or taken off a list.
+- An organisation can have 200. A workspace can't be deleted on its own yet, only with the organisation.
 
 **Restricted documents.** `POST /admin/documents?filename=…&access=restricted` uploads a document that only owners and admins can read. `POST /admin/documents/access` `{"source", "access": "restricted", "readers": [member ids]}` says who else may; `{"source", "access": "workspace"}` opens it again.
 

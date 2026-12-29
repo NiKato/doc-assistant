@@ -280,7 +280,7 @@ Same design rules as now: short text, navy and blue, Atkinson, no counters. The 
 
 The new pages are in separate files, added to the fixed list of served files.
 
-A workspace is meant for one client or matter, showing only the parts it needs.
+A workspace is meant for one client or matter, showing only the parts it needs. Owners and admins make workspaces and choose who may open them (`src/tenancy/workspaces.ts`, the Workspaces tab). Not built: deleting a single workspace, and hiding the parts of the app it doesn't need.
 
 ## 9. Decisions needed
 

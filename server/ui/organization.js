@@ -1,4 +1,4 @@
-// What an organisation adds to the app: members and invites, who may read a document, its versions and the original
+// What an organisation adds to the app: members and invites, workspaces and who may open them, who may read a document, its versions and the original
 // file, and the security log. Loaded after account.js.
 "use strict";
 
@@ -19,6 +19,7 @@ const sizeOf = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes
 function setUpOrganization() {
   if (isAdmin) {
     addTab("members", "Members", loadMembers);
+    addTab("workspaces", "Workspaces", loadWorkspaces);
     $("audit-type").append(el("option", { value: "security" }, "Security"));
     $("audit-type").addEventListener("change", showAuditFields);
     $("upload-form").querySelector(".fields").after(el("label", { class: "check" }, el("input", { id: "upload-restricted", type: "checkbox" }), " Only for owners and admins, until you choose more people"));
@@ -128,6 +129,90 @@ function memberRow(m, done, again) {
   );
 }
 
+// ------------------------------------------------------------ who may open or read something
+
+const isManager = (m) => m.role === "owner" || m.role === "admin";
+/**
+ * Everybody, or chosen people. Owners and admins aren't in the list: nothing is closed to them. `restricted`: as it is
+ * now; left out, it has to be chosen.
+ */
+function accessFields({ question, everybody, people, restricted, chosen }) {
+  const name = `access-${++fieldCount}`;
+  const radio = (value, words, on) => el("label", { class: "check" }, el("input", { type: "radio", name, value, required: "", ...(on && { checked: "" }) }), ` ${words}`);
+  const list = el("fieldset", { class: "people" }, el("legend", {}, "People"), ...people.map((m) => el("label", { class: "check" }, el("input", { type: "checkbox", value: m.id, ...(chosen.some((c) => c.id === m.id) && { checked: "" }) }), ` ${m.name}`)));
+  const ways = el("fieldset", {}, el("legend", {}, question), radio("all", everybody, restricted === false), radio("some", people.length ? "Owners, admins and chosen people" : "Only owners and admins", restricted));
+  const isRestricted = () => ways.querySelector(":checked")?.value === "some";
+  const show = () => (list.hidden = !isRestricted() || !people.length);
+  ways.addEventListener("change", show);
+  show();
+  return { nodes: [ways, list], isRestricted, people: () => [...list.querySelectorAll(":checked")].map((c) => c.value) };
+}
+const onlyFor = (people) => (people.length ? `Owners, admins and ${people.map((p) => p.name).join(", ")}` : "Only owners and admins");
+
+// ------------------------------------------------------------ workspaces
+
+async function loadWorkspaces() {
+  const panel = $("workspaces");
+  const done = el("div", { "aria-live": "polite" });
+  const side = el("div", { class: "side" }, el("h2", {}, "Workspaces"), el("p", { class: "quiet" }, "One for each client or matter, with its own documents and answers."), done);
+  const list = el("div", { class: "out" }, el("p", { class: "quiet small" }, "Loading…"));
+  fill(panel, side, list);
+  await showWorkspaces(list, done);
+}
+
+/** `then`: the address of the one just saved, to go on from there with the keyboard. */
+async function showWorkspaces(list, done, then) {
+  let workspaces;
+  let members;
+  try {
+    [{ workspaces }, { members }] = await Promise.all([call("GET", orgPath("/workspaces")), call("GET", orgPath("/members"))]);
+  } catch (err) {
+    return fill(list, errorBox(err.message));
+  }
+  const people = members.filter((m) => !isManager(m));
+  const saved = async (words, address) => {
+    await renewSwitcher();
+    fill(done, said(words));
+    await showWorkspaces(list, done, address);
+  };
+  fill(
+    list,
+    el("ul", { class: "settings" }, setting("New workspace", workspaceForm({ name: "", people: [] }, people, "Create workspace", async (v) => {
+      const made = await call("POST", orgPath("/workspaces"), v);
+      await saved(`${made.name} is ready.`, made.address);
+    })), ...workspaces.sort(byName).map((w) => workspaceRow(w, people, saved))),
+  );
+  if (then) list.querySelector(`[data-workspace="${then}"] summary`)?.focus();
+}
+
+function workspaceRow(w, people, saved) {
+  const chosen = w.people.filter((p) => people.some((m) => m.id === p.id));
+  const row = setting(
+    w.name,
+    workspaceForm(w, people, "Save", async (v) => {
+      await call("POST", orgPath(`/workspaces/${encodeURIComponent(w.address)}`), v);
+      await saved(`${v.name} is saved.`, w.address);
+    }),
+  );
+  row.dataset.workspace = w.address;
+  row.className = "workspace";
+  row.querySelector("summary").append(" ", el("span", { class: "small quiet" }, w.access === "restricted" ? onlyFor(chosen) : `Everybody in ${here.org.name}`));
+  row.append(w.address === here.workspace.address ? el("p", { class: "small quiet" }, "You are here") : el("button", { type: "button", class: "link", "aria-label": `Open ${w.name}`, onclick: () => {
+    if (!mayLeave()) return;
+    closeRecords();
+    leaveFor(addressOf(here.org.address, w.address, "documents"));
+  } }, "Open"));
+  return row;
+}
+
+function workspaceForm(w, people, button, send) {
+  const name = field("name", "Name", { maxlength: "100", autocomplete: "off", value: w.name });
+  const access = accessFields({ question: "Who may open it", everybody: `Everybody in ${here.org.name}`, people, chosen: w.people, ...(w.access && { restricted: w.access === "restricted" }) });
+  const form = formOf([name], button, ({ name }) => send(access.isRestricted() ? { name, access: "restricted", people: access.people() } : { name, access: "organization" }));
+  name.node.after(...access.nodes);
+  return form;
+}
+
 // ------------------------------------------------------------ documents
 
 /** Saves the original file. The link works for a minute, and only for this person. */
@@ -181,27 +266,22 @@ function documentDetails(f) {
 async function showAccess(source, box) {
   fill(box, el("p", { class: "quiet" }, "Loading…"));
   try {
-    const [res, { members }] = await Promise.all([api(`/admin/documents/access?${new URLSearchParams({ source })}`), call("GET", orgPath("/members"))]);
+    const [res, { members }, { workspaces }] = await Promise.all([api(`/admin/documents/access?${new URLSearchParams({ source })}`), call("GET", orgPath("/members")), call("GET", orgPath("/workspaces"))]);
     const now = await res.json();
     if (!res.ok) throw new Error(describeError(now));
-    const others = members.filter((m) => m.role !== "owner" && m.role !== "admin");
-    const name = `access-${++fieldCount}`;
-    const radio = (value, words) => el("label", { class: "check" }, el("input", { type: "radio", name, value, ...(now.access === value && { checked: "" }) }), ` ${words}`);
-    const list = el("fieldset", { class: "people" }, el("legend", {}, "People"), ...others.map((m) => el("label", { class: "check" }, el("input", { type: "checkbox", value: m.id, ...(now.readers.some((r) => r.id === m.id) && { checked: "" }) }), ` ${m.name}`)));
-    const chosen = () => form.querySelector(`[name="${name}"]:checked`).value;
-    const show = () => (list.hidden = chosen() !== "restricted" || !others.length);
+    // Whoever can't open the workspace couldn't read the document either.
+    const place = workspaces.find((w) => w.address === here.workspace.address);
+    const people = members.filter((m) => !isManager(m) && (place?.access !== "restricted" || place.people.some((p) => p.id === m.id)));
+    const access = accessFields({ question: "Who may read it", everybody: "Everybody in this workspace", people, restricted: now.access === "restricted", chosen: now.readers });
     const form = formOf([], "Save", async () => {
-      const readers = [...list.querySelectorAll(":checked")].map((c) => c.value);
-      const answer = await api("/admin/documents/access", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(chosen() === "restricted" ? { source, access: "restricted", readers } : { source, access: "workspace" }) });
+      const answer = await api("/admin/documents/access", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(access.isRestricted() ? { source, access: "restricted", readers: access.people() } : { source, access: "workspace" }) });
       const body = await answer.json();
       if (!answer.ok) throw new Error(describeError(body));
       $("upload-result").replaceChildren(el("p", { class: "small" }, `${source}: ${body.access === "workspace" ? "everybody in this workspace can read it." : body.readers.length ? `only owners, admins and ${body.readers.map((r) => r.name).join(", ")} can read it.` : "only owners and admins can read it."}`));
       await loadDocuments();
       showResult();
     });
-    form.prepend(el("fieldset", {}, el("legend", {}, "Who may read it"), radio("workspace", "Everybody in this workspace"), radio("restricted", others.length ? "Owners, admins and chosen people" : "Only owners and admins")), list);
-    form.addEventListener("change", show);
-    show();
+    form.prepend(...access.nodes);
     fill(box, form);
   } catch (err) {
     if (err.message !== "unauthorized") fill(box, el("p", { class: "problem" }, err.message));
@@ -278,6 +358,12 @@ const LOG_WORDS = {
   "document.delete": (r, e) => `Deleted ${e.resource?.name || "a document"}`,
   "document.restrict": (r) => `Chose who may read ${r}`,
   "document.open": (r) => `Let everybody read ${r}`,
+  "workspace.create": (r) => `Made the workspace ${r}`,
+  "workspace.rename": (r) => `Renamed the workspace now called ${r}`,
+  "workspace.restrict": (r) => `Limited ${r} to chosen people`,
+  "workspace.open": (r) => `Opened ${r} to everybody in the organisation`,
+  "workspace.add_person": (r, e) => `Let ${r} open ${e.resource?.workspace}`,
+  "workspace.remove_person": (r, e) => `Took ${r} off the list for ${e.resource?.workspace}`,
   "workspace.redact_personal": () => "Had personal data taken out of documents",
   "workspace.keep_personal": () => "Left personal data in documents",
   "export.start": () => "Asked for an export",
@@ -314,7 +400,7 @@ async function loadSecurityLog() {
 }
 
 function renderLogEntry(e) {
-  const about = e.resource ? e.resource.name || (e.resource.type === "user" ? "somebody no longer known" : e.resource.type === "document" ? "a document that is gone" : e.resource.id) : "";
+  const about = e.resource ? e.resource.name || (/^(user|workspace_person)$/.test(e.resource.type) ? "somebody no longer known" : e.resource.type === "document" ? "a document that is gone" : e.resource.id) : "";
   const by = e.actor.name || { operator: "Whoever runs KatoDoc", system: "KatoDoc" }[e.actor.type] || "Somebody no longer known";
   const words = LOG_WORDS[e.action] ? LOG_WORDS[e.action](about, e) : e.action;
   return el(

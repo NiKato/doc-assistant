@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { authRoutes } from "../server/auth/routes";
 import { workspaceRoutes } from "../server/auth/handler";
 import { multiPages, singlePages } from "../server/pages";
+import { ORG_PERMISSIONS } from "../src/tenancy/permissions";
 
 const UI = join(import.meta.dirname, "../server/ui");
 const SCRIPTS = ["app.js", "qr.js", "account.js", "organization.js", "settings.js"];
@@ -69,6 +70,19 @@ describe("the scripts", () => {
     }
     expect(called.length).toBeGreaterThan(30);
     expect(called.filter((c) => !known.includes(c))).toEqual([]);
+  });
+});
+
+describe("the security log", () => {
+  it("has words for everything the server writes into it about workspaces, documents and organisations", async () => {
+    const root = join(import.meta.dirname, "..");
+    const files = (await Promise.all(["src/tenancy", "server/auth"].map(async (d) => (await readdir(join(root, d))).map((f) => join(root, d, f))))).flat();
+    const source = (await Promise.all(files.map((f) => readFile(f, "utf8")))).join("\n");
+    const written = new Set([...source.matchAll(/"((?:person|invite|api_key|data_key|document|workspace|export|organization)\.[a-z_]+)"/g)].map((m) => m[1]!));
+    for (const other of [...ORG_PERMISSIONS, "organization.json"]) written.delete(other); // rights, and a file of the export
+    const page = await read("organization.js");
+    expect(written.size).toBeGreaterThan(30);
+    expect([...written].filter((action) => !page.includes(`"${action}": (`))).toEqual([]);
   });
 });
 
