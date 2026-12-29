@@ -23,6 +23,7 @@
     "report": "tsx --env-file-if-exists=.env cli/report.ts",
     "build": "tsx scripts/build.ts",
     "record:demo": "tsx --env-file-if-exists=.env scripts/site/record-demo.ts",
+    "record:questions": "tsx --env-file-if-exists=.env scripts/site/record-questions.ts",
     "build:site": "tsx scripts/build-site.ts",
     "ask": "tsx --env-file-if-exists=.env cli/ask.ts",
     "extract": "tsx --env-file-if-exists=.env cli/extract.ts",

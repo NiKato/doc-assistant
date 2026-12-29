@@ -1,0 +1,60 @@
+[
+ {"question": "How much can I expense for an external monitor?", "expect": "answered", "says": ["250"], "about": ["monitor screen display"], "words": "much covered cover allowed employee staff expense limit budget buy purchase spend claim reimburse reimbursement pay paid allowance amount money maximum max euro eur new external second extra home office work desk"},
+ {"question": "How quickly must a security incident be reported?", "expect": "answered", "says": ["1 hour"], "about": ["incident breach phishing hacked"], "words": "quickly fast soon long when time deadline report reported reporting security suspected must hour email data click clicked link now happen"},
+ {"question": "What is the company’s pension matching percentage?", "expect": "insufficient_context", "about": ["pension 401k 401 retirement"], "words": "matching match percentage percent rate contribution contribute much plan scheme k"},
+ {"question": "Who is the site lead?", "expect": "needs_clarification", "about": ["lead leader manager head boss", "site office"], "words": "who runs run charge"},
+ {"question": "Who is the site lead in Toronto?", "expect": "answered", "says": ["Okafor"], "about": ["toronto canada canadian", "lead leader manager head boss runs charge who"], "words": "site office run"},
+
+ {"question": "How often can I expense a new monitor?", "expect": "answered", "says": ["three years"], "about": ["monitor screen display", "often frequently again every replace replaced when"], "words": "expense buy claim new external get another year reimburse"},
+ {"question": "How much can I expense for a headset?", "expect": "answered", "says": ["80"], "about": ["headset headphone"], "words": "much covered cover allowed employee staff expense limit budget buy purchase spend claim reimburse reimbursement pay paid allowance amount money maximum max euro eur new each"},
+ {"question": "How much can I expense for a keyboard?", "expect": "answered", "says": ["80"], "about": ["keyboard"], "words": "much covered cover allowed employee staff expense limit budget buy purchase spend claim reimburse reimbursement pay paid allowance amount money maximum max euro eur new each"},
+ {"question": "How often are company laptops replaced?", "expect": "answered", "says": ["three years"], "about": ["laptop computer notebook", "often frequently replace replaced refresh refreshed new upgrade when"], "words": "get year every device old before long another"},
+ {"question": "How long do I have to return my equipment when I leave the company?", "expect": "answered", "says": ["10 working days"], "about": ["return returned give hand back", "leave leaving quit last resign equipment laptop device"], "words": "long when deadline soon day time monitor computer job everything must work"},
+
+ {"question": "How many paid vacation days do full-time employees get per year?", "expect": "answered", "says": ["22"], "about": ["vacation holiday pto annual off"], "words": "employee staff many much paid day days leave year full time long"},
+ {"question": "Until when can I use vacation days carried over from last year?", "expect": "answered", "says": ["March 31"], "about": ["carry carried unused leftover rollover roll expire", "vacation holiday pto day leave"], "words": "until when long use take into last next year old left deadline"},
+ {"question": "How many unused vacation days can I carry over?", "expect": "answered", "says": ["5"], "about": ["carry carried unused leftover rollover roll", "many much"], "words": "vacation holiday pto day leave next last year left"},
+ {"question": "How far in advance do I have to request a long vacation?", "expect": "answered", "says": ["4 weeks"], "about": ["advance ahead notice early earlier", "vacation holiday pto leave"], "words": "far much many long request ask submit book week when manager soon day time off"},
+ {"question": "When do I need a doctor’s note?", "expect": "answered", "says": ["3 consecutive"], "about": ["doctor medical note certificate"], "words": "when need sick leave long day ill many after provide"},
+ {"question": "Is there a limit on sick leave?", "expect": "answered", "says": ["not capped|no limit|no cap|unlimited|not limited"], "about": ["sick ill sickness illness"], "words": "limit limited maximum many much long day leave year take cap"},
+ {"question": "How long is paid parental leave?", "expect": "answered", "says": ["16 weeks"], "about": ["parental maternity paternity adoption parent baby birth"], "words": "employee staff long much many paid leave week time off get new month"},
+
+ {"question": "How many days per week can I work remotely?", "expect": "answered", "says": ["3 days"], "about": ["remote remotely home wfh telework"], "words": "many much often day week work working allowed policy"},
+ {"question": "What are the core hours?", "expect": "answered", "says": ["10:00", "15:00"], "about": ["core reachable online available", "hour when time"], "words": "work working must during day need"},
+ {"question": "How much is the home-office stipend?", "expect": "answered", "says": ["600"], "about": ["stipend furniture chair desk"], "words": "much home office money get amount allowance buy expense new budget employee equipment setup one time"},
+ {"question": "Is there an internet allowance for remote work, and how much is it?", "expect": "answered", "says": ["50"], "about": ["internet wifi broadband"], "words": "much allowance remote home work pay paid money month monthly reimburse cost expense bill get claim there"},
+ {"question": "How many days per year can I work from another country?", "expect": "answered", "says": ["20"], "about": ["abroad country overseas"], "words": "many much long day year work working remote remotely another other foreign time allowed"},
+
+ {"question": "What is the daily meal limit on a business trip?", "expect": "answered", "says": ["75", "100"], "about": ["meal food dinner lunch breakfast eat"], "words": "much daily day per diem limit business trip travel traveling expense spend claim allowance budget cost reimburse reimbursement maximum max amount money international domestic abroad euro eur"},
+ {"question": "How long do I have to submit receipts after a business trip?", "expect": "answered", "says": ["30 days"], "about": ["receipt expense", "long when deadline soon until late submit due"], "words": "submit submitted send after business trip travel day time report claim hand"},
+ {"question": "When can I book premium economy?", "expect": "answered", "says": ["6 hours"], "about": ["premium class"], "words": "when economy book flight fly flying long allowed plane trip"},
+ {"question": "Where do I have to book business travel?", "expect": "answered", "says": ["travel portal"], "about": ["flight hotel plane travel trip", "book booking reserve booked"], "words": "where business through must"},
+ {"question": "Is alcohol reimbursed?", "expect": "answered", "says": ["not"], "about": ["alcohol wine beer drink"], "words": "expense reimburse reimbursable claim pay paid trip travel business meal dinner"},
+
+ {"question": "Where are the company’s offices?", "expect": "answered", "says": ["Berlin", "Lisbon", "Toronto"], "about": ["office location site", "where list many located what which"], "words": "city country"},
+ {"question": "How many people work at the Berlin office?", "expect": "answered", "says": ["214"], "about": ["berlin germany german", "many headcount big large size", "people employee staff headcount big large size"], "words": "people employee staff work working office site hq there much"},
+ {"question": "How many people work at the Lisbon office?", "expect": "answered", "says": ["58"], "about": ["lisbon portugal portuguese", "many headcount big large size", "people employee staff headcount big large size"], "words": "people employee staff work working office site there much"},
+ {"question": "How many people work at the Toronto office?", "expect": "answered", "says": ["73"], "about": ["toronto canada canadian", "many headcount big large size", "people employee staff headcount big large size"], "words": "people employee staff work working office site there much"},
+ {"question": "Who is the site lead in Berlin?", "expect": "answered", "says": ["Lindqvist"], "about": ["berlin germany german", "lead leader manager head boss runs charge who"], "words": "site office run hq"},
+ {"question": "Who is the site lead in Lisbon?", "expect": "answered", "says": ["Moreira"], "about": ["lisbon portugal portuguese", "lead leader manager head boss runs charge who"], "words": "site office run"},
+
+ {"question": "What is the deductible on the health plan?", "expect": "needs_clarification", "about": ["deductible"], "words": "health plan insurance annual much high year yearly"},
+ {"question": "What is the annual deductible on the Plus Health Plan?", "expect": "answered", "says": ["400"], "about": ["deductible", "plus"], "words": "health plan insurance annual much high year yearly"},
+ {"question": "What is the annual deductible on the Standard Health Plan?", "expect": "answered", "says": ["1500|1,500"], "about": ["deductible", "standard default basic"], "words": "health plan insurance annual much high year yearly"},
+ {"question": "How much does the Plus Health Plan cost per month?", "expect": "answered", "says": ["45"], "about": ["plus", "cost price premium pay expensive much"], "words": "health plan insurance month monthly"},
+ {"question": "How much does the Standard Health Plan cost per month?", "expect": "answered", "says": ["0 EUR|free|no cost|nothing"], "about": ["standard default basic", "cost price premium pay expensive much"], "words": "health plan insurance month monthly free"},
+ {"question": "What dental care does the Standard Health Plan cover?", "expect": "answered", "says": ["preventive"], "about": ["dental dentist teeth", "standard default basic"], "words": "care cover covered coverage include health plan insurance"},
+ {"question": "What dental care does the Plus Health Plan cover?", "expect": "answered", "says": ["restorative"], "about": ["dental dentist teeth", "plus"], "words": "care cover covered coverage include health plan insurance"},
+
+ {"question": "How soon do I need to set up two-factor authentication?", "expect": "answered", "says": ["24 hours"], "about": ["factor 2fa mfa authentication"], "words": "two 2 use must soon quickly fast long when set up enable deadline time need multi account turn"},
+ {"question": "Who assigns my onboarding buddy?", "expect": "answered", "says": ["manager"], "about": ["buddy"], "words": "who assign assigned onboarding choose pick get new"},
+ {"question": "How long is the probation period?", "expect": "answered", "says": ["3 months|3-month"], "about": ["probation probationary trial"], "words": "long period month time last many new"},
+
+ {"question": "What are the payment terms for vendors?", "expect": "answered", "says": ["45 days"], "about": ["vendor supplier invoice", "pay paid payment"], "words": "terms long when day soon fast time quickly"},
+ {"question": "When do I need three competing quotes for a purchase?", "expect": "answered", "says": ["10,000|10000"], "about": ["quote bid offer", "purchase buy competing three 3 vendor supplier when many"], "words": "need compete large big"},
+
+ {"question": "Will I be disciplined for reporting a mistake I made?", "expect": "answered", "says": ["not|nobody|no one"], "about": ["disciplined discipline punished punish fired trouble blame blamed", "mistake report reporting caused incident accident"], "words": "made own if security click clicked"},
+
+ {"question": "How do I report a security incident?", "expect": "answered", "says": ["security@halden.example"], "about": ["report where whom contact lost stolen lose steal stole theft missing", "incident breach phishing hacked lost stolen lose steal stole theft missing"], "words": "if do happens must work laptop computer device notebook who security suspected email tell address"},
+ {"question": "Who is the CEO?", "expect": "insufficient_context", "about": ["ceo founder"], "words": "who chief executive name"}
+]

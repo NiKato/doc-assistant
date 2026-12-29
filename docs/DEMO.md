@@ -2,7 +2,7 @@
 
 A script for showing KatoDoc to one person who looks after policies: HR, operations, finance or compliance. The documents belong to a made-up company, Halden Robotics.
 
-To send a link instead, use the recorded demo: https://katodoc.vercel.app/demo/. It has the same steps, but only answers the recorded questions.
+To send a link instead, use the recorded demo: https://katodoc.vercel.app/demo/. It has the same steps. Questions can be asked in other words, but only those that were recorded are answered.
 
 ## The day before
 

@@ -14,6 +14,7 @@
 <link rel="preload" href="/ui/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/ui/app.css">
 <link rel="stylesheet" href="/demo/recorded.css">
+<script src="/demo/match.js" defer></script>
 <script src="/demo/recorded.js" defer></script>
 <script src="/ui/app.js" defer></script>
 </head>
@@ -29,7 +30,7 @@
 
 <section id="guide" aria-labelledby="guide-title"><div class="wrap">
   <h2 id="guide-title">Recorded demo</h2>
-  <p>The real app with a made-up company’s documents. The answers were recorded on 28 December 2026. Nothing you type is sent.</p>
+  <p>The real app with a made-up company’s documents. Ask in your own words about expenses, time off, travel or offices. The answers were recorded in December 2026. Nothing you type is sent.</p>
   <ol>
     <li><button type="button" class="link" id="step-ask">Ask a question</button></li>
     <li><button type="button" class="link" id="step-duties">See who must do what</button></li>
@@ -75,7 +76,7 @@
     <section id="ask" role="tabpanel" aria-labelledby="tab-ask" class="panel narrow">
       <form id="ask-form" class="side">
         <h2><label for="question">Ask your documents</label></h2>
-        <textarea id="question" rows="2" maxlength="2000" required placeholder="e.g. Who is the site lead in Toronto?"></textarea>
+        <textarea id="question" rows="2" maxlength="2000" required placeholder="e.g. How much can I expense for a new monitor?"></textarea>
         <div class="row">
           <button type="submit" id="ask-btn" class="button">Ask</button>
           <span id="ask-wait" class="wait" aria-live="polite"></span>

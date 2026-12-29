@@ -1108,6 +1108,2499 @@
      "citationIssues": [],
      "unsupportedClaims": []
     }
+   },
+   {
+    "answeredAt": "2026-12-29T10:36:27.811Z",
+    "seconds": 58,
+    "result": {
+     "question": "How often can I expense a new monitor?",
+     "traceId": "eb7442c9-82ed-43a6-9416-7d1d07e53b01",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.668,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.563,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.52,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.507,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.452,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Employees may expense a new external monitor once every three years.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2",
+       "quote": "Employees may expense one external monitor, up to 250 EUR, once every three years.",
+       "context": {
+        "text": "Employees may expense one external monitor, up to 250 EUR, once every three years. Headsets and keyboards are reimbursed up to 80 EUR each.",
+        "start": 0,
+        "end": 82
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:38:29.990Z",
+    "seconds": 50,
+    "result": {
+     "question": "How much can I expense for a headset?",
+     "traceId": "498e8360-6e31-4047-a4f6-6c46b7eefed3",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.612,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.532,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.5,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.447,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.441,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You can expense up to 80 EUR for a headset.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2",
+       "quote": "Headsets and keyboards are reimbursed up to 80 EUR each.",
+       "context": {
+        "text": "Employees may expense one external monitor, up to 250 EUR, once every three years. Headsets and keyboards are reimbursed up to 80 EUR each.",
+        "start": 83,
+        "end": 139
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:39:28.009Z",
+    "seconds": 58,
+    "result": {
+     "question": "How much can I expense for a keyboard?",
+     "traceId": "a06275f8-99a1-4375-af42-73e20fd6fde6",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.592,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.53,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.494,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.481,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.431,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You can expense up to 80 EUR for a keyboard.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2",
+       "quote": "Headsets and keyboards are reimbursed up to 80 EUR each.",
+       "context": {
+        "text": "Employees may expense one external monitor, up to 250 EUR, once every three years. Headsets and keyboards are reimbursed up to 80 EUR each.",
+        "start": 83,
+        "end": 139
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:40:48.459Z",
+    "seconds": 80,
+    "result": {
+     "question": "How often are company laptops replaced?",
+     "traceId": "b2fdb323-3c02-4b91-b2e5-f927061ba5f9",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.707,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.567,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.538,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.507,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.457,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Company laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1",
+       "quote": "Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.",
+       "context": {
+        "text": "Every employee receives a company laptop. Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.",
+        "start": 42,
+        "end": 158
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:41:39.909Z",
+    "seconds": 51,
+    "result": {
+     "question": "How long do I have to return my equipment when I leave the company?",
+     "traceId": "868c58e0-b66f-4887-8081-22bee5a142bc",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.68,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.614,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.562,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.548,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.543,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You have 10 working days to return all equipment after your last working day.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2",
+       "quote": "All equipment must be returned within 10 working days of your last working day.",
+       "context": {
+        "text": "All equipment must be returned within 10 working days of your last working day.",
+        "start": 0,
+        "end": 79
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:42:22.734Z",
+    "seconds": 43,
+    "result": {
+     "question": "How many paid vacation days do full-time employees get per year?",
+     "traceId": "f92b2ba0-1482-4cd3-b283-1de201c81680",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.71,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#0",
+       "score": 0.563,
+       "source": "samples/handbook/time-off.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#3",
+       "score": 0.561,
+       "source": "samples/handbook/time-off.md",
+       "section": "Parental leave"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.523,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.505,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Full-time employees receive 22 days of paid vacation per calendar year.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation",
+       "quote": "Full-time employees receive 22 days of paid vacation per calendar year, accrued monthly.",
+       "context": {
+        "text": "Full-time employees receive 22 days of paid vacation per calendar year, accrued monthly. Part-time employees accrue vacation pro rata to their contracted hours.",
+        "start": 0,
+        "end": 88
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:42:58.058Z",
+    "seconds": 35,
+    "result": {
+     "question": "Until when can I use vacation days carried over from last year?",
+     "traceId": "1e0c8e88-2ab4-4599-87ac-7793035922b7",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.684,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.538,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.529,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.523,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "score": 0.513,
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You must use any carried-over vacation days by March 31.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation",
+       "quote": "Carried-over days must be used by March 31; any carried-over days left after that date expire.",
+       "context": {
+        "text": "Up to 5 unused vacation days may be carried over into the next year. Carried-over days must be used by March 31; any carried-over days left after that date expire.",
+        "start": 69,
+        "end": 163
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:43:31.064Z",
+    "seconds": 33,
+    "result": {
+     "question": "How many unused vacation days can I carry over?",
+     "traceId": "4b5cd236-c6c9-45ac-9cc5-d7b59f6713d1",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.73,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#3",
+       "score": 0.561,
+       "source": "samples/handbook/time-off.md",
+       "section": "Parental leave"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "score": 0.553,
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.549,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.544,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You can carry over up to 5 unused vacation days into the next year.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation",
+       "quote": "Up to 5 unused vacation days may be carried over into the next year.",
+       "context": {
+        "text": "Up to 5 unused vacation days may be carried over into the next year. Carried-over days must be used by March 31; any carried-over days left after that date expire.",
+        "start": 0,
+        "end": 68
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:44:05.683Z",
+    "seconds": 35,
+    "result": {
+     "question": "How far in advance do I have to request a long vacation?",
+     "traceId": "6d7f8384-0324-45da-88ce-7fa87c09c011",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.623,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.557,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.557,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.546,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.543,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You must submit vacation requests of more than 5 consecutive working days at least 4 weeks in advance.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation",
+       "quote": "Vacation requests of more than 5 consecutive working days should be submitted to your manager at least 4 weeks in advance.",
+       "context": {
+        "text": "Vacation requests of more than 5 consecutive working days should be submitted to your manager at least 4 weeks in advance.",
+        "start": 0,
+        "end": 122
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:44:37.037Z",
+    "seconds": 31,
+    "result": {
+     "question": "When do I need a doctor’s note?",
+     "traceId": "fba0ee2b-2d37-430c-9752-5a68e4347aac",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "score": 0.568,
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.467,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.454,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.438,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.433,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You need a doctor's note if you are sick for more than 3 consecutive working days.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave",
+       "quote": "If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations.",
+       "context": {
+        "text": "Sick leave is not capped. If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations.",
+        "start": 26,
+        "end": 136
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:45:07.251Z",
+    "seconds": 30,
+    "result": {
+     "question": "Is there a limit on sick leave?",
+     "traceId": "356a052c-ba3b-460f-b484-2fa3341ec5d3",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "score": 0.676,
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.566,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#3",
+       "score": 0.558,
+       "source": "samples/handbook/time-off.md",
+       "section": "Parental leave"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.556,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.551,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "There is no cap on the amount of sick leave an employee can take.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave",
+       "quote": "Sick leave is not capped.",
+       "context": {
+        "text": "Sick leave is not capped. If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations.",
+        "start": 0,
+        "end": 25
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:45:43.404Z",
+    "seconds": 36,
+    "result": {
+     "question": "How long is paid parental leave?",
+     "traceId": "e082e63f-3583-40c0-b11c-b5b228864109",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/time-off.md#3",
+       "score": 0.753,
+       "source": "samples/handbook/time-off.md",
+       "section": "Parental leave"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.627,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#0",
+       "score": 0.552,
+       "source": "samples/handbook/time-off.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.539,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "score": 0.528,
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Paid parental leave is 16 weeks.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/time-off.md#3",
+       "source": "samples/handbook/time-off.md",
+       "section": "Parental leave",
+       "quote": "Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption.",
+       "context": {
+        "text": "Birth and adoptive parents receive 16 weeks of fully paid parental leave, which can be taken any time within 12 months of the birth or adoption. Leave may be split into at most two blocks.",
+        "start": 0,
+        "end": 144
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:46:19.372Z",
+    "seconds": 36,
+    "result": {
+     "question": "How many days per week can I work remotely?",
+     "traceId": "3c2fdb3b-cc03-437a-9ad9-46d3de11fff5",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.731,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.69,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#1",
+       "score": 0.637,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Core hours"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.591,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.571,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You can work remotely up to 3 days per week.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility",
+       "quote": "Employees who have completed their 3-month probation period may work remotely up to 3 days per week.",
+       "context": {
+        "text": "Employees who have completed their 3-month probation period may work remotely up to 3 days per week. Fully remote arrangements need approval from a VP.",
+        "start": 0,
+        "end": 100
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:47:14.285Z",
+    "seconds": 55,
+    "result": {
+     "question": "What are the core hours?",
+     "traceId": "61a34869-78b2-4e48-b738-e6d9a673f715",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#1",
+       "score": 0.693,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Core hours"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.425,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.417,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.416,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#0",
+       "score": 0.405,
+       "source": "samples/handbook/time-off.md",
+       "section": null
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The core hours are from 10:00 to 15:00 on weekdays (Monday to Friday) in each employee's local time zone.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#1",
+       "source": "samples/handbook/remote-work.md",
+       "section": "Core hours",
+       "quote": "Everyone should be reachable during core hours, 10:00 to 15:00 in their local time zone, Monday to Friday.",
+       "context": {
+        "text": "Everyone should be reachable during core hours, 10:00 to 15:00 in their local time zone, Monday to Friday. Meetings involving more than one time zone should be scheduled within the overlap of participants' core hours.",
+        "start": 0,
+        "end": 106
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T10:47:49.058Z",
+    "seconds": 35,
+    "result": {
+     "question": "How much is the home-office stipend?",
+     "traceId": "152ce150-ee29-4856-890b-2daa59b05d63",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.699,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.523,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.503,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.486,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.45,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The home-office stipend is 600 EUR.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances",
+       "quote": "New employees receive a one-time home-office stipend of 600 EUR for furniture and equipment.",
+       "context": {
+        "text": "New employees receive a one-time home-office stipend of 600 EUR for furniture and equipment. In addition, remote-eligible employees receive a monthly internet allowance of 50 EUR, paid with salary.",
+        "start": 0,
+        "end": 92
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:24:31.106Z",
+    "seconds": 43,
+    "result": {
+     "question": "Is alcohol reimbursed?",
+     "traceId": "dd78a0da-55ad-40d7-9562-23a7f23ab1fd",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.603,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.471,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.46,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.436,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.413,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "No, alcohol is not reimbursable.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals",
+       "quote": "Alcohol is not reimbursable.",
+       "context": {
+        "text": "Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable.",
+        "start": 116,
+        "end": 144
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:25:18.715Z",
+    "seconds": 48,
+    "result": {
+     "question": "Where are the company’s offices?",
+     "traceId": "19e8a78e-d827-44bb-948d-6bf217a7f0bb",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "score": 0.578,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "score": 0.553,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "score": 0.543,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.435,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#0",
+       "score": 0.43,
+       "source": "samples/policies/travel-expense.md",
+       "section": null
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The company has offices in Berlin, Toronto, and Lisbon.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ",
+       "quote": "office: Berlin HQ",
+       "context": {
+        "text": "office: Berlin HQ\ncity: Berlin\ncountry: Germany\nheadcount: 214\nopened: 2017\nsite lead: Mara Lindqvist",
+        "start": 0,
+        "end": 17
+       }
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto",
+       "quote": "office: Toronto",
+       "context": {
+        "text": "office: Toronto\ncity: Toronto\ncountry: Canada\nheadcount: 73\nopened: 2022\nsite lead: Okafor, Daniel",
+        "start": 0,
+        "end": 15
+       }
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon",
+       "quote": "office: Lisbon",
+       "context": {
+        "text": "office: Lisbon\ncity: Lisbon\ncountry: Portugal\nheadcount: 58\nopened: 2021\nsite lead: Tiago Moreira",
+        "start": 0,
+        "end": 14
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:25:42.533Z",
+    "seconds": 24,
+    "result": {
+     "question": "How many people work at the Berlin office?",
+     "traceId": "8ef39690-65c7-4c98-82a9-f624f016f9ed",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "score": 0.721,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "score": 0.505,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "score": 0.495,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.45,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.428,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "214 people work at the Berlin office.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ",
+       "quote": "headcount: 214",
+       "context": {
+        "text": "office: Berlin HQ\ncity: Berlin\ncountry: Germany\nheadcount: 214\nopened: 2017\nsite lead: Mara Lindqvist",
+        "start": 48,
+        "end": 62
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:26:12.832Z",
+    "seconds": 30,
+    "result": {
+     "question": "How many people work at the Lisbon office?",
+     "traceId": "6f2f2985-3aa3-48f7-a47c-5659323784d6",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "score": 0.754,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "score": 0.515,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "score": 0.449,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.433,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.41,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "58 people work at the Lisbon office.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon",
+       "quote": "headcount: 58",
+       "context": {
+        "text": "office: Lisbon\ncity: Lisbon\ncountry: Portugal\nheadcount: 58\nopened: 2021\nsite lead: Tiago Moreira",
+        "start": 46,
+        "end": 59
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:26:42.309Z",
+    "seconds": 29,
+    "result": {
+     "question": "How many people work at the Toronto office?",
+     "traceId": "d24abad5-9de3-453f-ba59-65df269c74f3",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "score": 0.685,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "score": 0.488,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.463,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "score": 0.459,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.444,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "73 people work at the Toronto office.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto",
+       "quote": "headcount: 73",
+       "context": {
+        "text": "office: Toronto\ncity: Toronto\ncountry: Canada\nheadcount: 73\nopened: 2022\nsite lead: Okafor, Daniel",
+        "start": 46,
+        "end": 59
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:27:12.065Z",
+    "seconds": 30,
+    "result": {
+     "question": "Who is the site lead in Berlin?",
+     "traceId": "805f4b5b-5241-4502-a804-bdde159ed714",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "score": 0.594,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "score": 0.401,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "score": 0.401,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto"
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#1",
+       "score": 0.298,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Before your first day"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#1",
+       "score": 0.287,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Core hours"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The site lead for the Berlin office is Mara Lindqvist.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ",
+       "quote": "site lead: Mara Lindqvist",
+       "context": {
+        "text": "office: Berlin HQ\ncity: Berlin\ncountry: Germany\nheadcount: 214\nopened: 2017\nsite lead: Mara Lindqvist",
+        "start": 76,
+        "end": 101
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:27:41.404Z",
+    "seconds": 29,
+    "result": {
+     "question": "Who is the site lead in Lisbon?",
+     "traceId": "723902cd-508b-4801-9aba-a906de3c2221",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "score": 0.627,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "score": 0.404,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "score": 0.359,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.276,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#1",
+       "score": 0.265,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Before your first day"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The site lead in Lisbon is Tiago Moreira.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon",
+       "quote": "site lead: Tiago Moreira",
+       "context": {
+        "text": "office: Lisbon\ncity: Lisbon\ncountry: Portugal\nheadcount: 58\nopened: 2021\nsite lead: Tiago Moreira",
+        "start": 73,
+        "end": 97
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:28:10.686Z",
+    "seconds": 29,
+    "result": {
+     "question": "What is the deductible on the health plan?",
+     "traceId": "9990fa65-8cca-4f2f-ac6b-32dc2dd4dabf",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "score": 0.659,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.648,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.455,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.424,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.399,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "needs_clarification",
+     "clarifyingQuestion": "Which health plan's deductible is being asked about?"
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:28:45.544Z",
+    "seconds": 35,
+    "result": {
+     "question": "What is the annual deductible on the Plus Health Plan?",
+     "traceId": "54f1f3ee-fab3-438a-8aea-c1d9109d024b",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.724,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "score": 0.606,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.412,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.402,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.382,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The annual deductible for the Plus Health Plan is 400 EUR.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan",
+       "quote": "annual deductible eur: 400",
+       "context": {
+        "text": "name: Plus Health Plan\nemployee monthly premium eur: 45\nannual deductible eur: 400\ndental: preventive and restorative care\nnotes: Opt in during open enrollment in November.",
+        "start": 56,
+        "end": 82
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:29:21.460Z",
+    "seconds": 36,
+    "result": {
+     "question": "What is the annual deductible on the Standard Health Plan?",
+     "traceId": "a5bde682-bc04-468f-bc55-d5fd5a727a12",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "score": 0.71,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.614,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.44,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.431,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.378,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The annual deductible for the Standard Health Plan is 1500 EUR.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan",
+       "quote": "annual deductible eur: 1500",
+       "context": {
+        "text": "name: Standard Health Plan\nemployee monthly premium eur: 0\nannual deductible eur: 1500\ndental: preventive care only\nnotes: Default plan for all employees.",
+        "start": 59,
+        "end": 86
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:29:54.682Z",
+    "seconds": 33,
+    "result": {
+     "question": "How much does the Plus Health Plan cost per month?",
+     "traceId": "986a48fd-b7c9-4a3e-890d-bd93cf378675",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.748,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "score": 0.592,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.449,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.392,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.38,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The Plus Health Plan costs 45 EUR per month for employees.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan",
+       "quote": "employee monthly premium eur: 45",
+       "context": {
+        "text": "name: Plus Health Plan\nemployee monthly premium eur: 45\nannual deductible eur: 400\ndental: preventive and restorative care\nnotes: Opt in during open enrollment in November.",
+        "start": 23,
+        "end": 55
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:30:28.035Z",
+    "seconds": 33,
+    "result": {
+     "question": "How much does the Standard Health Plan cost per month?",
+     "traceId": "ddb68e27-79a9-482d-aa71-1ccc1a23a359",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "score": 0.708,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.621,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.462,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.423,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.394,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The Standard Health Plan costs 0 EUR per month for employees.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan",
+       "quote": "employee monthly premium eur: 0",
+       "context": {
+        "text": "name: Standard Health Plan\nemployee monthly premium eur: 0\nannual deductible eur: 1500\ndental: preventive care only\nnotes: Default plan for all employees.",
+        "start": 27,
+        "end": 58
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:30:53.314Z",
+    "seconds": 25,
+    "result": {
+     "question": "What dental care does the Standard Health Plan cover?",
+     "traceId": "c6a3a8b5-d661-440f-8e02-9d2cf3e764aa",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "score": 0.65,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.533,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.324,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.317,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.305,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The Standard Health Plan covers preventive care only.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan",
+       "quote": "\"dental: preventive care only\"",
+       "context": {
+        "text": "name: Standard Health Plan\nemployee monthly premium eur: 0\nannual deductible eur: 1500\ndental: preventive care only\nnotes: Default plan for all employees.",
+        "start": 87,
+        "end": 115
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:31:24.279Z",
+    "seconds": 31,
+    "result": {
+     "question": "What dental care does the Plus Health Plan cover?",
+     "traceId": "8822dabf-c2c4-4bde-8887-e178719816a1",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.67,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "score": 0.53,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.314,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "score": 0.304,
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.302,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The Plus Health Plan covers preventive and restorative dental care.",
+     "citations": [
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan",
+       "quote": "dental: preventive and restorative care",
+       "context": {
+        "text": "name: Plus Health Plan\nemployee monthly premium eur: 45\nannual deductible eur: 400\ndental: preventive and restorative care\nnotes: Opt in during open enrollment in November.",
+        "start": 83,
+        "end": 122
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:32:01.067Z",
+    "seconds": 37,
+    "result": {
+     "question": "How soon do I need to set up two-factor authentication?",
+     "traceId": "2c3485f5-f636-4d6e-8706-8208c6177cbe",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/onboarding.docx#2",
+       "score": 0.751,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Accounts and security"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.49,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.481,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.466,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.457,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Within 24 hours of receiving your accounts.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/onboarding.docx#2",
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Accounts and security",
+       "quote": "You must enable two-factor authentication within 24 hours of receiving your accounts.",
+       "context": {
+        "text": "You must enable two-factor authentication within 24 hours of receiving your accounts.",
+        "start": 0,
+        "end": 85
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:32:32.051Z",
+    "seconds": 31,
+    "result": {
+     "question": "Who assigns my onboarding buddy?",
+     "traceId": "6bd0669a-8c6a-4ed9-aec1-400a50b6be0a",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/onboarding.docx#1",
+       "score": 0.732,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Before your first day"
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#3",
+       "score": 0.515,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Probation"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.498,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#0",
+       "score": 0.483,
+       "source": "samples/handbook/onboarding.docx",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#2",
+       "score": 0.482,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Accounts and security"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Your manager assigns you an onboarding buddy before your first day.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/onboarding.docx#1",
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Before your first day",
+       "quote": "Your manager assigns you an onboarding buddy before your first day.",
+       "context": {
+        "text": "Your manager assigns you an onboarding buddy before your first day.",
+        "start": 0,
+        "end": 67
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:33:05.673Z",
+    "seconds": 34,
+    "result": {
+     "question": "How long is the probation period?",
+     "traceId": "73d5d9ad-2300-4c0d-be1f-da81574271d2",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/onboarding.docx#3",
+       "score": 0.737,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Probation"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.631,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.505,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#3",
+       "score": 0.459,
+       "source": "samples/handbook/time-off.md",
+       "section": "Parental leave"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.448,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The probation period is 3 months.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/onboarding.docx#3",
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Probation",
+       "quote": "The probation period is 3 months. Your manager schedules a review in your tenth week.",
+       "context": {
+        "text": "The probation period is 3 months. Your manager schedules a review in your tenth week.",
+        "start": 0,
+        "end": 85
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:33:51.415Z",
+    "seconds": 46,
+    "result": {
+     "question": "What are the payment terms for vendors?",
+     "traceId": "8498bef7-7486-49a5-9e8d-2fa258d8225f",
+     "retrieved": [
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.691,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.495,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.494,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.465,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.459,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Vendors receive payment 45 days from invoice receipt.",
+     "citations": [
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null,
+       "quote": "Payment terms for vendors are 45 days from invoice receipt.",
+       "context": {
+        "text": "Payment terms for vendors are 45 days from invoice receipt.",
+        "start": 0,
+        "end": 59
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:34:32.576Z",
+    "seconds": 41,
+    "result": {
+     "question": "When do I need three competing quotes for a purchase?",
+     "traceId": "df8c7d45-1014-4174-8608-85074c949f00",
+     "retrieved": [
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.588,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.431,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.419,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.418,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.416,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Three competing quotes are required when the purchase is above 10,000 EUR.",
+     "citations": [
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null,
+       "quote": "Purchases above 10,000 EUR require three competing quotes unless the vendor is a sole supplier.",
+       "context": {
+        "text": "Purchases above 10,000 EUR require three competing quotes unless the vendor is a sole supplier.",
+        "start": 0,
+        "end": 95
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:36:38.107Z",
+    "seconds": 46,
+    "result": {
+     "question": "How do I report a security incident?",
+     "traceId": "12ef6bdb-283c-4362-99dd-f5c8606ca4fc",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/security-incident.md#1",
+       "score": 0.702,
+       "source": "samples/policies/security-incident.md",
+       "section": "What to report"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.693,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#3",
+       "score": 0.6,
+       "source": "samples/policies/security-incident.md",
+       "section": "No-blame reporting"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#0",
+       "score": 0.588,
+       "source": "samples/policies/security-incident.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#2",
+       "score": 0.532,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Accounts and security"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Suspected incidents must be reported to security@halden.example within 1 hour of discovery. You should also report lost or stolen laptops to the IT service desk on the same day so they can be remotely wiped.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when",
+       "quote": "Suspected incidents must be reported to security@halden.example within 1 hour of discovery. Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.",
+       "context": {
+        "text": "Suspected incidents must be reported to security@halden.example within 1 hour of discovery. Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.",
+        "start": 0,
+        "end": 212
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:37:03.400Z",
+    "seconds": 25,
+    "result": {
+     "question": "Who is the CEO?",
+     "traceId": "a25523a1-d323-4ab6-87b8-30588e8527bd",
+     "retrieved": [
+      {
+       "chunkId": "samples/reference/offices.csv#2",
+       "score": 0.37,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Toronto"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.359,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#1",
+       "score": 0.357,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Lisbon"
+      },
+      {
+       "chunkId": "samples/reference/offices.csv#0",
+       "score": 0.356,
+       "source": "samples/reference/offices.csv",
+       "section": "office: Berlin HQ"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#0",
+       "score": 0.352,
+       "source": "samples/policies/travel-expense.md",
+       "section": null
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "insufficient_context",
+     "decidedBy": "model",
+     "reason": "The provided context does not contain any information about the CEO."
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T16:01:36.648Z",
+    "seconds": 82,
+    "result": {
+     "question": "Is there an internet allowance for remote work, and how much is it?",
+     "traceId": "68b88e6d-bff0-4abf-981c-a5985c357f34",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.734,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.595,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#1",
+       "score": 0.569,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Core hours"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.563,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.521,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Yes, there is a monthly internet allowance of 50 EUR for remote-eligible employees.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances",
+       "quote": "In addition, remote-eligible employees receive a monthly internet allowance of 50 EUR, paid with salary.",
+       "context": {
+        "text": "New employees receive a one-time home-office stipend of 600 EUR for furniture and equipment. In addition, remote-eligible employees receive a monthly internet allowance of 50 EUR, paid with salary.",
+        "start": 93,
+        "end": 197
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T16:02:17.438Z",
+    "seconds": 41,
+    "result": {
+     "question": "How many days per year can I work from another country?",
+     "traceId": "751f7c4f-453d-4fd0-a0e8-867b499a772e",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.782,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.592,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.591,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#3",
+       "score": 0.531,
+       "source": "samples/handbook/time-off.md",
+       "section": "Parental leave"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.511,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You may work from another country for up to 20 working days per calendar year.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad",
+       "quote": "You may work from another country for up to 20 working days per calendar year, as long as it is on the approved countries list maintained by People Operations.",
+       "context": {
+        "text": "You may work from another country for up to 20 working days per calendar year, as long as it is on the approved countries list maintained by People Operations. Longer stays require approval from People Operations and Legal because of tax and immigration rules.",
+        "start": 0,
+        "end": 159
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T16:03:06.513Z",
+    "seconds": 49,
+    "result": {
+     "question": "What is the daily meal limit on a business trip?",
+     "traceId": "fbfd4e0b-1dd6-4966-8158-8ab4641e631c",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "score": 0.632,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.539,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#0",
+       "score": 0.49,
+       "source": "samples/policies/travel-expense.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.489,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.472,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "The daily meal limit on a business trip is 75 EUR for domestic travel and 100 EUR for international travel.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#2",
+       "source": "samples/policies/travel-expense.md",
+       "section": "Meals",
+       "quote": "Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel.",
+       "context": {
+        "text": "Meal expenses are reimbursed up to 75 EUR per day for domestic travel and 100 EUR per day for international travel. Alcohol is not reimbursable.",
+        "start": 0,
+        "end": 115
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T16:03:51.840Z",
+    "seconds": 45,
+    "result": {
+     "question": "How long do I have to submit receipts after a business trip?",
+     "traceId": "05165f1a-b616-47f6-949b-054ea63dbbf4",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.744,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.564,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.56,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.552,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.536,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You must submit receipts within 30 days of the end of the trip.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses",
+       "quote": "Receipts must be submitted in the expense tool within 30 days of the end of the trip.",
+       "context": {
+        "text": "Receipts must be submitted in the expense tool within 30 days of the end of the trip. Expenses submitted later than 90 days after the trip will not be reimbursed.",
+        "start": 0,
+        "end": 85
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": [],
+     "nearby": [
+      {
+       "figure": "90 days",
+       "sentence": "Expenses submitted later than 90 days after the trip will not be reimbursed."
+      }
+     ]
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T16:04:31.133Z",
+    "seconds": 39,
+    "result": {
+     "question": "When can I book premium economy?",
+     "traceId": "75e94ead-d3c7-4f31-aff0-1a585de7c569",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.607,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.486,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#0",
+       "score": 0.448,
+       "source": "samples/policies/travel-expense.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#0",
+       "score": 0.427,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Standard Health Plan"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.422,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Employees may book premium economy for flights with a scheduled duration over 6 hours.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking",
+       "quote": "For flights with a scheduled duration over 6 hours, employees may book premium economy.",
+       "context": {
+        "text": "Economy class is the default. For flights with a scheduled duration over 6 hours, employees may book premium economy.",
+        "start": 30,
+        "end": 117
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T16:05:04.345Z",
+    "seconds": 33,
+    "result": {
+     "question": "Where do I have to book business travel?",
+     "traceId": "3bf42beb-39b3-4ed2-be8a-c00f4583656a",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "score": 0.677,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#0",
+       "score": 0.55,
+       "source": "samples/policies/travel-expense.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#4",
+       "score": 0.541,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Questions"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.481,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#3",
+       "score": 0.474,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Working from abroad"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "All flights and hotels must be booked through the internal travel portal.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/travel-expense.md#1",
+       "source": "samples/policies/travel-expense.md",
+       "section": "Booking",
+       "quote": "All flights and hotels must be booked through the internal travel portal.",
+       "context": {
+        "text": "All flights and hotels must be booked through the internal travel portal. Bookings made elsewhere are only reimbursed with prior written approval from Finance Operations.",
+        "start": 0,
+        "end": 73
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T16:06:36.672Z",
+    "seconds": 38,
+    "result": {
+     "question": "Will I be disciplined for reporting a mistake I made?",
+     "traceId": "d9c7228d-b723-4d15-a954-64b7518cc2fd",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/security-incident.md#3",
+       "score": 0.702,
+       "source": "samples/policies/security-incident.md",
+       "section": "No-blame reporting"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#1",
+       "score": 0.532,
+       "source": "samples/policies/security-incident.md",
+       "section": "What to report"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.519,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#0",
+       "score": 0.471,
+       "source": "samples/policies/security-incident.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#3",
+       "score": 0.457,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Probation"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "No, you will not be disciplined for reporting an incident you caused by mistake.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/security-incident.md#3",
+       "source": "samples/policies/security-incident.md",
+       "section": "No-blame reporting",
+       "quote": "Nobody will be disciplined for reporting an incident they caused by mistake.",
+       "context": {
+        "text": "Nobody will be disciplined for reporting an incident they caused by mistake. Late reporting, however, makes incidents much harder to contain.",
+        "start": 0,
+        "end": 76
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
    }
   ]
  },
@@ -2095,6 +4588,354 @@
         "text": "office: Toronto\ncity: Toronto\ncountry: Canada\nheadcount: 73\nopened: 2022\nsite lead: Okafor, Daniel",
         "start": 73,
         "end": 98
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:37:51.996Z",
+    "seconds": 47,
+    "result": {
+     "question": "How often are company laptops replaced?",
+     "traceId": "49a312bd-2982-45b8-810c-5aed82e67044",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.707,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.567,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#2",
+       "score": 0.538,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Equipment and allowances"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.519,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/handbook/time-off.md#1",
+       "score": 0.457,
+       "source": "samples/handbook/time-off.md",
+       "section": "Vacation"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Company laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1",
+       "quote": "Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.",
+       "context": {
+        "text": "Every employee receives a company laptop. Laptops are refreshed every three years, or earlier if a repair would cost more than half the price of a new device.",
+        "start": 42,
+        "end": 158
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:38:24.852Z",
+    "seconds": 33,
+    "result": {
+     "question": "How long do I have to return my equipment when I leave the company?",
+     "traceId": "36f383b9-0766-4468-8896-a96da904848a",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.68,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.614,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.568,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.562,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/handbook/remote-work.md#0",
+       "score": 0.543,
+       "source": "samples/handbook/remote-work.md",
+       "section": "Eligibility"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You have 10 working days to return all equipment after your last working day.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2",
+       "quote": "All equipment must be returned within 10 working days of your last working day.",
+       "context": {
+        "text": "All equipment must be returned within 10 working days of your last working day.",
+        "start": 0,
+        "end": 79
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:38:58.092Z",
+    "seconds": 33,
+    "result": {
+     "question": "When do I need a doctor’s note?",
+     "traceId": "251565f7-6519-4ca2-99e2-05c44a05db35",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "score": 0.568,
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave"
+      },
+      {
+       "chunkId": "samples/policies/travel-expense.md#3",
+       "score": 0.467,
+       "source": "samples/policies/travel-expense.md",
+       "section": "Submitting expenses"
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#1",
+       "score": 0.454,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 2"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.441,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/reference/benefits.json#1",
+       "score": 0.438,
+       "source": "samples/reference/benefits.json",
+       "section": "plans > Plus Health Plan"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "You need a doctor's note if you are sick for more than 3 consecutive working days.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/time-off.md#2",
+       "source": "samples/handbook/time-off.md",
+       "section": "Sick leave",
+       "quote": "If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations.",
+       "context": {
+        "text": "Sick leave is not capped. If you are sick for more than 3 consecutive working days, please provide a doctor's note to People Operations.",
+        "start": 26,
+        "end": 136
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:39:37.558Z",
+    "seconds": 39,
+    "result": {
+     "question": "How soon do I need to set up two-factor authentication?",
+     "traceId": "7efc0cc4-d808-44f7-875c-c58e4b06652e",
+     "retrieved": [
+      {
+       "chunkId": "samples/handbook/onboarding.docx#2",
+       "score": 0.751,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Accounts and security"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.498,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/notes/vendor-faq.txt#0",
+       "score": 0.49,
+       "source": "samples/notes/vendor-faq.txt",
+       "section": null
+      },
+      {
+       "chunkId": "samples/policies/equipment-policy.pdf#0",
+       "score": 0.466,
+       "source": "samples/policies/equipment-policy.pdf",
+       "section": "Page 1"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#0",
+       "score": 0.459,
+       "source": "samples/policies/security-incident.md",
+       "section": null
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Within 24 hours of receiving your accounts.",
+     "citations": [
+      {
+       "chunkId": "samples/handbook/onboarding.docx#2",
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Accounts and security",
+       "quote": "You must enable two-factor authentication within 24 hours of receiving your accounts.",
+       "context": {
+        "text": "You must enable two-factor authentication within 24 hours of receiving your accounts.",
+        "start": 0,
+        "end": 85
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T15:40:23.102Z",
+    "seconds": 46,
+    "result": {
+     "question": "How do I report a security incident?",
+     "traceId": "a05b8d99-abab-47d7-8b95-9d3627e5d889",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/security-incident.md#1",
+       "score": 0.702,
+       "source": "samples/policies/security-incident.md",
+       "section": "What to report"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.688,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#3",
+       "score": 0.6,
+       "source": "samples/policies/security-incident.md",
+       "section": "No-blame reporting"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#0",
+       "score": 0.59,
+       "source": "samples/policies/security-incident.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#2",
+       "score": 0.532,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Accounts and security"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "Suspected incidents must be reported to security@halden.example within 30 minutes of discovery. You should also report lost or stolen laptops to the IT service desk on the same day for remote wiping.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when",
+       "quote": "Suspected incidents must be reported to security@halden.example within 30 minutes of discovery. Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.",
+       "context": {
+        "text": "Suspected incidents must be reported to security@halden.example within 30 minutes of discovery. Lost or stolen laptops must also be reported to the IT service desk on the same day so the device can be remotely wiped.",
+        "start": 0,
+        "end": 216
+       }
+      }
+     ],
+     "citationIssues": [],
+     "unsupportedClaims": []
+    }
+   },
+   {
+    "answeredAt": "2026-12-29T16:08:05.653Z",
+    "seconds": 38,
+    "result": {
+     "question": "Will I be disciplined for reporting a mistake I made?",
+     "traceId": "80040504-5eac-482b-9f6e-d05a8af51d99",
+     "retrieved": [
+      {
+       "chunkId": "samples/policies/security-incident.md#3",
+       "score": 0.702,
+       "source": "samples/policies/security-incident.md",
+       "section": "No-blame reporting"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#1",
+       "score": 0.532,
+       "source": "samples/policies/security-incident.md",
+       "section": "What to report"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#2",
+       "score": 0.512,
+       "source": "samples/policies/security-incident.md",
+       "section": "How and when"
+      },
+      {
+       "chunkId": "samples/policies/security-incident.md#0",
+       "score": 0.477,
+       "source": "samples/policies/security-incident.md",
+       "section": null
+      },
+      {
+       "chunkId": "samples/handbook/onboarding.docx#3",
+       "score": 0.457,
+       "source": "samples/handbook/onboarding.docx",
+       "section": "Probation"
+      }
+     ],
+     "cutoff": 0.35,
+     "status": "answered",
+     "answer": "No, you will not be disciplined for reporting an incident you caused by mistake.",
+     "citations": [
+      {
+       "chunkId": "samples/policies/security-incident.md#3",
+       "source": "samples/policies/security-incident.md",
+       "section": "No-blame reporting",
+       "quote": "Nobody will be disciplined for reporting an incident they caused by mistake.",
+       "context": {
+        "text": "Nobody will be disciplined for reporting an incident they caused by mistake. Late reporting, however, makes incidents much harder to contain.",
+        "start": 0,
+        "end": 76
        }
       }
      ],

@@ -1,7 +1,7 @@
 /**
  * `npm run record:demo`: save what the app really answers, for the public recorded demo (site/demo/).
  * Needs `npm run demo` running in another window, freshly started. Takes a few minutes: what isn't prepared is asked live.
- * Then run `npm run build:site`.
+ * Then run `npm run record:questions` for the rest of the demo's questions, and `npm run build:site`.
  */
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { parseKeys } from "../../server/config";
@@ -56,4 +56,4 @@ console.log("After the change:");
 const after = await record();
 const kinds = await (await call("/extract/kinds")).json();
 await writeFile("scripts/site/demo-recorded.json", `${JSON.stringify({ recordedAt: new Date().toISOString(), model: health.llm.model, changed: demo.change.replaces, kinds, before, after }, null, 1)}\n`);
-console.log("Saved scripts/site/demo-recorded.json. Now run: npm run build:site");
+console.log("Saved scripts/site/demo-recorded.json. Now run: npm run record:questions (the rest of the list), then npm run build:site");

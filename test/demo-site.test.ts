@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadRecording, renderDemo } from "../scripts/site/demo-page";
+import { type DemoQuestion, loadRecording, type RecordedAnswer, renderDemo } from "../scripts/site/demo-page";
 // @ts-expect-error plain JavaScript module, shared with the browser bundle
 import * as scene from "../scripts/site/scene-text.js";
 import { loadDocument } from "../src/ingest/loaders";
@@ -23,7 +23,7 @@ describe("the public recorded demo", () => {
     expect(await read("site/demo/index.html")).toBe(await renderDemo());
     expect(JSON.parse(await read("site/demo/recorded.json"))).toEqual(await loadRecording());
     for (const f of ["app.js", "app.css"]) expect(await read(`site/ui/${f}`)).toBe(await read(`server/ui/${f}`));
-    for (const f of ["recorded.js", "recorded.css"]) expect(await read(`site/demo/${f}`)).toBe(await read(`scripts/site/demo/${f}`));
+    for (const f of ["match.js", "recorded.js", "recorded.css"]) expect(await read(`site/demo/${f}`)).toBe(await read(`scripts/site/demo/${f}`));
   });
 
   it("quotes only what the documents say, before and after the change", async () => {
@@ -34,14 +34,27 @@ describe("the public recorded demo", () => {
         if (a.status !== "answered") continue;
         expect(a.citations.length).toBeGreaterThan(0);
         expect([a.citationIssues, a.unsupportedClaims]).toEqual([[], []]);
-        for (const c of a.citations) expect(canonicalForMatch(await documentText(c.source, changed))).toContain(canonicalForMatch(c.quote));
+        // Quotation marks around a quote aren't part of it (src/qa/verify.ts).
+        for (const c of a.citations) expect(canonicalForMatch(await documentText(c.source, changed))).toContain(canonicalForMatch(c.quote.replace(/^["“”]+|["“”]+$/g, "")));
       }
-      expect(answers.map((a) => a.status)).toEqual(["answered", "answered", "insufficient_context", "needs_clarification", "answered"]);
     }
     // The guided steps ask about the policy that changes, before and after it does.
     expect(r.before.answers[1].result.answer).toContain("1 hour");
     expect(r.after.answers[1].result.answer).toContain("30 minutes");
     expect(r.before.answers[1].result.citations[0].source).toBe(r.changed);
+  });
+
+  it("has a right answer to every question on its list, and asked again whatever the policy change could touch", async () => {
+    const r = await loadRecording();
+    const listed = JSON.parse(await read("scripts/site/demo-questions.json")) as DemoQuestion[];
+    const [before, after] = [r.before, r.after].map((s) => new Map((s.answers as RecordedAnswer[]).map((a) => [a.result.question, a.result])));
+    expect([...before!.keys()].sort()).toEqual(listed.map((q) => q.question).sort());
+    for (const { question, expect: status, says = [] } of listed) {
+      const a = before!.get(question)!;
+      expect([question, a.status]).toEqual([question, status]);
+      if (a.status === "answered") for (const s of says) expect(a.answer.toLowerCase()).toMatch(new RegExp(s.toLowerCase().replaceAll(".", "\\.")));
+      if (a.retrieved.some((p) => p.source === r.changed)) expect([...after!.keys()]).toContain(question);
+    }
   });
 
   it("answers the question on the home page, from the same sentence", async () => {
@@ -61,8 +74,8 @@ describe("the public recorded demo", () => {
 
   it("uses functions the app still has, and puts no recorded text into the page as HTML", async () => {
     const [app, js] = await Promise.all([read("server/ui/app.js"), read("scripts/site/demo/recorded.js")]);
-    for (const f of [/^async function ask\(/m, /^async function loadDuties\(/m, /^async function loadDocuments\(/m, /^async function showChanges\(/m, /^const refreshState =/m, /^function reusedNote\(/m, /KEY_STORE = "docassist\.key"/]) expect(app).toMatch(f);
-    expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
+    for (const f of [/^async function ask\(/m, /^function renderAnswer\(/m, /^async function loadDuties\(/m, /^async function loadDocuments\(/m, /^async function showChanges\(/m, /^const refreshState =/m, /^function reusedNote\(/m, /KEY_STORE = "docassist\.key"/]) expect(app).toMatch(f);
+    expect(js + (await read("scripts/site/demo/match.js"))).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
   });
 
   it.each(["index.html", "demo/index.html", "ui/app.css"])("%s asks for no file that isn't published", async (page) => {

@@ -29,7 +29,7 @@ const NUMBER_WORDS: Record<string, string> = {
   nineteen: "19", twenty: "20", thirty: "30", forty: "40", fifty: "50", sixty: "60", ninety: "90", hundred: "100",
 };
 
-const NEGATIONS = /\b(not|no|never|none|neither|nor|without|cannot|can't|don't|doesn't|didn't|isn't|aren't|won't|wouldn't|shouldn't|mustn't|needn't)\b/i;
+const NEGATIONS = /\b(not|no|nobody|nothing|nowhere|never|none|neither|nor|without|cannot|can't|don't|doesn't|didn't|isn't|aren't|won't|wouldn't|shouldn't|mustn't|needn't)\b/i;
 
 /** Numbers as normalized strings: "5,800" → "5800", "2.5" → "2.5", "two" → "2", "50%" → "50". */
 export function numbersIn(text: string): string[] {

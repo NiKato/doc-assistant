@@ -1,12 +1,13 @@
 /**
  * The public recorded demo: the app's own page and script, with recorded responses instead of a server.
- * Loaded before app.js, whose functions (ask, loadDuties, loadDocuments, showChanges, refreshState, reusedNote) are used below.
+ * Loaded after match.js and before app.js, whose functions (ask, renderAnswer, loadDuties, loadDocuments, showChanges, refreshState,
+ * reusedNote) are used below.
  * Nothing typed here leaves the page: the only request made is for the recording itself.
  */
 {
   const load = window.fetch("/demo/recorded.json").then((r) => r.json());
   let changed = false;
-  const same = (q) => q.trim().replace(/\s+/g, " ").replace(/[?.!\s]+$/, "").toLowerCase().replaceAll("'", "’");
+  const matcher = load.then((r) => globalThis.questionMatcher(r.questions)).catch(() => undefined);
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
   window.fetch = async (path, init = {}) => {
@@ -21,8 +22,10 @@
     if (url.pathname === "/obligations") return url.searchParams.get("format") === "csv" ? new Response(now.csv, { headers: { "content-type": "text/csv" } }) : json(now.obligations);
     if (url.pathname === "/ask") {
       const { question } = JSON.parse(init.body);
-      const hit = now.answers.find((a) => same(a.result.question) === same(question));
-      if (hit) return json({ ...hit.result, reused: { answeredAt: hit.answeredAt, seconds: hit.seconds } });
+      const { hit } = (await matcher)(question);
+      // Not asked again after the change: the model would have read the same passages (record-questions.ts).
+      const a = [now, recording.before].flatMap((r) => r.answers).find((x) => x.result.question === hit);
+      if (a) return json({ ...a.result, inOtherWords: a.result.question !== question, reused: { answeredAt: a.answeredAt, seconds: a.seconds } });
     }
     return json({ code: "RECORDED", message: "This is a recording, so that isn’t possible here." }, 404);
   };
@@ -33,7 +36,8 @@
   document.addEventListener("DOMContentLoaded", async () => {
     const $ = (id) => document.getElementById(id);
     const recording = await load.catch(() => null);
-    if (!recording) {
+    const match = await matcher;
+    if (!recording || !match) {
       $("guide-state").textContent = "The recording could not be loaded. Please reload the page.";
       return;
     }
@@ -45,35 +49,58 @@
       return p;
     };
 
-    /** A question that wasn't recorded gets no answer, and is told which ones were. */
-    const notRecorded = () => {
+    /** The answer belongs to the recorded question, so that one is shown above it if it was asked in other words. */
+    const plainAnswer = window.renderAnswer;
+    window.renderAnswer = (r) => {
+      const sheet = plainAnswer(r);
+      if (r.inOtherWords) {
+        const p = document.createElement("p");
+        p.className = "quiet";
+        p.textContent = `Recorded question: ${r.question}`;
+        sheet.prepend(p);
+      }
+      return sheet;
+    };
+
+    /** A question that wasn't recorded gets no answer, but the closest ones that were, and a list of them all. */
+    const notRecorded = (close) => {
       const box = document.createElement("div");
       box.className = "sheet";
       box.dataset.state = "ask";
       const part = document.createElement("div");
-      const list = document.createElement("div");
-      list.className = "questions";
       const text = document.createElement("p");
-      text.textContent = "This recording only has these questions:";
-      list.append(...recording.before.answers.map((a) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "link";
-        b.textContent = a.result.question;
-        b.addEventListener("click", () => put(a.result.question));
-        return b;
-      }));
-      part.append(text, list);
+      text.textContent = close.length ? "This recording has no answer to that. It does answer:" : "This recording has no answer to that.";
+      const links = (questions) => {
+        const list = document.createElement("div");
+        list.className = "questions";
+        list.append(...questions.map((q) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "link";
+          b.textContent = q;
+          b.addEventListener("click", () => put(q));
+          return b;
+        }));
+        return list;
+      };
+      const all = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "All recorded questions";
+      all.open = !close.length;
+      all.append(summary, links(recording.questions.map((q) => q.question)));
+      part.append(text, ...(close.length ? [links(close)] : []), all);
       box.append(part);
       $("ask-empty").hidden = true;
       $("answer").replaceChildren(box);
     };
     $("ask-form").addEventListener("submit", (e) => {
       const q = $("question").value;
-      if (!q.trim() || recording.before.answers.some((a) => same(a.result.question) === same(q))) return;
+      if (!q.trim()) return;
+      const { hit, close } = match(q);
+      if (hit) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      notRecorded();
+      notRecorded(close);
     }, { capture: true });
 
     const open = (tab) => $(tab).getAttribute("aria-selected") === "true" || $(tab).click();

@@ -77,6 +77,11 @@ describe("findUnsupportedClaims: what it lets through", () => {
     ).toEqual([]);
   });
 
+  it("knows that nobody and nothing negate too, in a quote and in an answer", () => {
+    expect(findUnsupportedClaims("No, you will not be disciplined.", [q("Nobody will be disciplined for reporting an incident")])).toEqual([]);
+    expect(findUnsupportedClaims("Nobody has to report it.", [q("Suspected incidents must be reported")]).map((f) => f.detail)).toEqual(["Nobody"]);
+  });
+
   it("known false alarm: a correct 'No' drawn from a positive sentence is flagged (the document's own 'No.' wasn't quoted)", () => {
     const flags = findUnsupportedClaims("No, Brightfield Studio sets up your site on a managed hosting provider where you own the account.", [
       q("We set your site up on a managed hosting provider in an account that you own"),
